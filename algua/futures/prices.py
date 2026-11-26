@@ -53,6 +53,7 @@ class PartitionDates:
 class PriceFixture:
     snapshot: SnapshotRecord
     bars: tuple[MinuteBar, ...]
+    store_root: Path | None = None
 
 
 def read_decision_bars(
@@ -233,7 +234,7 @@ def import_fixture(
         },
     )
     store.verify_snapshot(snapshot)
-    return PriceFixture(snapshot, tuple(bars))
+    return PriceFixture(snapshot, tuple(bars), store.data_dir.resolve())
 
 
 def compare_fixtures(databento: PriceFixture, ibkr: PriceFixture) -> dict[str, Any]:

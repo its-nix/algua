@@ -11,6 +11,7 @@ from statistics import StatisticsError, correlation, median
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from algua.futures.continuation_pin import verified_fixture
 from algua.futures.market import MES_TICK_SIZE, MinuteBar
 from algua.futures.prices import PartitionDates, PriceFixture
 from algua.futures.proposal import Proposal
@@ -216,6 +217,7 @@ def evaluate(fixtures: Sequence[PriceFixture], split: PartitionDates) -> list[di
     inventory = sorted(((*inspect_fixture(f, split), f) for f in fixtures), key=lambda x: x[0])
     if tuple((d, part) for d, part, _ in inventory) != EXPECTED_SESSIONS:
         raise ValueError("batch must contain each declared H4 session once in its partition")
+    inventory = [(day, part, verified_fixture(f)) for day, part, f in inventory]
     # A seeded cycle gives each day a different control day without oversampling any day.
     peers = {}
     for part in ("train", "validation"):
