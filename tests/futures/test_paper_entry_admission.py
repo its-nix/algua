@@ -83,7 +83,11 @@ def test_verified_intraday_peak_blocks_stressed_entry_after_restart(desk, monkey
             before = list(journal.db.iterdump())
             broker.whatIfOrder = lambda *args: pytest.fail("unexpected margin preview")
 
+    before_bytes = broker.db.read_bytes() if lower_peak else None
     result = invoke(*submit, error="account_history" if lower_peak else "stage_blocked")
+    if lower_peak:
+        invoke(*submit, error="replayed_bar")
+        assert broker.db.read_bytes() == before_bytes
     with closing(sqlite3.connect(broker.db)) as db:
         assert db.execute("SELECT count(*) FROM legs").fetchone() == (0,)
         if lower_peak:

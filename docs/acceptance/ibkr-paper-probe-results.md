@@ -150,7 +150,10 @@ verification. [IBKR margin preview](https://interactivebrokers.github.io/tws-api
 · [IBKR OrderState fields](https://interactivebrokers.github.io/tws-api/classIBApi_1_1OrderState.html)
 
 The journal under `~/.algua/ibkr-paper/` owns one experimental package for the
-enrolled account across invocations. Keep it through recovery. A timeout or failed
+enrolled account across invocations. Keep the account journal and its adjacent
+`<account>.decisions.sqlite` file together through recovery. The latter records the
+first batch for each consumed minute under the account lock. A history refusal consumes
+that minute even if the next invocation supplies identical proposals. A timeout or failed
 post-send readback can leave orders working. Inspect the readback and the Gateway
 under attendance. There is no automatic resend or independent flatten. Missing
 history, a completed order without a previously matched permanent ID, an ambiguous

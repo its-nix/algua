@@ -2,7 +2,6 @@
 
 import hashlib
 import re
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -53,7 +52,6 @@ def qualify_history(
     now: int,
     *,
     opens_at: int,
-    on_verified: Callable[[], None] | None = None,
 ) -> AccountMark:
     marks = history.marks
     if (
@@ -127,8 +125,6 @@ def qualify_history(
         raise EntryBlocked(
             "account_history", "risk checkpoint differs from verified account history"
         )
-    if on_verified is not None:
-        on_verified()
 
     # Commit the inception mark and its verified tape together. Later interruptions
     # can resume at a known checkpoint without treating a missing anchor as fresh.

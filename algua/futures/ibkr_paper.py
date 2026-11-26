@@ -29,10 +29,10 @@ from algua.futures.market import MarketSession, MESContract, closed_minute_cutof
 from algua.futures.offline_desk import (
     MAX_MARK_AGE,
     EntryBlocked,
-    reserve_bar,
     select_proposal,
     stage_proposal,
 )
+from algua.futures.paper_decisions import consume_decision
 
 
 class PaperBatch(BaseModel):
@@ -84,7 +84,13 @@ def _window(batch: PaperBatch, session: MarketSession) -> None:
 
 
 def _run(
-    ib: Any, lib: Any, account: str, journal: Journal, batch: PaperBatch | None, force_close: bool
+    ib: Any,
+    lib: Any,
+    account: str,
+    journal: Journal,
+    journal_path: Path,
+    batch: PaperBatch | None,
+    force_close: bool,
 ) -> dict:
     package, legs = _expected(journal)
     defaults = lib.Order()
@@ -192,14 +198,10 @@ def _run(
         session = batch.session()
         _window(batch, session)
         close = int(batch.bar_end.timestamp())
+        consume_decision(journal, journal_path, close, batch.model_dump_json())
         replies = {member: wire.encode() for member, wire in batch.replies.items()}
-        try:
-            selection = select_proposal(replies, batch.symbol, batch.bar_end.astimezone(UTC))
-        except EntryBlocked:
-            reserve_bar(journal, close)
-            raise
+        selection = select_proposal(replies, batch.symbol, batch.bar_end.astimezone(UTC))
         if selection is None:
-            reserve_bar(journal, close)
             return {"mode": "ibkr_paper", "submitted": 0, "evidence_admitted": False}
         history = paper_qualification.account_history(account)
         mark = paper_qualification.qualify_history(
@@ -208,7 +210,6 @@ def _run(
             batch.trade_date,
             int(_now().timestamp()),
             opens_at=int(session.opens_at.timestamp()),
-            on_verified=lambda: reserve_bar(journal, close),
         )
         _, proposal = selection
         start = ib.client.getReqId()
@@ -282,12 +283,13 @@ def run_paper(proposal: Path | None, force_close: bool) -> dict:
         raise EntryBlocked("paper_identity", "enroll one exact DU paper account")
     batch = PaperBatch.model_validate_json(proposal.read_bytes()) if proposal else None
     lib = _library()
-    with paper_journal(_journal_path(account), account) as journal:
+    journal_path = _journal_path(account).resolve()
+    with paper_journal(journal_path, account) as journal:
         ib = lib.IB()
         ib.RequestTimeout = 8
         ib.RaiseRequestErrors = True
         try:
-            return _run(ib, lib, account, journal, batch, force_close)
+            return _run(ib, lib, account, journal, journal_path, batch, force_close)
         except (EntryBlocked, ValueError):
             raise
         except Exception as exc:
