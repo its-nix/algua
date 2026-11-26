@@ -86,6 +86,7 @@ def simulate(
             exit_fill,
             outcome,
             terminal_at,
+            version=VERSION,
         )
 
     limit, stop, target = proposal.entry_ticks, proposal.stop_ticks, proposal.target_ticks

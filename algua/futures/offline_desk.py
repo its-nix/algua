@@ -109,7 +109,7 @@ class Decision:
 OrderedReplies = tuple[tuple[str, int, bytes], ...]
 
 
-def _ordered_replies(replies: Mapping[str, bytes]) -> OrderedReplies:
+def ordered_replies(replies: Mapping[str, bytes]) -> OrderedReplies:
     members = MEMBERS
     if set(replies) != {member for member, _ in members}:
         raise EntryBlocked("missing_proposal", "expected a response from every desk member")
@@ -120,13 +120,13 @@ def select_proposal(
     replies: Mapping[str, bytes], contract: str, end: datetime
 ) -> tuple[str, Proposal] | None:
     """Validate every member before selecting by the fixed desk priority."""
-    candidates = _competing_proposals(_ordered_replies(replies), contract, end)
-    return candidates[0] if candidates else None
+    winner, _ = rank_proposals(ordered_replies(replies), contract, end)
+    return winner
 
 
-def _competing_proposals(
+def rank_proposals(
     ordered: OrderedReplies, contract: str, end: datetime
-) -> list[tuple[str, Proposal]]:
+) -> tuple[tuple[str, Proposal] | None, tuple[str, ...]]:
     candidates = []
     for member, cap, wire in ordered:
         try:
@@ -135,7 +135,9 @@ def _competing_proposals(
             raise EntryBlocked("invalid_proposal", f"{member}: {exc}") from exc
         if proposal.side != "flat":
             candidates.append((member, proposal))
-    return candidates
+    if not candidates:
+        return None, ()
+    return candidates[0], tuple(member for member, _ in candidates[1:])
 
 
 def reserve_bar(
@@ -234,19 +236,18 @@ async def decide(
     now, mark = ready()
     if journal.db.execute("SELECT bar FROM b5_cursor WHERE id=1").fetchone() != (close,):
         raise EntryBlocked("replayed_bar", "decision superseded during proposal collection")
-    ordered = _ordered_replies(replies)
+    ordered = ordered_replies(replies)
     bind_episode = None
     if policy is not None:
         inputs_sha256 = policy.verify_inputs(journal, bar, ordered)
         bind_episode = partial(policy.finish, journal, bar, inputs_sha256=inputs_sha256)
-    candidates = _competing_proposals(ordered, bar.contract.symbol, bar.end)
-    if not candidates:
+    winner, skipped = rank_proposals(ordered, bar.contract.symbol, bar.end)
+    if winner is None:
         if bind_episode is not None:
             with journal.db:
                 bind_episode(None)
         return Decision(None, None, (), ())
-    member, proposal = candidates[0]
-    skipped = tuple(other for other, _ in candidates[1:])
+    member, proposal = winner
     legs = stage_proposal(
         journal,
         proposal,
