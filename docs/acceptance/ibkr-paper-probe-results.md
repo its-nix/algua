@@ -79,6 +79,16 @@ The recorder and cash/expense ledger are external prerequisites. With either una
 the installed command blocks new entries. A cached account summary cannot establish
 intraday peaks or cash-flow history. [IBKR account summary](https://interactivebrokers.github.io/tws-api/account_summary.html)
 
+Offline, `futures/paper_history_records.py` retains account-scoped equity and ledger
+observations signed by their respective source keys. Replay verifies both signatures
+again, requires contiguous paired sequences from inception, and matches each ledger's
+effective cutoff to its equity mark while checking its separate publication time.
+A conflicting signed observation remains in the journal and blocks replay after restart.
+The result supplies observed marks only. Paper entry still requires independently
+verified session openings, outage detection and terminal coverage for both sources.
+An installed recorder also needs producer-only signing keys, a verifier anchor outside
+executor write access, and retention independent of the executor backup.
+
 The margin preview uses the actual one-contract parent side, limit and qualified conId.
 IBKR's what-if response supplies account-wide `initMarginAfter`, `maintMarginAfter`
 and `equityWithLoanAfter`. Admission stresses the smaller of eligible collateral and

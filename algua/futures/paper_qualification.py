@@ -33,7 +33,8 @@ class AccountHistory:
 
 
 def account_history(account: str) -> AccountHistory:
-    # No qualified continuous mark recorder or external cash/expense ledger is wired.
+    # paper_history_records authenticates observations offline. It cannot supply the
+    # independent opening schedule, interruption evidence or terminal watermarks.
     raise EntryBlocked("account_history", "trusted marks and cash-flow history unavailable")
 
 
