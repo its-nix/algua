@@ -20,6 +20,7 @@ class MemberReply:
     request: bytes
     stdout: bytes | None
     available_at: datetime
+    complete: bool
 
 
 @dataclass(frozen=True)
@@ -30,7 +31,7 @@ class Batch:
 
     def wires(self) -> dict[str, bytes]:
         # A missing reply stays missing. The executor validates completeness and priority.
-        return {m.member: m.stdout for m in self.members if m.stdout is not None}
+        return {m.member: m.stdout for m in self.members if m.complete and m.stdout is not None}
 
     def frame(self) -> Frame:
         return Frame(self.bar, tuple(self.wires().items()), available_at=self.available_at)
@@ -46,6 +47,18 @@ def _run(request: bytes) -> bytes:
         timeout=10,
         check=True,
     ).stdout
+
+
+def worker_request(member: str, cap: int, bar: MinuteBar) -> bytes:
+    ctx = offline_desk.context(member, cap, bar)
+    return json.dumps(
+        dict(
+            member=member,
+            contract=ctx.contract,
+            episode=ctx.episode,
+            close_ticks=int(bar.close / MES_TICK_SIZE),
+        )
+    ).encode()
 
 
 async def capture(bar: MinuteBar, clock: Callable[[], datetime]) -> Batch:
@@ -66,20 +79,14 @@ async def capture(bar: MinuteBar, clock: Callable[[], datetime]) -> Batch:
     now()
 
     async def collect(member: str, cap: int) -> MemberReply:
-        ctx = offline_desk.context(member, cap, bar)
-        request = json.dumps(
-            dict(
-                member=member,
-                contract=ctx.contract,
-                episode=ctx.episode,
-                close_ticks=int(bar.close / MES_TICK_SIZE),
-            )
-        ).encode()
+        request = worker_request(member, cap, bar)
         try:
             stdout = await asyncio.to_thread(_run, request)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+            return MemberReply(member, request, exc.stdout, now(), False)
         except (OSError, subprocess.SubprocessError):
-            stdout = None
-        return MemberReply(member, request, stdout, now())
+            return MemberReply(member, request, None, now(), False)
+        return MemberReply(member, request, stdout, now(), True)
 
     members = await asyncio.gather(*(collect(*member) for member in offline_desk.MEMBERS))
     return Batch(bar, tuple(members), now())

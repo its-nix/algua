@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from algua.futures import desk_replay
+from algua.futures import desk_replay, observation_record
 from algua.futures.journal import Journal, Order, Snapshot, paper_journal
 from algua.futures.market import fixture_schedule
 from algua.futures.member_observation import Batch, capture
@@ -23,7 +23,7 @@ async def observe_session(day: date, journal: Journal) -> tuple[tuple[Batch, ...
     pending = []
     outcomes = []
     loop = asyncio.get_running_loop()
-    start = session.entry_cutoff - 4 * _MINUTE
+    start = observation_record.first_start(session)
     anchor = start + _MINUTE
     origin = loop.time()
 
@@ -69,12 +69,27 @@ async def observe_session(day: date, journal: Journal) -> tuple[tuple[Batch, ...
     return tuple(task.result() for task in pending), outcomes
 
 
-def smoke(day: date) -> dict:
+def smoke(day: date, save: Path | None = None) -> dict:
     with TemporaryDirectory(prefix="algua-observe-") as folder:
         with paper_journal(Path(folder) / "fixture.sqlite", ACCOUNT) as journal:
             batches, execution = asyncio.run(observe_session(day, journal))
+    digest = observation_record.save(save, batches) if save is not None else None
+    return _report(batches, digest, execution)
+
+
+def replay_capture(path: Path, save: Path | None = None) -> dict:
+    digest, batches = observation_record.load(path)
+    if save is not None:
+        observation_record.save(save, batches)
+    return _report(batches, digest)
+
+
+def _report(
+    batches: tuple[Batch, ...], digest: str | None, execution: list[str] | None = None
+) -> dict:
     replay = desk_replay.replay(tuple(b.frame() for b in batches))
     return {
+        **({"capture_sha256": digest} if digest is not None else {}),
         "mode": "synthetic_offline",
         "evidence_admitted": False,
         "broker_sends": 0,
@@ -84,19 +99,12 @@ def smoke(day: date) -> dict:
             {
                 "close": batch.bar.end.isoformat(),
                 "available_at": batch.available_at.isoformat(),
-                "members": [
-                    {
-                        "member": m.member,
-                        "request_hex": m.request.hex(),
-                        "stdout_hex": m.stdout.hex() if m.stdout is not None else None,
-                        "available_at": m.available_at.isoformat(),
-                    }
-                    for m in batch.members
-                ],
-                "executor": outcome,
+                "members": [observation_record.member_fields(m) for m in batch.members],
+                "complete": all(m.complete for m in batch.members),
+                **({"executor": execution[i]} if execution is not None else {}),
                 "replay": attempt.outcome,
                 "replay_member": attempt.member,
             }
-            for batch, outcome, attempt in zip(batches, execution, replay.attempts, strict=True)
+            for i, (batch, attempt) in enumerate(zip(batches, replay.attempts, strict=True))
         ],
     }

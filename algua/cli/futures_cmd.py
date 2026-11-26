@@ -65,8 +65,17 @@ def ibkr_paper(proposal: Path | None = None, force_close: bool = False) -> None:
 
 @futures_app.command("synthetic-observe")
 @json_errors
-def synthetic_observe(session: str = "2026-03-16") -> None:
-    """Capture fixture-worker replies and replay the healthy one-slot synthetic desk."""
+def synthetic_observe(session: str = "2026-03-16", save: Path | None = None) -> None:
+    """Observe the synthetic desk and optionally save its replay inputs to a new file."""
     from algua.futures.observation_smoke import smoke as observation_smoke
 
-    emit(ok(observation_smoke(date.fromisoformat(session))))
+    emit(ok(observation_smoke(date.fromisoformat(session), save)))
+
+
+@futures_app.command("synthetic-replay")
+@json_errors
+def synthetic_replay(capture: Path, save: Path | None = None) -> None:
+    """Replay a saved synthetic observation, optionally publishing an exact copy."""
+    from algua.futures.observation_smoke import replay_capture
+
+    emit(ok(replay_capture(capture, save)))
