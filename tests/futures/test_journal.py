@@ -335,6 +335,9 @@ def test_orphan_forced_close_reserves_risk_until_terminal_after_restart(tmp_path
         assert j.at_risk_contracts() == 1
         assert j.reconcile(flat).problems
         assert j.at_risk_contracts() == 1
+        unverified = replace(flat, orders=(*flat.orders, Order(f, "cancelled", None)))
+        assert j.reconcile(unverified).problems
+        assert j.at_risk_contracts() == 1
         assert j.reconcile(replace(flat, orders=(*flat.orders, echo(f, "cancelled")))).quiescent
         assert j.at_risk_contracts() == 0
 

@@ -164,6 +164,8 @@ def order_evidence(
 ) -> dict[str, str]:
     status: dict[str, str] = {}
     resolved: set[tuple[str, str]] = set()
+    unverified: set[str] = set()
+    rejected_without_id: set[str] = set()
     _ingest(db, snapshot, legs)
     for order in snapshot.orders:
         ref = order.leg.ref
@@ -179,23 +181,38 @@ def order_evidence(
             continue
         if ref in status and status[ref] != order.status:
             problems.add("ambiguous status " + ref)
+            unverified.add(ref)
         status[ref] = order.status
         if order.broker_id:
             if order.status == "unsent":
                 _incident(db, "unsent leg has broker ID " + ref)
+                unverified.add(ref)
             db.execute("INSERT OR IGNORE INTO acknowledged VALUES (?,?)", (ref, order.broker_id))
             bound = db.execute("SELECT broker_id FROM acknowledged WHERE ref=?", (ref,)).fetchone()
             if bound != (order.broker_id,):
                 _incident(db, "conflicting broker identity " + ref)
+                unverified.add(ref)
         elif order.status not in {"unsent", "rejected"}:
             problems.add("unverified broker identity " + ref)
-        if order.status in TERMINAL:
-            db.execute("INSERT OR IGNORE INTO terminal VALUES (?,?)", (ref, order.status))
+            unverified.add(ref)
         if order.status == "rejected":
+            if not order.broker_id:
+                rejected_without_id.add(ref)
             _incident(db, "rejected " + ref)
     for (ref,) in db.execute("SELECT ref FROM acknowledged"):
         if status.get(ref) == "unsent":
             _incident(db, "acknowledged leg reported unsent " + ref)
+            unverified.add(ref)
+        if ref in rejected_without_id:
+            unverified.add(ref)
+    db.executemany(
+        "INSERT OR IGNORE INTO terminal VALUES (?,?)",
+        (
+            (ref, state)
+            for ref, state in status.items()
+            if state in TERMINAL and ref not in unverified
+        ),
+    )
     for ref, final in db.execute("SELECT * FROM terminal"):
         if status.get(ref) != final:
             problems.add("terminal history mismatch " + ref)
