@@ -1,5 +1,7 @@
 # Local model artifact commands
 
+This guide covers the frozen stock lane. See the [migration policy](../PRD.md#20-migration-from-todays-repository) for the transition to futures.
+
 Prepared local artifact bytes can be registered through the existing model registry:
 
 ```sh

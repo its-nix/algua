@@ -17,8 +17,8 @@ Historical LORD++/FDR veto and throttle designs are superseded: FDR does not blo
 promotion. Do not restore those requirements from an old spec or plan. Current binding promotion
 checks are described in `CLAUDE.md` and implemented in the promotion path.
 
-The [November 7 strategy-delivery design](specs/2026-11-07-strategy-cicd-design.md) is the adopted
-experimental-delivery direction (reconfirmed 2026-11-14), now reflected in PRD §16. Its original
+The [November 7 strategy-delivery design](specs/2026-11-07-strategy-cicd-design.md) records the
+stock experimental-delivery direction (reconfirmed 2026-11-14). Its original
 proposal status is superseded by the implemented [capped route](../agent/capped-live.md) and
 [layered risk policy](../agent/layered-risk.md). Read those guides before reusing older plans.
 

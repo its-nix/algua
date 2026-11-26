@@ -1,5 +1,7 @@
 # Public experiment retention before research cleanup
 
+This guide covers the frozen stock lane. See the [migration policy](../PRD.md#20-migration-from-todays-repository) for the transition to futures.
+
 This bounded increment retains operational research evidence in the configured local MLflow
 SQLite store. It neither imports worker registry rows nor changes gate, search-count, lifecycle,
 approval or economic authority. Archives are labelled `UNVERIFIED_WORKER`, `authority=none`.

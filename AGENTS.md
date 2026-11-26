@@ -6,6 +6,11 @@ data-integrity, design, test gaps — and fix the ones that are in scope, while 
 invariants and boundaries below.** When a problem touches a safety invariant or
 not-yet-built scope, *flag it for the human* rather than fixing it silently.
 
+The November 26 vision targets intraday CME micro futures on IBKR. Use PRD §5 for futures
+vocabulary, §6 for the seven design rules, §§17–18 for sequencing and §20 for migration.
+The stock lane is frozen. Its implemented commands, ceilings and integrity rules below remain
+binding while the futures core is built. Stock evidence cannot qualify a futures desk.
+
 This file is your entry point. Read the referenced docs before changing code.
 
 ---

@@ -5,6 +5,9 @@ description: Generate an organized, plotted experiment report for a strategy (sw
 
 # Reporting experiments
 
+This playbook belongs to the frozen stock lane. For futures research inputs and the one-way
+mailbox, use PRD §§6 and 13. Stock outcomes stay outside futures research (§20).
+
 Turn a strategy's raw MLflow runs into a **curated, interpreted, graph-linked** report in the kb:
 plots + your reading of the results, living at `algua-kb/strategies/<name>/reports/<stamp>/`, wikilinked
 into the strategy and family notes. Read `operating-algua` first for the golden rules.

@@ -1,5 +1,5 @@
 # Inspirations sources registry (ideation engine spec 2026-09-08 §4). One steering surface for
-# "point the system at sources" (PRD §7): the human edits this file freely; the trusted forage
+# "point the system at sources" (stock worker): the human edits this file freely; the trusted forage
 # driver may also append a proposed venue (never the agent, never a rewrite of an existing entry).
 # `yield` objects are absent here (n < 5) and get filled in by `research inspirations write-yield`
 # once a venue has enough scorecard observations.

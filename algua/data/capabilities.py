@@ -11,8 +11,8 @@ _DATASET_CAPABILITY: dict[Dataset, DataCapability] = {
     Dataset.BARS: DataCapability.OHLCV,
 }
 
-# Markets a backtest can run against today. PRD phase 8 makes additional markets conditional;
-# flipping a member here re-opens every idea parked on it (research idea reclassify).
+# Markets supported by the daily-stock backtest. Adding a supported market re-opens parked ideas;
+# run research idea reclassify after changing this set.
 _SUPPORTED_MARKETS: frozenset[Market] = frozenset({Market.US_EQUITIES, Market.ANY})
 # Horizon is the required decision cadence, not a feature lookback. The engine currently
 # retargets weights on every daily bar; weekly/monthly fixed-share holding is not implemented.

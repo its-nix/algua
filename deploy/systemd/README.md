@@ -2,8 +2,8 @@
 
 For the staged research-only VPS profile, use the [VPS research operating runbook](research-vps.md).
 
-**Current source versus installation (2026-11-15):** the daily milestone and coordination live in
-[PRD §25](../../docs/PRD.md#25-development-sequence) and the shared Todoist board. Timer templates
+**Current source versus installation (2026-11-15):** the units below belong to the frozen stock lane.
+See the [futures migration](../../docs/PRD.md#20-migration-from-todays-repository) before planning cutover. Timer templates
 and scripts below are source capabilities, not verified current host state. Record installed
 source/unit/release identities before deployment acceptance. The current public merge-back entry
 does not merge/revert `main`: its [draft verified-PR admission](#draft-verified-pr-admission-not-activated)
@@ -512,7 +512,7 @@ bugs to fix, `preview_gate.failed_checks` clusters show where hypotheses die. Th
 never fails the run; the digest never stores raw report prose.
 
 **Categories (ideation engine).** `.opencode/categories.txt` lists the operational categories
-under the research principles in PRD §§3, 8–10; the research
+under the legacy stock research policy; the research
 launcher claims ideas from the pool per run (`--category` restricts), it no longer rotates a
 thesis.
 

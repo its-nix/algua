@@ -1,5 +1,7 @@
 # Liquid-midcap machinery sample
 
+This guide covers the frozen stock lane. See the [migration policy](../PRD.md#20-migration-from-todays-repository) for the transition to futures.
+
 Owner approval, 2026-11-08: start with daily U.S. mid-cap strategies and target multi-day holds
 of roughly 2–20 sessions. The first universe is a current S&P MidCap 400 proxy with price >= $10,
 60-session median raw-close × volume >= $20M, and >=252 distinct observed sessions. Observed

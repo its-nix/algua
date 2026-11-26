@@ -1,5 +1,7 @@
 # Bounded liquid-midcap research campaign
 
+This guide covers the frozen stock lane. See the [migration policy](../PRD.md#20-migration-from-todays-repository) for the transition to futures.
+
 Prepared 2026-11-08; definition only. No authority claims, strategy authoring, LLM call,
 unattended cycle, source switch, timer change or market experiment was executed here.
 

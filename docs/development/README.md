@@ -13,7 +13,7 @@ technical safety contracts and protected-review requirements remain binding. A c
 authorization to deploy, trade or allocate capital.
 
 The owner reconfirmed the November strategy-delivery target on 2026-11-14: historical economic
-qualification plus short scheduled paper operational qualification (PRD §16). Story 2.1's older
+qualification plus short scheduled paper operational qualification (historical stock policy). Story 2.1's older
 blanket unrelaxed-defaults predicate needs policy revision before implementation. Preserve its
 auditability and no-agent-waiver goals; this decision does not relax current executable gates.
 

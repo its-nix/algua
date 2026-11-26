@@ -9,6 +9,10 @@ algua is an **agent-first** algotrading research platform. You operate it the sa
 operator does: through one CLI, `uv run algua ...`, where **every data command emits JSON on
 stdout**. You drive research; the system enforces the safety boundary.
 
+The commands below describe the frozen stock worker. The planned futures worker submits
+insert-only strategy rows through a one-way mailbox (PRD §§5–6, 13). A holdout, paper or
+live outcome must never flow back into futures research. See PRD §20 for migration.
+
 ## Golden rules (non-negotiable)
 
 1. **Drive everything through `uv run algua ...`.** Never import or call algua modules directly to

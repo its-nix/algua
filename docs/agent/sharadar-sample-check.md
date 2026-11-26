@@ -1,5 +1,7 @@
 # Sharadar sample check — owner runbook
 
+This guide covers the frozen stock lane. See the [migration policy](../PRD.md#20-migration-from-todays-repository) for the transition to futures.
+
 This is step A of the PIT data pipeline. See the design at
 `docs/superpowers/specs/2026-11-12-pit-data-pipeline-design.md` and the plan at
 `docs/superpowers/plans/2026-11-12-pit-data-pipeline.md`. Nothing else in the pipeline is built until this check passes.

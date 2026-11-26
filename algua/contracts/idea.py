@@ -50,7 +50,7 @@ class Market(StrEnum):
 
 
 class Horizon(StrEnum):
-    """Decision cadence an idea needs. `intraday` needs the PRD phase-3 hourly contract."""
+    """Decision cadence required by a legacy stock research idea."""
     INTRADAY = "intraday"
     DAILY = "daily"
     WEEKLY = "weekly"

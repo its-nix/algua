@@ -1,5 +1,7 @@
 # Pure observed-price linear components
 
+This guide covers the frozen stock lane. See the [migration policy](../PRD.md#20-migration-from-todays-repository) for the transition to futures.
+
 These are common numerical components used by the separate [offline proxy producer](model-training.md).
 They do not alone establish the offline fit → pin → canonical real-data evaluation flow or its
 acceptance evidence. The producer defines its explicitly approved proxy cutoff separately. Neither module

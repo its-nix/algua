@@ -5,6 +5,9 @@ description: How to author a new algua strategy module — the CONFIG + signal +
 
 # Authoring an algua strategy
 
+This playbook belongs to the frozen stock lane. For futures research inputs and the one-way
+mailbox, use PRD §§6 and 13. Stock outcomes stay outside futures research (§20).
+
 A strategy is a **single Python module** at `algua/strategies/<family>/<name>.py` (created via
 `uv run algua strategy new <name> --family <slug>`) that exposes two names: `CONFIG` and
 `signal`. The loader imports it by bare name (`load_strategy("<name>")`), so the filename

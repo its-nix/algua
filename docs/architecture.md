@@ -2,28 +2,21 @@
 
 **Product authority:** [Vision of Record](PRD.md). This document maps current implementation;
 the [September reconciliation](vision-reconciliation.md) preserves the earlier gap assessment.
-Use this map and source/tests for implementation status, and PRD §25 for the development sequence.
+Use this map and source/tests for implementation status, and [PRD §17](PRD.md#17-build-plan) for the futures build sequence.
 Present operating permissions are defined in `AGENTS.md`, `CLAUDE.md` and the operating playbook.
 
-**Evidence baseline:** source, tests and merged changes through `a062a66` (PRs #719–#726).
-The October 2026 approved product direction is incorporated here and in the PRD; target design is
-explicitly separated from implemented behavior. Source inspection establishes capabilities and
-refusals, not deployment or unattended acceptance. The September reconciliation is dated context;
-its older artifact, capital-policy and CODEOWNERS observations must be read against current source.
-This map grants no operating, deployment, capital or activation permission.
+**November 26 direction.** The product target is an intraday futures desk. Its starting point is
+one MES slot on IBKR. Research submits insert-only rows through a one-way mailbox. A simulator
+scores episodes for both rows and the executable desk. A trusted executor owns all account orders
+and the owner signs desk packages. See [the seven rules](PRD.md#6-the-seven-rules) and
+[system design](PRD.md#16-the-system).
 
-**Targeted reconciliation, 2026-11-15:** source `3d28f07` includes PR #837's Sharadar ingestion;
-historical acceptance records and current operator admission were also inspected for the daily
-roadmap. This is not a fresh VPS/service audit. [PRD §25](PRD.md#25-development-sequence) now
-prioritizes one qualified-data daily research-to-paper path and observed recovery in two tracks.
-Live eligibility and full machine acceptance remain separate.
-
-**Owner alignment, 2026-11-14:** the experimental-delivery target combines historical economic
-qualification with approximately five completed scheduled paper sessions for operational
-qualification, as described in PRD §16. Current main provides the separate opt-in
-[capped live route](agent/capped-live.md) and [layered risk controller](agent/layered-risk.md).
-The strict forward gate retains its meaning; capped qualification does not manufacture that
-certificate. The opted-in 10%-reduction/20%-halt policy differs from legacy generic defaults.
+**Stock implementation baseline.** The package map below describes the frozen daily-stock lane.
+Its acceptance targets and operational evidence are historical. Through the November 15 review
+(`3d28f07`), the source included Sharadar ingestion, the [capped live route](agent/capped-live.md)
+and [layered risk controller](agent/layered-risk.md). These stock components retain their controls
+until the new core enforces its own. Source inspection alone cannot establish deployment or
+unattended operation. Check the installed revision and actual account state before cutover (§20).
 
 **Read this before adding anything.** It tells you which package owns what, and where the
 extension points are. If you find yourself editing a core file to add a provider, broker, calendar,
@@ -37,7 +30,7 @@ change fights a boundary, the boundary is usually right.
 
 ## The shape
 
-The target is a **modular monolith + isolated live runtime + background workers** (PRD §6).
+The stock design uses a **modular monolith + isolated live runtime + background workers**.
 The existing package boundaries support that direction. Isolated immutable deployment execution
 is still partial: the [artifact-freeze design](superpowers/specs/2026-09-22-artifact-freeze-design.md)
 separates a frozen decision planner from the current supervisor. The initial pure planner seam and
@@ -167,7 +160,7 @@ reacquisition gives identical data. These are recorded acquisition results, not 
 The November 15 owner-approved qualified universe is approximately 1,000 liquid US common stocks,
 computed per historical date with explicit predeclared price/liquidity/listing-age rules and stable
 security identities. S&P 400 membership and the older fixed $0.5–10B market-cap restriction are
-not required. Exact rules must be frozen before strategy-return evaluation (PRD §12). The pilot
+not required. Exact rules must be frozen before strategy-return evaluation ([daily universe rules](agent/daily-universe-rules.md)). The pilot
 cannot verify historical eligibility, delistings or event knowledge times. Preserve all seven
 pilot limitations, including revisable adjusted closes and unverified corporate actions. Retrieval
 time is not historical knowledge time. Genuine source data is required for economic experiments;
@@ -377,22 +370,10 @@ can qualify forward operation.
 | Capital / live (November 8 update) | Signed capped frozen-live connector, explicit instruments and opt-in layered account guards | Actual USD ceiling/instruments, qualifying evidence, immutable deployment anchor and activation remain owner/deployment inputs. Legacy defaults remain. |
 | Unattended machine | Four empirical proxy-data cycles recorded on November 5; 100 distinct configurations recorded in a separate November 4 engineering benchmark | Historical cycle threshold met; benchmark is not an OpenCode campaign or 100 independent hypotheses. Current runtime health, integrated learning/isolation and full acceptance remain unestablished. |
 
-The architecture dependency order is data/provenance and canonical direction → context and
-portfolio → authoritative strategy isolation → independent factory/learning → paper release,
-monitor and incident feedback → integrated acceptance. It sits within PRD §25's eight phases.
-Machine acceptance (PRD §23) can succeed on limited real data with honest refusals and isolated
-integration mechanics; it does not establish investment acceptance. Investment needs adequate PIT,
-OOS/multiple-testing and actual forward evidence, reproducible immutable live identity, signer
-protection, capital/risk enforcement and reconciled broker state plus authenticated human activation.
-The 72-hour safe-operation objective remains separate from component counts. No data purchase,
-capital change, runtime change or trading activation follows from this architecture.
-
-For this phase, PRD §25 narrows the next milestone to the daily research-to-paper path, with
-minimum actual-cycle memory reuse, broker/release recovery and 72-hour operation or safe halt.
-Research/data and operations advance in parallel; hourly/multimodal/portfolio expansion remains
-later. This does not narrow §23's full machine acceptance or waive strategy isolation. Preserve
-the [historical cycle evidence](acceptance/research-vps-cycles.md) and the separately scoped
-[sweep benchmark](acceptance/real-sweep-benchmark.md), rather than repeating work to satisfy stale counters.
+The stock milestones and their evidence remain available in the
+[historical cycle record](acceptance/research-vps-cycles.md) and the
+[sweep benchmark](acceptance/real-sweep-benchmark.md). Futures paper readiness requires its own
+protection, reconciliation, recovery and evidence tests under [PRD §17](PRD.md#17-build-plan).
 
 The implementation claims above are grounded in the files named in each section and
 `tests/test_{pilot_proxy,research_provenance,provenance_edges,multimodal_context,score_context_backtest,board_snapshot_provenance}.py`,
@@ -485,7 +466,7 @@ both key on the slug.
 
 ## The walls (why a change might be refused)
 
-- **Vision versus authority** — PRD §§18–19 describe intended autonomy. Today's authenticated
+- **Vision versus authority** — PRD §12 defines the target signed desk package. Today's authenticated
   live gate and merge allowlists remain binding. The research worker stops at `candidate`;
   gated operational commands may reach `forward_tested`. Broader repair/deployment permission
   needs explicit implementation and review.

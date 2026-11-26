@@ -10,7 +10,7 @@ Dated assessments preserve history. An approved target requires reviewed impleme
 it changes runtime controls or permissions.
 
 - **THE VISION OF RECORD:** `docs/PRD.md` — what Algua is for, how success is measured, the
-  economic thesis, capital constraints, human authority and eight-phase development sequence.
+  economic thesis, capital constraints, human authority and futures build sequence (§§17–18).
   It governs product direction. A conflict with current controls is work to reconcile through
   their review process, never authorization to bypass them.
 - **START HERE if you are adding anything:** `docs/architecture.md` — the one-page module map: what
@@ -22,11 +22,12 @@ it changes runtime controls or permissions.
 - **Dated September gaps and issue migration:** `docs/vision-reconciliation.md`; use architecture
   and current source/tests for implementation status.
 - **Historical architecture rationale:** `docs/superpowers/specs/2026-05-29-algua-platform-architecture-design.md`.
-  Dated plans preserve earlier decisions; the current roadmap is PRD §25.
+  Dated plans preserve earlier decisions; the current roadmap is PRD §§17–18.
 - **Why the rules exist (detail):** `docs/agent/operating.md`
 - **Delivering changes:** `docs/agent/story-delivery.md` — small runnable slices, focused checks
   and a bounded review proportional to the change. No planning framework or Todoist mirror is required.
-- **Current priorities (owner alignment, 2026-11-15):** PRD §25's daily research-to-paper milestone.
+- **Current priorities (2026-11-26):** follow PRD §24. Specify evidence statistics, verify Stage 0
+  and build toward a one-slot MES paper desk. The commands below describe the frozen stock lane.
   Todoist is the shared execution board for agents and Lior; GitHub holds code/review/evidence.
   Preserve claims, link milestones to their execution cards, and distinguish implementation,
   installation, operational acceptance and trading qualification. This changes no permissions.
