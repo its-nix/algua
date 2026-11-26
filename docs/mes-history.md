@@ -40,7 +40,7 @@ Databento/IBKR comparison remain separate gates before paper operation.
 
 ## Pre-purchase coverage and cost
 
-The Stage 0 command prices a private CSV with one row per required exchange session.
+The Stage 0 command prices a private CSV with one row per required tradable interval.
 PRD §§8–9 specify dated MES minute bars, a $200 history ceiling, train and validation
 history, and the latest two years sealed. The baseline leaves the first research date,
 validation split and fixed holdout endpoints to be supplied. Freeze those exchange-date
@@ -54,6 +54,18 @@ Use this header. The sample is one documented fixture session for a smoke check.
 trade_date,opens_at,closes_at,symbol,expiry,roll_date,raw_symbol
 2026-03-16,2026-03-15T17:00:00-05:00,2026-03-16T16:00:00-05:00,MESM2026,2026-06-18,2026-06-15,MESM6
 ```
+
+The seven-column format continues to accept one ordinary session per trade date.
+For split dates, add an eighth column named `source`. In this format every row
+needs a nonblank citation identifying the dated schedule and product row. Repeat
+the exchange trade date, canonical symbol, expiry, roll date and exact raw symbol
+for each open interval. Each interval must be positive, at most 24 hours long,
+and have minute-aligned endpoints with explicit offsets. The last interval must
+end on the Chicago trade date. Rows may arrive out of order. Touching endpoints
+are valid. Duplicate or overlapping intervals anywhere in the file fail before
+any metadata request. The private JSON retains each interval and its citation.
+The reader validates the manifest structure. The operator verifies the citation
+and completeness of the intervals.
 
 Supply the account's historical API key through the private environment variable
 `DATABENTO_API_KEY`. Run from the repository with the complete private session CSV.
@@ -69,7 +81,7 @@ operator CLI requires Linux process-containment primitives.
 uv run python -m algua.futures.history_quote "$MES_SESSIONS_CSV"
 ```
 
-Each session queries the raw outright in GLBX.MDP3 for `ohlcv-1m` over its exact
+Each row queries the raw outright in GLBX.MDP3 for `ohlcv-1m` over its exact
 half-open UTC interval. The response records the exchange date, importer delivery month,
 vendor parameters, estimated records and estimated USD. A vendor warning, zero count or failed request
 prevents a total. A successful run reports the timestamp, summed estimate and comparison
@@ -172,11 +184,23 @@ Exclude that session even though its first evening precedes the as-of instant.
   URL, applicable date and table row for each mapping and calendar exception.
   [Databento feed specification](https://databento.com/docs/datasets/glbx-mdp3) ·
   [Published definition example](https://databento.com/docs/examples/futures/futures-introduction?lang=python)
-- **Holiday representation.** Reconcile any split or extended exchange trade date
-  before export. The current quote reader permits one envelope of at most 24 hours
-  per trade date, with its close on that Chicago date. If the sourced intervals
-  violate that shape, withhold the manifest and flag those dates for a quote-reader
-  decision. Inventing a civil-date label or dropping a segment changes coverage.
+
+### Historical split trade date
+
+CME’s 2023 Thanksgiving schedule, Equities row, assigns two matching intervals
+to Friday, November 24. In Chicago time the first ran from Wednesday at 17:00
+until Thursday at noon. The second ran from Thursday at 17:00 until Friday at
+12:15. The elapsed span was 43 hours 15 minutes, including a five-hour halt.
+A single envelope would include the halt, and the original reader also rejected
+the Thursday endpoint under Friday’s label. Use one sourced row per matching
+interval. The advisory is an asset-class overview. A purchase manifest still
+requires confirmation of MES applicability and the dated raw outright.
+[CME Thanksgiving 2023 schedule, Equities row and status legend](https://www.cmegroup.com/trading-hours/files/thanksgiving-day-2023.pdf)
+
+Share public reference links and independently written findings. Verify explicit
+redistribution rights before including source files or extracts. Keep licensed
+market data, instrument-definition exports, private manifests and account quotes
+private. [CME website terms](https://www.cmegroup.com/tools-information/cme-website-terms-of-use.html)
 
 No complete session CSV or dollar estimate accompanies this freeze. Emit a private
 CSV only after the dated sources cover all three partitions, exactly one eligible

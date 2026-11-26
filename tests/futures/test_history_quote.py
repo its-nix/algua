@@ -80,3 +80,74 @@ def test_vendor_warning_blocks_partial_quote(monkeypatch):
         )
     assert connection.request.call_args.args == ("POST", "/v0/metadata.get_record_count")
     connection.close.assert_called_once()
+
+
+# Synthetic boundary inputs based on the existing March fixture. These exercise
+# the holiday shape without claiming a historical MES contract mapping.
+SOURCED = HEADER.rstrip() + ",source\n"
+FIRST = (
+    "2026-03-16,2026-03-14T17:00:00-05:00,2026-03-15T12:00:00-05:00,"
+    "MESM2026,2026-06-18,2026-06-15,MESM6,test fixture\n"
+)
+LAST = ROW.rstrip() + ",test fixture\n"
+
+
+@pytest.mark.parametrize("reopen", ["17:00:00", "12:00:00"])
+def test_exact_split_or_touching_intervals(tmp_path, monkeypatch, reopen):
+    path = tmp_path / "sessions.csv"
+    last = LAST.replace("T17:00:00", f"T{reopen}").replace("16T16:00", "16T08:30")
+    path.write_text(SOURCED + last + FIRST)
+    calls = []
+
+    def metadata(method, query, key):
+        calls.append((method, query["start"], query["end"]))
+        return 1 if method == "get_record_count" else Decimal("1.25")
+
+    monkeypatch.setattr(history_quote, "_metadata", metadata)
+    result = history_quote.quote_sessions(path, "test")
+    assert result["estimated_usd"] == "2.50"
+    assert [r["source"] for r in result["sessions"]] == ["test fixture"] * 2
+    reopen_utc = "22:00" if reopen == "17:00:00" else "17:00"
+    assert calls == [
+        (method, start, end)
+        for start, end in [
+            ("2026-03-14T22:00:00+00:00", "2026-03-15T17:00:00+00:00"),
+            (f"2026-03-15T{reopen_utc}:00+00:00", "2026-03-16T13:30:00+00:00"),
+        ]
+        for method in ("get_record_count", "get_cost")
+    ]
+
+
+@pytest.mark.parametrize(
+    "rows,reason",
+    [
+        (LAST + LAST, "overlapping"),
+        (
+            FIRST + LAST.replace("17:00:00-05:00", "16:59:00Z").replace("16T16:", "16T08:"),
+            "overlapping",
+        ),
+        (
+            LAST
+            + LAST.replace("16,2026-", "17,2026-", 1)
+            .replace("16T16:", "17T15:")
+            .replace("15T17:", "16T15:"),
+            "overlapping",
+        ),
+        (FIRST + LAST.replace(",MESM6,", ",MESM26,"), "one dated contract"),
+        (FIRST + LAST.replace("MESM", "MESU").replace("-06-", "-09-"), "one dated contract"),
+        (FIRST + LAST.replace("06-18", "06-19"), "conflicting expiry"),
+        (FIRST + LAST.replace("test fixture", " "), "requires a source"),
+        (FIRST, "final interval"),
+        (LAST.replace("15T17:00", "16T16:00"), "invalid tradable interval"),
+        (LAST.replace("15T17:00", "14T17:00"), "invalid tradable interval"),
+        (LAST.replace("16T16:00", "17T16:00"), "invalid tradable interval"),
+        (LAST.replace("17:00:00-05:00", "17:00:01-05:00"), "minute boundary"),
+        (LAST.replace("17:00:00-05:00", "17:00:00"), "explicit timezone"),
+        (LAST.replace("06-15", "03-16"), "ineligible"),
+    ],
+)
+def test_invalid_sourced_intervals_fail_before_request(tmp_path, rows, reason):
+    path = tmp_path / "sessions.csv"
+    path.write_text(SOURCED + rows)
+    with pytest.raises(ValueError, match=reason):
+        history_quote.quote_sessions(path, "")
