@@ -16,6 +16,12 @@ if TYPE_CHECKING:
     from algua.futures.journal import Journal, Snapshot
 
 
+DAILY_LOSS = 40_000
+PEAK_LOSS = 150_000
+PILOT_LOSS = 60_000
+INCUBATION_LOSS = 1_500_000
+
+
 @dataclass(frozen=True)
 class AccountMark:
     session: date
@@ -144,7 +150,12 @@ def assess(
         opening = adjusted
         daily = False
     peak = max(peak, adjusted)
-    floors = (opening - 40_000, peak - 150_000, pilot_start - 60_000, inception - 1_500_000)
+    floors = (
+        opening - DAILY_LOSS,
+        peak - PEAK_LOSS,
+        pilot_start - PILOT_LOSS,
+        inception - INCUBATION_LOSS,
+    )
     latched = tuple(
         bool(prior or adjusted <= floor)
         for prior, floor in zip((daily, drawdown, pilot, incubation), floors, strict=True)

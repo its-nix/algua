@@ -10,10 +10,15 @@ from algua.futures.desk_signing import DeskVerifier
 from algua.futures.journal import Journal, paper_journal
 
 
-class _JournalVerifier(DeskVerifier):
+class JournalVerifier(DeskVerifier):
     def __init__(self, anchor: Path, journal: Journal):
         super().__init__(anchor)
         self._journal = journal
+        self._verified_package: bytes | None = None
+
+    def require_current(self, journal: Journal, data: bytes) -> None:
+        if journal is not self._journal or self._verified_package != data:
+            raise ValueError("no verified package in this signing session")
 
     def consume(self, data: bytes, signature: Path, current_desk: dict[str, Any]) -> None:
         journal = self._journal
@@ -29,12 +34,13 @@ class _JournalVerifier(DeskVerifier):
                 ).rowcount
                 if not inserted:
                     raise ValueError("package nonce already consumed")
+            self._verified_package = data
 
 
 @contextmanager
 def offline_package_session(
     path: Path, account: str, disposable_signers: Path
-) -> Iterator[tuple[Journal, DeskVerifier]]:
+) -> Iterator[tuple[Journal, JournalVerifier]]:
     """Start a fresh synthetic journal. Reopen history with paper_journal for inspection.
 
     A restored journal cannot establish account-wide fencing. It cannot start this
@@ -46,4 +52,10 @@ def offline_package_session(
                 "CREATE TABLE b2_receipts(nonce TEXT PRIMARY KEY NOT NULL, "
                 "digest TEXT UNIQUE NOT NULL, package BLOB NOT NULL)"
             )
-        yield journal, _JournalVerifier(disposable_signers, journal)
+            journal.db.execute(
+                "CREATE TABLE b2_decisions(digest TEXT PRIMARY KEY NOT NULL "
+                "REFERENCES b2_receipts(digest), bar INTEGER UNIQUE NOT NULL, "
+                "finished INTEGER NOT NULL DEFAULT 0, episode TEXT UNIQUE)"
+            )
+            journal.db.execute("PRAGMA foreign_keys=ON")
+        yield journal, JournalVerifier(disposable_signers, journal)

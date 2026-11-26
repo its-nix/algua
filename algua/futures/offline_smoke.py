@@ -2,19 +2,19 @@
 
 import asyncio
 import json
+from contextlib import ExitStack
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
 
-from algua.futures import synthetic_worker
+from algua.futures import offline_desk, signed_fixture, synthetic_worker
 from algua.futures.journal import Fee, Fill, Leg, Order, Snapshot, paper_journal
 from algua.futures.market import MES_TICK_SIZE, MarketSession, MinuteBar, fixture_schedule
 from algua.futures.offline_desk import (
     ACCOUNT,
     BAR_SOURCE,
-    MEMBERS,
     EntryBlocked,
     Observation,
     context,
@@ -22,6 +22,7 @@ from algua.futures.offline_desk import (
     decide,
     observe,
 )
+from algua.futures.offline_packages import offline_package_session
 from algua.futures.simulator import simulate
 from algua.futures.workers import Role, WorkerBlocked, worker_output
 
@@ -76,9 +77,11 @@ async def fixture_replies(bar: MinuteBar, folder: Path, image: str | None) -> di
         )
 
     # Await every cleanup even when one worker fails. Never admit a partial batch.
-    results = await asyncio.gather(*(reply(*item) for item in MEMBERS), return_exceptions=True)
+    results = await asyncio.gather(
+        *(reply(*item) for item in offline_desk.MEMBERS), return_exceptions=True
+    )
     replies = {}
-    for (member, _), result in zip(MEMBERS, results, strict=True):
+    for (member, _), result in zip(offline_desk.MEMBERS, results, strict=True):
         if isinstance(result, WorkerBlocked):
             raise EntryBlocked("worker_blocked", f"{member}: {result}") from result
         if isinstance(result, BaseException):
@@ -90,14 +93,37 @@ async def fixture_replies(bar: MinuteBar, folder: Path, image: str | None) -> di
 Scenario = Literal["timed_exit", "gap_stop", "daily_limit"]
 
 
-def smoke(day: date, image: str | None = None, scenario: Scenario = "timed_exit") -> dict:
-    session = fixture_schedule().on(day)
+def smoke(
+    day: date,
+    image: str | None = None,
+    scenario: Scenario = "timed_exit",
+    *,
+    signed_fixture_dir: Path | None = None,
+) -> dict:
+    schedule = fixture_schedule()
+    session = schedule.on(day)
     decision = fixture_bar(session, session.entry_cutoff - 2 * _MINUTE)
     now = int(decision.end.timestamp())
     empty = Snapshot(ACCOUNT, True, {}, (), (), ())
     with TemporaryDirectory(prefix="algua-b5-") as directory:
         folder = Path(directory)
-        with paper_journal(folder / "synthetic.sqlite", ACCOUNT) as journal:
+        with ExitStack() as stack:
+            policy = None
+            if signed_fixture_dir is None:
+                journal = stack.enter_context(paper_journal(folder / "synthetic.sqlite", ACCOUNT))
+            else:
+                if image is not None or scenario != "timed_exit":
+                    raise ValueError("signed fixture supports only the trusted timed_exit fixture")
+                journal, verifier = stack.enter_context(
+                    offline_package_session(
+                        signed_fixture_dir / "synthetic.sqlite",
+                        ACCOUNT,
+                        signed_fixture_dir / "allowed_signers",
+                    )
+                )
+                policy = signed_fixture.authorize(
+                    journal, verifier, signed_fixture_dir, decision, schedule, empty, scenario
+                )
             sent: list[Leg] = []
             opening = Observation(empty, now, 24000)
             selected = asyncio.run(
@@ -107,6 +133,7 @@ def smoke(day: date, image: str | None = None, scenario: Scenario = "timed_exit"
                     lambda: fixture_replies(decision, folder, image),
                     lambda: (now, opening),
                     send_close=sent.append,
+                    policy=policy,
                 )
             )
             member, proposal, legs = selected.member, selected.proposal, selected.legs
@@ -195,6 +222,7 @@ def smoke(day: date, image: str | None = None, scenario: Scenario = "timed_exit"
                     send_close=sent.append,
                 )
             return {
+                **({"package_sha256": policy.digest} if policy else {}),
                 "mode": "synthetic_offline",
                 "account": ACCOUNT,
                 "broker_connection": "pending",
@@ -205,7 +233,7 @@ def smoke(day: date, image: str | None = None, scenario: Scenario = "timed_exit"
                 "session": day.isoformat(),
                 "contract": session.contract.symbol,
                 "member": member,
-                "skipped_priority": [m for m, _ in MEMBERS if m != member],
+                "skipped_priority": [m for m, _ in offline_desk.MEMBERS if m != member],
                 "episode": proposal.episode,
                 "decision_bar_start": decision.start.isoformat(),
                 "decision_close": decision.end.isoformat(),

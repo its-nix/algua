@@ -15,11 +15,19 @@ futures_app = typer.Typer()
 @futures_app.command("synthetic-smoke")
 @json_errors
 def synthetic_smoke(
-    session: str = "2026-03-16", worker_image: str | None = None, scenario: Scenario = "timed_exit"
+    session: str = "2026-03-16",
+    worker_image: str | None = None,
+    scenario: Scenario = "timed_exit",
+    signed_fixture_dir: Path | None = None,
 ) -> None:
     """Replay the trusted offline MES desk fixture on an H1 fixture session."""
     try:
-        result = smoke(date.fromisoformat(session), worker_image, scenario)
+        result = smoke(
+            date.fromisoformat(session),
+            worker_image,
+            scenario,
+            signed_fixture_dir=signed_fixture_dir,
+        )
     except EntryBlocked as exc:
         emit(
             {

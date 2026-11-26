@@ -10,7 +10,7 @@ from __future__ import annotations
 import fcntl
 import sqlite3
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import astuple
 from pathlib import Path
@@ -89,12 +89,16 @@ class Journal:
             raise ValueError("package change requires reconciled quiescence")
         self._consume_snapshot()
 
-    def _record(self, legs: tuple[Leg, ...]) -> None:
+    def _record(
+        self, legs: tuple[Leg, ...], bind_episode: Callable[[str], None] | None = None
+    ) -> None:
         self._consume_snapshot()
         with self.db:
             self.db.executemany(
                 "INSERT INTO legs VALUES (?,?,?,?,?,?,?,?,?,?)", [astuple(leg) for leg in legs]
             )
+            if bind_episode is not None:
+                bind_episode(legs[0].episode)
 
     def stage(
         self,
@@ -107,6 +111,7 @@ class Journal:
         bracket: Bracket,
         now: int,
         max_age: int,
+        bind_episode: Callable[[str], None] | None = None,
     ) -> tuple[Leg, ...]:
         """Commit the whole expected bracket before returning any staging references."""
         if (
@@ -160,7 +165,7 @@ class Journal:
             )
         )
         legs = (p, *children)
-        self._record(legs)
+        self._record(legs, bind_episode)
         return legs
 
     @property

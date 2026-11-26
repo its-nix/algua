@@ -30,6 +30,15 @@ the result after fees. It runs locally without broker credentials or orders.
 | An early close | `--session 2025-01-09` |
 | A $400 daily-limit breach | `--scenario daily_limit` (expected exit code 1 with a JSON incident) |
 
+To sign one trusted timed-exit fixture, put a disposable public key in a fresh scratch
+directory's `allowed_signers` file under principal `b2-owner`. Run
+`uv run algua futures synthetic-smoke --signed-fixture-dir "$scratch"`. The command holds
+the new journal's lock and publishes `$scratch/package.json`. Inspect the package, then run
+`ssh-keygen -Y sign -f "$disposable_key" -n algua-futures-b2-offline-v1 "$scratch/package.json"`
+in another terminal within 120 seconds. Success reports the SHA-256 of those exact bytes.
+The scratch journal retains the receipt, reserved bar, staged episode and legs for inspection.
+Each new ceremony requires a fresh journal.
+
 ## Futures qualification
 
 - **Market data.** The importer can pin dated-contract minute bars and verify them on readback. Qualifying the historical dataset still requires exchange calendar coverage, vendor contract mappings and a verified export. See the [MES history guide](docs/mes-history.md).

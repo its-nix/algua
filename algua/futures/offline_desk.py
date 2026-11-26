@@ -1,19 +1,27 @@
 """One-slot executor for the trusted synthetic MES desk. No broker transport."""
 
+from __future__ import annotations
+
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from algua.futures.account import AccountMark, Stress, assess
 from algua.futures.journal import Bracket, Journal, Leg, Snapshot
 from algua.futures.market import MarketSession, MinuteBar, closed_minute_cutoff
 from algua.futures.proposal import EntryContext, Proposal, validate
 
+if TYPE_CHECKING:
+    from algua.futures.signed_fixture import VerifiedDecision
+
 ACCOUNT = "synthetic-mes-b5"
 BAR_SOURCE = "trusted-synthetic-b5"
 # Ordered fixture membership, with member stop-risk caps in cents.
 MEMBERS = (("primary", 2500), ("secondary", 2000))
 MAX_MARK_AGE = 60
+OPENING_EQUITY = 2_000_000
+FIXTURE_MARGIN = 200_000
 
 
 class EntryBlocked(ValueError):
@@ -57,12 +65,12 @@ def observe(
         raise EntryBlocked("stale_mark", "account observation outside session or in the future")
     if type(event.ticks) is not int or event.ticks <= 0:
         raise EntryBlocked("invalid_mark", "invalid synthetic MES quote")
-    equity = 2_000_000 + journal.marked_pnl({contract_id(session): event.ticks})
+    equity = OPENING_EQUITY + journal.marked_pnl({contract_id(session): event.ticks})
     mark = AccountMark(session.trade_date, event.at, equity, 0, 0)
     result = assess(
         journal,
         mark,
-        Stress(0, max(cap for _, cap in MEMBERS), 1000, 120, 200_000),
+        Stress(0, max(cap for _, cap in MEMBERS), 1000, 120, FIXTURE_MARGIN),
         now=now,
         max_age=MAX_MARK_AGE,
     )
@@ -115,7 +123,9 @@ def select_proposal(
     return winner
 
 
-def reserve_bar(journal: Journal, close: int) -> None:
+def reserve_bar(
+    journal: Journal, close: int, bind_decision: Callable[[], None] | None = None
+) -> None:
     # Reserve the entire decision, including flat, busy and failed attempts. A crash
     # may skip a signal but cannot promote a losing member on replay after restart.
     with journal.db:
@@ -125,6 +135,8 @@ def reserve_bar(journal: Journal, close: int) -> None:
             "WHERE excluded.bar > bar",
             (close,),
         ).rowcount
+        if changed and bind_decision is not None:
+            bind_decision()
     if not changed:
         raise EntryBlocked("replayed_bar", "decision already consumed or out of order")
 
@@ -138,6 +150,7 @@ def stage_proposal(
     now: int,
     *,
     margin_cents: int,
+    bind_episode: Callable[[str], None] | None = None,
 ) -> tuple[Leg, ...]:
     """Apply the common one-slot stress and dated deadlines to a validated proposal."""
     entry, stop, target = proposal.entry_ticks, proposal.stop_ticks, proposal.target_ticks
@@ -149,6 +162,7 @@ def stage_proposal(
             1 if proposal.side == "long" else -1,
             mark,
             Stress(1, abs(entry - stop) * 125, 1000, 120, margin_cents),
+            bind_episode=bind_episode,
             bracket=Bracket(
                 entry,
                 stop,
@@ -170,6 +184,7 @@ async def decide(
     latest: Callable[[], tuple[int, Observation]],
     *,
     send_close: Callable[[Leg], None] | None = None,
+    policy: VerifiedDecision | None = None,
 ) -> Decision:
     """Consume a single closed-bar decision under B4's account lock, before staging."""
     if journal.account != ACCOUNT:
@@ -198,7 +213,7 @@ async def decide(
     now, _ = latest()
     if closed_minute_cutoff(datetime.fromtimestamp(now, UTC)) < bar.end:
         raise EntryBlocked("stale_bar", "decision minute has not closed")
-    reserve_bar(journal, close)
+    reserve_bar(journal, close, (lambda: policy.reserve(journal, bar)) if policy else None)
     ready()
     replies = await collect()
     now, mark = ready()
@@ -206,9 +221,19 @@ async def decide(
         raise EntryBlocked("replayed_bar", "decision superseded during proposal collection")
     winner = select_proposal(replies, bar.contract.symbol, bar.end)
     if winner is None:
+        if policy is not None:
+            with journal.db:
+                policy.finish(journal, bar, None)
         return Decision(None, None, ())
     member, proposal = winner
     legs = stage_proposal(
-        journal, proposal, session, contract_id(session), mark, now, margin_cents=200_000
+        journal,
+        proposal,
+        session,
+        contract_id(session),
+        mark,
+        now,
+        margin_cents=FIXTURE_MARGIN,
+        bind_episode=(lambda episode: policy.finish(journal, bar, episode)) if policy else None,
     )
     return Decision(member, proposal, legs)
