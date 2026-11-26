@@ -9,6 +9,7 @@ from algua.cli.errors import json_errors
 from algua.config.settings import get_settings
 from algua.data.mes_history import import_mes_history
 from algua.data.store import DataStore
+from algua.futures.history_crosswalk import intake_crosswalk
 from algua.futures.history_quote import quote_sessions
 
 history_app = typer.Typer()
@@ -33,3 +34,15 @@ def quote_history(
 ) -> None:
     """Estimate GLBX.MDP3 minute history using only historical metadata."""
     emit(ok(quote_sessions(sessions, os.environ.get("DATABENTO_API_KEY", ""))))
+
+
+@history_app.command("intake-mes-crosswalk")
+@json_errors
+def crosswalk(
+    front: Path = typer.Option(..., "--front"),
+    raw: Path = typer.Option(..., "--raw"),
+    sessions: Path = typer.Option(..., "--sessions"),
+    output: Path = typer.Option(..., "--output"),
+) -> None:
+    """Validate saved symbology responses against the dated MES session ledger."""
+    emit(ok(intake_crosswalk(front, raw, sessions, output)))

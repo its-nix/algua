@@ -141,6 +141,7 @@ older Thursday procedure to Monday starting with MESM2022 → MESU2022 on June 1
 | MESU2026 → MESZ2026 | 2026-09-14 | 2026-09-18 |
 | MESZ2026 → MESH2027 | 2026-12-14 | 2026-12-18 |
 
+The [2025–2026 roll and expiry CSV](contracts/mes-rolls-2025-2026.csv) records these rows.
 The dates come from the U.S. indexes columns. The final line supplies the selected
 November contract's reference fields only. Its switch is outside acquisition.
 [CME expiration and roll table](https://www.cmegroup.com/trading/equity-index/rolldates.html)
@@ -233,6 +234,35 @@ one unambiguous mapping covering each required session instant, including
 the preceding UTC date when applicable. Hold uncovered segments, reused IDs
 with conflicting identities, and unresolved deliveries out of the manifest.
 Use the two published observations as independent spot checks.
+
+#### Offline intake of the saved responses
+
+Save the unmodified `front` and `raw` response objects as JSON files in an
+owner-only directory outside the checkout. Retain both originals there. Once
+saved, intake requires only local files. For example, from the repository:
+
+```sh
+uv run algua data intake-mes-crosswalk \
+  --front "$PRIVATE/front.json" --raw "$PRIVATE/raw.json" \
+  --sessions docs/mes-calendar/intervals.csv --output "$PRIVATE/crosswalk.json"
+```
+
+On macOS the equivalent command is
+`uv run python -m algua.futures.history_crosswalk "$PRIVATE/front.json" "$PRIVATE/raw.json" docs/mes-calendar/intervals.csv "$PRIVATE/crosswalk.json"`.
+
+The private output records the exact raw spelling, instrument ID, canonical symbol,
+delivery month and half-open UTC dates for every raw segment, plus SHA-256 digests
+of the two responses and the session ledger. The command creates a new owner-only
+file after all checks pass. Stdout reports counts. Instrument IDs listed in
+`partial` may pass when their intervals cover the required dates. Both published
+observations must agree. An unresolved ID, overlapping identity or uncovered
+required UTC date fails the intake.
+
+The ledger needs offset-bearing `opens_at` and `closes_at` and their CME
+`trade_date`, with at least one selected session for each of the 31 deliveries.
+The frozen roll schedule selects the outright for every interval carrying that
+label. The checked-in ledger covers only its sourced intervals. Re-run with the
+reconciled ledger and a new output path before preparing the purchase manifest.
 
 **Redistribution.** The repository contains original calendar calculations,
 citations and individual facts from public documentation. Public access to
