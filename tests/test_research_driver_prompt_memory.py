@@ -120,7 +120,9 @@ def _run(tmp_path, case, *, enabled=True, snapshot_change=None, goal_padding="",
     command = command.replace("python3 -c", shlex.quote(sys.executable) + " -c")
     env = {**os.environ, "ALGUA_DB_PATH": database,
            "ALGUA_DATA_DIR": str(Path(database).parent), "PYTHONPATH": str(driver.ROOT)}
-    result = subprocess.run(["bash", "-c", command], cwd=driver.ROOT, env=env,
+    script = tmp_path / "driver-fixture.sh"
+    script.write_text(command, encoding="utf-8")
+    result = subprocess.run(["bash", str(script)], cwd=driver.ROOT, env=env,
                             capture_output=True, text=True, timeout=30)
     return result, delivered, calls
 
