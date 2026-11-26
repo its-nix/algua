@@ -1,6 +1,7 @@
 """Fixed B5 smoke strategy. Standalone so B3 can mount this file alone."""
 
 import json
+import sys
 from pathlib import Path
 
 
@@ -18,4 +19,7 @@ def fixture_reply(member: str, episode: str, contract: str, close_ticks: int) ->
 
 
 if __name__ == "__main__":
-    print(json.dumps(fixture_reply(**json.loads(Path("/input").read_bytes()))))
+    payload = (
+        sys.stdin.buffer.read() if sys.argv[1:] == ["--stdin"] else Path("/input").read_bytes()
+    )
+    print(json.dumps(fixture_reply(**json.loads(payload))))

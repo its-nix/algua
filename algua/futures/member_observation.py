@@ -1,0 +1,85 @@
+"""Closed-minute observation by the two installed, trusted synthetic fixture workers."""
+
+import asyncio
+import json
+import subprocess
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+from algua.futures import offline_desk, synthetic_worker
+from algua.futures.desk_replay import Frame
+from algua.futures.market import MES_TICK_SIZE, MinuteBar
+
+
+@dataclass(frozen=True)
+class MemberReply:
+    member: str
+    request: bytes
+    stdout: bytes | None
+    available_at: datetime
+
+
+@dataclass(frozen=True)
+class Batch:
+    bar: MinuteBar
+    members: tuple[MemberReply, ...]
+    available_at: datetime
+
+    def wires(self) -> dict[str, bytes]:
+        # A missing reply stays missing. The executor validates completeness and priority.
+        return {m.member: m.stdout for m in self.members if m.stdout is not None}
+
+    def frame(self) -> Frame:
+        return Frame(self.bar, tuple(self.wires().items()), available_at=self.available_at)
+
+
+def _run(request: bytes) -> bytes:
+    return subprocess.run(
+        [sys.executable, "-ISB", str(Path(synthetic_worker.__file__).resolve()), "--stdin"],
+        input=request,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        env={},
+        timeout=10,
+        check=True,
+    ).stdout
+
+
+async def capture(bar: MinuteBar, clock: Callable[[], datetime]) -> Batch:
+    """Receive one batch on a trusted synthetic clock, without reading execution state."""
+
+    def now() -> datetime:
+        stamp = clock()
+        if stamp.utcoffset() is None or stamp < bar.end:
+            raise ValueError("expected an aware clock at or after the decision close")
+        return stamp.astimezone(UTC)
+
+    if (
+        bar.source != offline_desk.BAR_SOURCE
+        or bar.contract != bar.session.contract
+        or bar.source_timestamp != bar.end
+    ):
+        raise ValueError("expected a trusted synthetic selected-contract close")
+    now()
+
+    async def collect(member: str, cap: int) -> MemberReply:
+        ctx = offline_desk.context(member, cap, bar)
+        request = json.dumps(
+            dict(
+                member=member,
+                contract=ctx.contract,
+                episode=ctx.episode,
+                close_ticks=int(bar.close / MES_TICK_SIZE),
+            )
+        ).encode()
+        try:
+            stdout = await asyncio.to_thread(_run, request)
+        except (OSError, subprocess.SubprocessError):
+            stdout = None
+        return MemberReply(member, request, stdout, now())
+
+    members = await asyncio.gather(*(collect(*member) for member in offline_desk.MEMBERS))
+    return Batch(bar, tuple(members), now())

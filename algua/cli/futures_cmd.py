@@ -61,3 +61,12 @@ def ibkr_paper(proposal: Path | None = None, force_close: bool = False) -> None:
         emit({"ok": False, "code": exc.code, "error": str(exc), "retryable": False})
         raise typer.Exit(1) from exc
     emit(ok(result))
+
+
+@futures_app.command("synthetic-observe")
+@json_errors
+def synthetic_observe(session: str = "2026-03-16") -> None:
+    """Capture fixture-worker replies and replay the healthy one-slot synthetic desk."""
+    from algua.futures.observation_smoke import smoke as observation_smoke
+
+    emit(ok(observation_smoke(date.fromisoformat(session))))
