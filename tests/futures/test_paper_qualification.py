@@ -155,3 +155,93 @@ def test_first_history_pin_and_inception_mark_survive_or_rollback_together(tmp_p
         assert not journal.db.execute("SELECT * FROM paper_history").fetchall()
         journal.db.execute("DROP TRIGGER interrupt_pin")
         assert qualify_history(journal, HISTORY, DAY, 120, opens_at=100) == LAST
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "inception=inception-1",
+        "pilot_start=pilot_start-1",
+        "opening=opening-1",
+        "peak=peak-1",
+        "daily=0",
+        "drawdown=0",
+        "pilot=0",
+        "incubation=0",
+    ],
+)
+def test_checkpoint_must_match_all_observed_anchors_and_latches(tmp_path, damage):
+    high = replace(MARK, at=102, equity=2_250_000, net_transfers=50_000)
+    trough = replace(high, at=104, equity=1_950_000, outside_costs=1_400_000)
+    rebound = replace(trough, at=110, equity=2_050_000)
+    marks = (MARK, high, trough, rebound)
+    history = replace(HISTORY, marks=marks, mark_count=4, marks_through=110, flows_through=110)
+    path = tmp_path / "paper.db"
+    with paper_journal(path, ACCOUNT) as journal:
+        qualify_history(journal, history, DAY, 120, opens_at=100)
+        assert journal.db.execute(
+            "SELECT daily,drawdown,pilot,incubation FROM risk"
+        ).fetchone() == (1, 1, 1, 1)
+        with journal.db:
+            journal.db.execute(f"UPDATE risk SET {damage}")
+
+    extended = replace(
+        history,
+        marks=(*marks, replace(rebound, at=115)),
+        mark_count=5,
+        marks_through=115,
+        flows_through=115,
+    )
+    with paper_journal(path, ACCOUNT) as journal:
+        before = list(journal.db.iterdump())
+        with pytest.raises(EntryBlocked, match="differs from verified account history"):
+            qualify_history(journal, extended, DAY, 120, opens_at=100)
+        assert list(journal.db.iterdump()) == before
+
+
+def test_restart_from_partial_replay_verifies_only_through_saved_mark(tmp_path):
+    tomorrow = date(2026, 3, 17)
+    dip = replace(MARK, at=105, equity=1_940_000)
+    recovery = replace(MARK, session=tomorrow, at=115, equity=2_020_000)
+    history = replace(
+        HISTORY,
+        marks=(MARK, dip, recovery),
+        mark_count=3,
+        session_openings=((DAY, 100), (tomorrow, 115)),
+    )
+    path = tmp_path / "paper.db"
+    with paper_journal(path, ACCOUNT) as journal:
+        # A temporary trigger disappears on reopen, as a process interruption would.
+        qualify_history(
+            journal,
+            replace(HISTORY, marks=(MARK,), mark_count=1, marks_through=100, flows_through=100),
+            DAY,
+            100,
+            opens_at=100,
+        )
+        journal.db.execute("""CREATE TEMP TRIGGER interrupt BEFORE INSERT ON risk
+            WHEN NEW.stamp=115 BEGIN SELECT RAISE(ABORT, 'interrupted'); END""")
+        with pytest.raises(sqlite3.IntegrityError, match="interrupted"):
+            qualify_history(journal, history, tomorrow, 120, opens_at=115)
+        assert journal.db.execute("SELECT stamp FROM paper_history").fetchone() == (115,)
+        assert journal.db.execute("SELECT stamp,daily,pilot FROM risk").fetchone() == (105, 1, 1)
+
+    with paper_journal(path, ACCOUNT) as journal:
+        assert qualify_history(journal, history, tomorrow, 120, opens_at=115) == recovery
+        assert journal.db.execute("SELECT opening,peak,daily,pilot FROM risk").fetchone() == (
+            2_020_000,
+            2_020_000,
+            0,
+            1,
+        )
+
+
+def test_unexplained_saved_halt_is_refused_and_preserved(tmp_path):
+    with paper_journal(tmp_path / "paper.db", ACCOUNT) as journal:
+        qualify_history(journal, HISTORY, DAY, 120, opens_at=100)
+        with journal.db:
+            journal.db.execute("UPDATE risk SET pilot=1")
+        before = list(journal.db.iterdump())
+        with pytest.raises(EntryBlocked, match="differs from verified account history"):
+            qualify_history(journal, HISTORY, DAY, 120, opens_at=100)
+        assert list(journal.db.iterdump()) == before

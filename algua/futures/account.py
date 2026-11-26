@@ -103,6 +103,10 @@ class RiskCheckpoint(NamedTuple):
     incubation: int
     basis: str
 
+    @property
+    def latches(self) -> tuple[int, int, int, int]:
+        return self.daily, self.drawdown, self.pilot, self.incubation
+
 
 def risk_checkpoint(db: sqlite3.Connection) -> RiskCheckpoint | None:
     """Read only anchors computed on the current basis, including on a replay resume."""
@@ -128,12 +132,54 @@ def risk_checkpoint(db: sqlite3.Connection) -> RiskCheckpoint | None:
         or any(type(value) is not int for value in row[2:-1])
         or row.expenses < 0
         or row.peak < max(row.opening, row.pilot_start, row.equity - row.transfers)
-        or any(
-            value not in (0, 1) for value in (row.daily, row.drawdown, row.pilot, row.incubation)
-        )
+        or any(value not in (0, 1) for value in row.latches)
     ):
         raise ValueError(error)
     return row
+
+
+_LIMITS = ("daily", "peak", "pilot", "incubation")
+
+
+def _floors(row: RiskCheckpoint) -> tuple[int, int, int, int]:
+    return (
+        row.opening - DAILY_LOSS,
+        row.peak - PEAK_LOSS,
+        row.pilot_start - PILOT_LOSS,
+        row.inception - INCUBATION_LOSS + row.expenses,
+    )
+
+
+def advance_checkpoint(prior: RiskCheckpoint | None, mark: AccountMark) -> RiskCheckpoint:
+    """Fold one chronological, observed mark into the account's risk state."""
+    adjusted = mark.equity - mark.net_transfers
+    session = mark.session.isoformat()
+    opening = adjusted
+    daily = 0
+    if prior and prior.session == session:
+        opening, daily = prior.opening, prior.daily
+    state = RiskCheckpoint(
+        id=1,
+        session=session,
+        stamp=mark.at,
+        equity=mark.equity,
+        transfers=mark.net_transfers,
+        expenses=mark.outside_costs,
+        inception=prior.inception if prior else adjusted,
+        pilot_start=prior.pilot_start if prior else adjusted,
+        opening=opening,
+        peak=max(prior.peak, adjusted) if prior else adjusted,
+        daily=daily,
+        drawdown=prior.drawdown if prior else 0,
+        pilot=prior.pilot if prior else 0,
+        incubation=prior.incubation if prior else 0,
+        basis=_BASIS,
+    )
+    daily, drawdown, pilot, incubation = (
+        int(bool(hit) or adjusted <= floor)
+        for hit, floor in zip(state.latches, _floors(state), strict=True)
+    )
+    return state._replace(daily=daily, drawdown=drawdown, pilot=pilot, incubation=incubation)
 
 
 def assess(
@@ -153,65 +199,27 @@ def assess(
     stressed = adjusted - loss
     db = journal.db
     row = risk_checkpoint(db)
-    if row:
-        (
-            _,
-            prior_session,
-            stamp,
-            equity,
-            transfers,
-            expenses,
-            inception,
-            pilot_start,
-            opening,
-            peak,
-            daily,
-            drawdown,
-            pilot,
-            incubation,
-            _,
-        ) = row
-        if (
-            mark.at < stamp
-            or session < prior_session
-            or mark.outside_costs < expenses
-            or (
-                mark.at == stamp
-                and (session, mark.equity, mark.net_transfers, mark.outside_costs)
-                != (prior_session, equity, transfers, expenses)
-            )
-        ):
-            raise ValueError("out-of-order or conflicting account mark")
-    else:
-        inception = adjusted
-        pilot_start = opening = peak = adjusted
-        prior_session = session
-        daily = drawdown = pilot = incubation = False
-    if mark.at > now:
-        observed = tuple(
-            name
-            for name, hit in zip(
-                ("daily", "peak", "pilot", "incubation"),
-                (daily, drawdown, pilot, incubation),
-                strict=True,
-            )
-            if hit
+    if row and (
+        mark.at < row.stamp
+        or session < row.session
+        or mark.outside_costs < row.expenses
+        or (
+            mark.at == row.stamp
+            and (session, mark.equity, mark.net_transfers, mark.outside_costs)
+            != (row.session, row.equity, row.transfers, row.expenses)
         )
-        return Assessment(adjusted, peak, stressed, (*observed, "stale"), observed)
-    if session != prior_session:
-        opening = adjusted
-        daily = False
-    peak = max(peak, adjusted)
-    floors = (
-        opening - DAILY_LOSS,
-        peak - PEAK_LOSS,
-        pilot_start - PILOT_LOSS,
-        inception - INCUBATION_LOSS + mark.outside_costs,  # budget includes external spending
-    )
-    latched = tuple(
-        bool(prior or adjusted <= floor)
-        for prior, floor in zip((daily, drawdown, pilot, incubation), floors, strict=True)
-    )
+    ):
+        raise ValueError("out-of-order or conflicting account mark")
+    if mark.at > now:
+        observed = (
+            tuple(name for name, hit in zip(_LIMITS, row.latches, strict=True) if hit)
+            if row
+            else ()
+        )
+        return Assessment(
+            adjusted, row.peak if row else adjusted, stressed, (*observed, "stale"), observed
+        )
+    state = advance_checkpoint(row, mark)
     with nullcontext() if db.in_transaction else db:
         if row is None:
             if not db.in_transaction:
@@ -222,36 +230,15 @@ def assess(
                 opening INTEGER, peak INTEGER,
                 daily INTEGER, drawdown INTEGER, pilot INTEGER, incubation INTEGER,
                 basis TEXT NOT NULL)""")
-        db.execute(
-            "INSERT OR REPLACE INTO risk VALUES (1,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (
-                session,
-                mark.at,
-                mark.equity,
-                mark.net_transfers,
-                mark.outside_costs,
-                inception,
-                pilot_start,
-                opening,
-                peak,
-                *latched,
-                _BASIS,
-            ),
-        )
+        db.execute("INSERT OR REPLACE INTO risk VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", state)
     breaches = [
         name
-        for name, floor, halt in zip(
-            ("daily", "peak", "pilot", "incubation"), floors, latched, strict=True
-        )
+        for name, floor, halt in zip(_LIMITS, _floors(state), state.latches, strict=True)
         if halt or stressed <= floor
     ]
     if now - mark.at > max_age:
         breaches.append("stale")
     if contracts and mark.equity - loss < contracts * stress.margin_each + 200_000:
         breaches.append("margin")
-    observed = tuple(
-        name
-        for name, hit in zip(("daily", "peak", "pilot", "incubation"), latched, strict=True)
-        if hit
-    )
-    return Assessment(adjusted, peak, stressed, tuple(breaches), observed)
+    observed = tuple(name for name, hit in zip(_LIMITS, state.latches, strict=True) if hit)
+    return Assessment(adjusted, state.peak, stressed, tuple(breaches), observed)

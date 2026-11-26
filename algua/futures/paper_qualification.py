@@ -2,12 +2,20 @@
 
 import hashlib
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from algua.futures.account import AccountMark, Stress, assess, risk_checkpoint
+from algua.futures.account import (
+    AccountMark,
+    RiskCheckpoint,
+    Stress,
+    advance_checkpoint,
+    assess,
+    risk_checkpoint,
+)
 from algua.futures.journal import Journal
 from algua.futures.offline_desk import MAX_MARK_AGE, EntryBlocked
 
@@ -39,7 +47,13 @@ def account_history(account: str) -> AccountHistory:
 
 
 def qualify_history(
-    journal: Journal, history: AccountHistory, session: date, now: int, *, opens_at: int
+    journal: Journal,
+    history: AccountHistory,
+    session: date,
+    now: int,
+    *,
+    opens_at: int,
+    on_verified: Callable[[], None] | None = None,
 ) -> AccountMark:
     marks = history.marks
     if (
@@ -59,15 +73,18 @@ def qualify_history(
     previous = None
     digest = hashlib.sha256()
     db = journal.db
-    db.execute(
-        "CREATE TABLE IF NOT EXISTS paper_history (id INTEGER PRIMARY KEY, stamp INT, digest TEXT)"
+    has_pin_table = db.execute("SELECT 1 FROM sqlite_master WHERE name='paper_history'").fetchone()
+    checkpoint = (
+        db.execute("SELECT stamp,digest FROM paper_history WHERE id=1").fetchone()
+        if has_pin_table
+        else None
     )
-    checkpoint = db.execute("SELECT stamp,digest FROM paper_history WHERE id=1").fetchone()
     try:
         saved = risk_checkpoint(db)
     except ValueError as exc:
         raise EntryBlocked("account_history", str(exc)) from exc
     prefix_matches = checkpoint is None
+    expected: RiskCheckpoint | None = None
     resume = 0
     for index, mark in enumerate(marks):
         if (
@@ -95,21 +112,23 @@ def qualify_history(
         )
         if checkpoint == (mark.at, digest.hexdigest()):
             prefix_matches = True
-        if saved and saved.stamp == mark.at:
-            if (saved.session, saved.equity, saved.transfers, saved.expenses) != (
-                mark.session.isoformat(),
-                mark.equity,
-                mark.net_transfers,
-                mark.outside_costs,
-            ):
-                raise EntryBlocked("account_history", "risk checkpoint differs from verified mark")
-            resume = index + 1
+        if saved and mark.at <= saved.stamp:
+            expected = advance_checkpoint(expected, mark)
+            if mark.at == saved.stamp:
+                resume = index + 1
     if (
         tuple(openings) != history.session_openings
         or not prefix_matches
         or (saved and (not checkpoint or saved.stamp > checkpoint[0] or not resume))
     ):
         raise EntryBlocked("account_history", "missing opening or unverified journal history")
+
+    if saved != expected:
+        raise EntryBlocked(
+            "account_history", "risk checkpoint differs from verified account history"
+        )
+    if on_verified is not None:
+        on_verified()
 
     # Commit the inception mark and its verified tape together. Later interruptions
     # can resume at a known checkpoint without treating a missing anchor as fresh.
@@ -118,6 +137,10 @@ def qualify_history(
             db.execute("BEGIN")
             assess(journal, marks[0], Stress(0, 0, 0, 0, 0), now=now, max_age=MAX_MARK_AGE)
             resume = 1
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS paper_history "
+            "(id INTEGER PRIMARY KEY, stamp INT, digest TEXT)"
+        )
         db.execute(
             "INSERT OR REPLACE INTO paper_history VALUES (1,?,?)",
             (marks[-1].at, digest.hexdigest()),

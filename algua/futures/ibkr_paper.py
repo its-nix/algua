@@ -191,14 +191,25 @@ def _run(
             raise EntryBlocked("occupied", "attended paper experiment already has an intent")
         session = batch.session()
         _window(batch, session)
-        reserve_bar(journal, int(batch.bar_end.timestamp()))
-        selection = select_proposal(
-            {k: v.encode() for k, v in batch.replies.items()},
-            batch.symbol,
-            batch.bar_end.astimezone(UTC),
-        )
+        close = int(batch.bar_end.timestamp())
+        replies = {member: wire.encode() for member, wire in batch.replies.items()}
+        try:
+            selection = select_proposal(replies, batch.symbol, batch.bar_end.astimezone(UTC))
+        except EntryBlocked:
+            reserve_bar(journal, close)
+            raise
         if selection is None:
+            reserve_bar(journal, close)
             return {"mode": "ibkr_paper", "submitted": 0, "evidence_admitted": False}
+        history = paper_qualification.account_history(account)
+        mark = paper_qualification.qualify_history(
+            journal,
+            history,
+            batch.trade_date,
+            int(_now().timestamp()),
+            opens_at=int(session.opens_at.timestamp()),
+            on_verified=lambda: reserve_bar(journal, close),
+        )
         _, proposal = selection
         start = ib.client.getReqId()
         package = build_orders(
@@ -222,14 +233,6 @@ def _run(
         ):
             raise EntryBlocked("wrong_contract", "dated CME MES contract unconfirmed")
         reconcile()
-        history = paper_qualification.account_history(account)
-        mark = paper_qualification.qualify_history(
-            journal,
-            history,
-            batch.trade_date,
-            int(_now().timestamp()),
-            opens_at=int(session.opens_at.timestamp()),
-        )
         assert proposal.entry_ticks is not None
         parent = package.orders["P"]
         parent.update(
