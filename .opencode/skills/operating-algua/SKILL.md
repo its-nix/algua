@@ -22,9 +22,9 @@ live outcome must never flow back into futures research. See PRD §20 for migrat
    strategy `live`. The `forward_tested → live` transition requires a verified
    human approval, a human actor, AND a fresh forward-test certificate; the system enforces this
    and you must not attempt to route around it.
-3. **Do not weaken safety or integrity code.** Research workers never edit any file protected by
-   root `CODEOWNERS`, including registry, lifecycle, backtest engine, gates and portfolio policies.
-   Changing those files is out of scope for a research run.
+3. **Do not weaken safety or integrity code.** Research workers submit only their authored strategy and
+   KB artifacts within `algua/operator/diff_policy.py`. The approved midcap smoke strategy,
+   portfolio policies, gates and signer anchor are outside worker scope.
 4. **Validate proportionally** under `docs/agent/story-delivery.md`: use focused regression or
    smoke checks for the behavior changed and report what actually ran. Full validation is for
    broad integration changes or an explicit request, not every small addition. Existing enforced

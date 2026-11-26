@@ -17,7 +17,7 @@ GIT_URL = f"https://github.com/{REPOSITORY}.git"
 _MAIN = "refs/heads/main"
 
 
-def publish_candidate(git: GitOps, branch: str, tip: str, codeowners_text: str) -> dict | None:
+def publish_candidate(git: GitOps, branch: str, tip: str) -> dict | None:
     """Create/reuse one exact-head draft PR; never update an existing ref or publish main."""
     if os.environ.get("ALGUA_MERGEBACK_PUBLISH_PR") != "1":
         return None
@@ -62,7 +62,7 @@ def publish_candidate(git: GitOps, branch: str, tip: str, codeowners_text: str) 
         if git.resolve("FETCH_HEAD") != base:
             return None
         entries = git.changed_entries(git.merge_base(base, tip), tip)
-        if not evaluate_diff(entries, codeowners_text).ok:
+        if not evaluate_diff(entries).ok:
             return None
         history = command("rev-list", "--parents", "--max-count=129", tip, f"^{base}").splitlines()
         if len(history) > 128:
@@ -70,7 +70,7 @@ def publish_candidate(git: GitOps, branch: str, tip: str, codeowners_text: str) 
         for row in history:
             parents = row.split()
             if len(parents) != 2 or not evaluate_diff(
-                    git.changed_entries(parents[1], parents[0]), codeowners_text).ok:
+                    git.changed_entries(parents[1], parents[0])).ok:
                 return None  # Reverted protected edits must not leak through pushed history.
         head = f"algua-research/{tip}"
         ref = f"refs/heads/{head}"

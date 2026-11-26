@@ -112,9 +112,8 @@ types may add new codes. `internal` is the catch-all for genuinely unexpected/bu
 
 The generic `invalid_input` bucket collapses several distinct operational states that are all raised
 as a bare `ValueError` (bad CLI input, a missing broker credential, a human-only relaxation refusal).
-Finer codes for those require stamping a code at the *raise site* in non-CLI modules — several of
-which are CODEOWNERS-protected — so they are a separate, human-merged follow-up. Type-keyed codes
-already deliver distinct identifiers for every dedicated exception type above.
+Finer codes for those require stamping a code at the *raise site* in non-CLI modules in a
+separate change. Type-keyed codes already deliver distinct identifiers for every dedicated exception type above.
 
 ## Other envelope families (NOT retrofitted by #337)
 

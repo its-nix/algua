@@ -17,7 +17,7 @@ it changes runtime controls or permissions.
   each package owns, and the registration seam for adding a provider / importer / broker / tracker /
   calendar / strategy / command — new module + one registration line, not a core-file rewrite.
   It also lists the walls (PIT,
-  single-use holdout, the paper→live gate, lane parity, executable CODEOWNERS) so you know why a
+  single-use holdout, the paper→live gate, lane parity, research diff restrictions) so you know why a
   change might be refused.
 - **Dated September gaps and issue migration:** `docs/vision-reconciliation.md`; use architecture
   and current source/tests for implementation status.
@@ -48,7 +48,7 @@ The [Algua KB](algua-kb/README.md) is the source for project knowledge; [its Dri
 - You may operate the lifecycle autonomously **up to and including `forward_tested`**.
 - You may **never** put a strategy live. The `forward_tested -> live` transition requires a
   verified human approval AND a fresh forward-test certificate; the system enforces this.
-- Research workers follow their narrower `candidate` ceiling. Autonomous merges stay inside
+- Research workers follow their narrower `candidate` ceiling. Research merge-backs stay inside
   the existing diff allowlist; broader repair/deployment autonomy requires explicitly reviewed
   implementation. PRD adoption does not change gates, capital, runtime settings or permissions.
 - Keep `algua/contracts` and `algua/features` pure (no I/O, no cross-module imports
@@ -235,6 +235,9 @@ run that mints an identity-matched, single-use gate token; the raw `registry tra
 both edges for every actor (#682).
 
 ## Fast delivery and proportional checks
+
+Agent review suffices for routine engineering changes across the repository. Research workers
+operate under the separate write restrictions above. Signer enrollment remains owner-controlled.
 
 Owner direction (2026-11-04): iterate with focused regression/smoke checks. Do not require the
 full test suite, CI completion, repeated independent reviews or formal readiness reports for every

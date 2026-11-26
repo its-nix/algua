@@ -453,7 +453,7 @@ when only the paper operator shipped. It uses the **explore-isolated** topology.
 **Why isolated and not "direct authoritative".** `opencode run` runs unsandboxed and could edit
 `promotion.py`/`gates.py` in its mutable worktree; strategy code and gate code are the
 same Python package, so if the agent ran against the real funnel it could execute altered gate logic
-against the real registry. CODEOWNERS only gates *merges to main*, not a live agent's local execution.
+against the real registry.
 Exploration therefore runs on a throwaway copy. The current `paper merge-back` entry requires
 verified-PR admission before authoritative promotion/intake; the diff policy alone does not prove
 strategy isolation. Its draft prerequisites below remain unaccepted until reviewed and installed.
@@ -469,7 +469,7 @@ PR and the review/check/tree/isolation evidence described below. Missing evidenc
 no installed autonomous merger or production admission policy is established here. Direct human
 invocation supplies none of the missing evidence and must preserve the shared operator lock.
 Actual authorized promotion/intake retains its breadth/holdout and identity checks. Agents cannot
-go live or bypass CODEOWNERS-protected integrity review.
+go live or publish changes outside research scope.
 
 **Cadence and the trial count.** The source timer has **every 6h, four scheduled checks/day**
 (`OnCalendar=*-*-* 00/6:00:00 UTC`). Exploration is

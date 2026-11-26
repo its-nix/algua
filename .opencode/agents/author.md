@@ -63,7 +63,7 @@ scaffold creates only an IDEA in scratch; do not advance it or treat it as a new
 
 `strategy new` itself registers the initial idea in the scratch registry. Do not register it a
 second time, use `backtest --register`, promote it, or make additional lifecycle changes — those
-are the primary agent's job. Do NOT touch human-owned files (algua/registry/store/,
+are the primary agent's job. Do NOT touch files outside research-worker scope (algua/registry/store/,
 algua/contracts/lifecycle.py, algua/backtest/engine.py, algua/research/gates.py).
 
 Report back: the strategy name, file path, chosen params/interface, exact smoke command and its

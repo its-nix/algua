@@ -252,7 +252,7 @@ class IdeaRepository:
 
     def windowed_idea_counts(self, window_days: int) -> dict[str, int]:
         """Idea counts BY STATUS created within the trailing window — the funnel-breadth signal
-        the later (human, CODEOWNERS) gate change will consume. By-status (not one number) so the
+        the later gate change will consume. By-status (not one number) so the
         gate can pick the right denominator. ISO-8601 UTC strings compare chronologically, so a
         string >= on created_at is correct."""
         cutoff = (datetime.now(UTC) - timedelta(days=window_days)).isoformat()

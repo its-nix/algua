@@ -137,7 +137,7 @@ def test_changed_entries_demotes_empty_copy_to_add(repo: Path) -> None:
     # And the policy verdict flips: the demoted add is allowlisted.
     from algua.operator.diff_policy import evaluate_diff
 
-    result = evaluate_diff([entry], codeowners_text="/algua/registry/store.py @owner\n")
+    result = evaluate_diff([entry])
     assert result.ok, result
 
 

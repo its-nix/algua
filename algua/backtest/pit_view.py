@@ -2,10 +2,7 @@
 
 Given a timestamp, these functions expose only the universe membership, fundamentals, and
 news that were knowable at that instant. This IS the anti-look-ahead enforcement: an as-of
-mask is the difference between a legitimate backtest and one that peeks. Moved verbatim out
-of `algua.backtest.engine` (which stays the CODEOWNERS-protected consumer); this module is
-independently CODEOWNERS-protected for the same reason (see `INTEGRITY_CRITICAL_MODULES` in
-`tests/test_repo_hygiene.py`).
+mask is the difference between a legitimate backtest and one that peeks.
 
 `BacktestError` lives in `algua.backtest.errors` — the lane's error leaf — because it is raised
 and caught across five packages; see that module for why it is not defined in a module that also
