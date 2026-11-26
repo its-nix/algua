@@ -12,112 +12,34 @@ import sqlite3
 from collections import Counter
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
-from dataclasses import astuple, dataclass
+from dataclasses import astuple
 from pathlib import Path
 
-from algua.futures._journal_evidence import TERMINAL, order_evidence
+from algua.futures._journal_evidence import (
+    SCHEMA,
+    TERMINAL,
+    Bracket,
+    Fee,
+    Fill,
+    Leg,
+    Order,
+    Recovery,
+    Snapshot,
+    order_evidence,
+)
 from algua.futures.account import AccountMark, Stress, assess
 
-
-@dataclass(frozen=True)
-class Bracket:
-    """Exact MES prices in ticks; expiry and broker timer in UTC epoch seconds."""
-
-    entry: int
-    stop: int
-    target: int
-    entry_expiry: int
-    timed_release: int
-
-    def validate(self, side: int, now: int) -> None:
-        if any(type(x) is not int or x <= 0 for x in astuple(self)):
-            raise ValueError("invalid bracket terms")
-        if (
-            (self.entry - self.stop) * side <= 0
-            or (self.target - self.entry) * side <= 0
-            or min(self.entry_expiry, self.timed_release) <= now
-        ):
-            raise ValueError("invalid protective prices or deadlines")
-
-
-@dataclass(frozen=True)
-class Leg:
-    ref: str
-    episode: str
-    contract: int
-    role: str
-    side: int
-    parent: str | None
-    group: str | None
-    price_ticks: int | None
-    expiry: int | None
-    release: int | None
-
-    @property
-    def oca_type(self) -> int | None:
-        return 1 if self.group else None
-
-    @property
-    def transmit(self) -> bool:
-        return self.role in {"T", "F"}
-
-
-@dataclass(frozen=True)
-class Order:
-    leg: Leg
-    status: str
-    broker_id: str | None  # synthetic permanent ID echoed for confirmed orders
-
-
-@dataclass(frozen=True)
-class Fill:
-    execution: str
-    ref: str
-    ticks: int  # actual one-contract execution price in quarter-point ticks
-    sequence: int  # synthetic venue execution order, independent of callback arrival
-
-
-@dataclass(frozen=True)
-class Fee:
-    execution: str
-    cents: int  # final commission for that execution (including an explicit zero)
-
-
-@dataclass(frozen=True)
-class Snapshot:
-    """Complete normalized history since journal inception, including completed orders.
-
-    'working' attests verified effective terms for that role (including block mode,
-    timed eligibility and one-contract quantity). 'unsent' requires affirmative evidence.
-    Missing, staged and pending-cancel legs cannot attest protection.
-    """
-
-    account: str
-    complete: bool
-    positions: dict[int, int]
-    orders: tuple[Order, ...]
-    fills: tuple[Fill, ...]
-    fees: tuple[Fee, ...]
-
-
-@dataclass(frozen=True)
-class Recovery:
-    quiescent: bool
-    problems: tuple[str, ...]
-
-
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS desk(account TEXT PRIMARY KEY, package TEXT);
-CREATE TABLE IF NOT EXISTS legs(ref TEXT PRIMARY KEY, episode TEXT, contract INTEGER,
-    role TEXT, side INTEGER, parent TEXT, grp TEXT, price INTEGER, expiry INTEGER, release INTEGER);
-CREATE TABLE IF NOT EXISTS acknowledged(ref TEXT PRIMARY KEY, broker_id TEXT UNIQUE);
-CREATE TABLE IF NOT EXISTS terminal(ref TEXT PRIMARY KEY, status TEXT);
-CREATE TABLE IF NOT EXISTS fills(execution TEXT PRIMARY KEY, ref TEXT,
-    ticks INTEGER, sequence INTEGER);
-CREATE TABLE IF NOT EXISTS fees(execution TEXT PRIMARY KEY, cents INTEGER);
-CREATE TABLE IF NOT EXISTS unexpected(ref TEXT, broker_id TEXT, PRIMARY KEY(ref,broker_id));
-CREATE TABLE IF NOT EXISTS incidents(reason TEXT PRIMARY KEY);
-"""
+__all__ = [
+    "Bracket",
+    "Fee",
+    "Fill",
+    "Journal",
+    "Leg",
+    "Order",
+    "Recovery",
+    "Snapshot",
+    "paper_journal",
+]
 
 
 @contextmanager
@@ -128,7 +50,7 @@ def paper_journal(path: Path, account: str) -> Iterator[Journal]:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         with closing(sqlite3.connect(path)) as db:
             db.execute("PRAGMA synchronous=FULL")
-            db.executescript(_SCHEMA)
+            db.executescript(SCHEMA)
             with db:
                 existing = db.execute("SELECT account FROM desk").fetchone()
                 if existing is None:
@@ -142,15 +64,24 @@ class Journal:
     def __init__(self, db: sqlite3.Connection, account: str):
         self.db = db
         self.account = account
-        self._idle = False
+        self._last_recovery: Recovery | None = None
         self._exposed: Leg | None = None
 
+    @property
+    def last_recovery(self) -> Recovery | None:
+        """Latest locked reconciliation, or None on reopen or after consuming its evidence.
+
+        Before deriving account equity from marked_pnl, reconcile a current snapshot and
+        require an empty problems tuple. A close intent consumes that snapshot too.
+        """
+        return self._last_recovery
+
     def _consume_snapshot(self) -> None:
-        self._idle = False
+        self._last_recovery = None
         self._exposed = None
 
     def change_package(self, package: str) -> None:
-        if not self._idle or not package:
+        if not (self._last_recovery and self._last_recovery.quiescent) or not package:
             raise ValueError("package change requires reconciled quiescence")
         self._consume_snapshot()
         with self.db:
@@ -176,7 +107,12 @@ class Journal:
         max_age: int,
     ) -> tuple[Leg, ...]:
         """Commit the whole expected bracket before returning any staging references."""
-        if not self._idle or not episode or type(contract) is not int or contract <= 0:
+        if (
+            not (self._last_recovery and self._last_recovery.quiescent)
+            or not episode
+            or type(contract) is not int
+            or contract <= 0
+        ):
             raise ValueError("cannot stage episode")
         if type(side) is not int or side not in (-1, 1):
             raise ValueError("expected one signed contract")
@@ -248,22 +184,24 @@ class Journal:
     def reconcile(self, snapshot: Snapshot) -> Recovery:
         self._consume_snapshot()
         if snapshot.account != self.account:
-            return Recovery(False, ("wrong account",))
+            self._last_recovery = Recovery(False, ("wrong account",))
+            return self._last_recovery
         legs = {row[0]: Leg(*row) for row in self.db.execute("SELECT * FROM legs")}
         problems: set[str] = set()
+        accounting: set[str] = set()
         with self.db:
-            status = order_evidence(self.db, snapshot, legs, problems)
+            status = order_evidence(self.db, snapshot, legs, problems, accounting)
 
         if not snapshot.complete:
             problems.add("incomplete account history")
         fills = {Fill(*row) for row in self.db.execute("SELECT * FROM fills")}
         fees = {Fee(*row) for row in self.db.execute("SELECT * FROM fees")}
-        if (
-            fills != set(snapshot.fills)
-            or fees != set(snapshot.fees)
-            or {f.execution for f in fills} != {fee.execution for fee in fees}
-        ):
-            problems.add("incomplete execution or commission history")
+        executions = {f.execution for f in fills}
+        fee_ids = {fee.execution for fee in fees}
+        if fills != set(snapshot.fills) or fee_ids - executions:
+            problems.add("incomplete execution history")
+        if fees != set(snapshot.fees) or executions - fee_ids:
+            accounting.add("incomplete commission history")
         if len({f.sequence for f in fills}) != len(fills):
             problems.add("ambiguous execution ordering")
         position_path: Counter[str] = Counter()
@@ -304,12 +242,14 @@ class Journal:
                 problems.add("working orphaned exit " + episode)
         if not problems:
             self._exposed = exposed
-        self._idle = (
+        problems.update(accounting)
+        idle = (
             not problems
             and not any(positions.values())
             and all(state in TERMINAL for state in status.values())
         )
-        return Recovery(self._idle, tuple(sorted(problems)))
+        self._last_recovery = Recovery(idle, tuple(sorted(problems)))
+        return self._last_recovery
 
     def at_risk_contracts(self) -> int:
         """A parent with no proven terminal outcome can still fill. Never net pending exits."""

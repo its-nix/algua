@@ -337,3 +337,63 @@ def test_orphan_forced_close_reserves_risk_until_terminal_after_restart(tmp_path
         assert j.at_risk_contracts() == 1
         assert j.reconcile(replace(flat, orders=(*flat.orders, echo(f, "cancelled")))).quiescent
         assert j.at_risk_contracts() == 0
+
+
+@pytest.mark.parametrize("fee_state", ["delayed", "omitted", "conflicting", "invalid_amount"])
+def test_fee_only_problem_permits_one_verified_close(tmp_path, fee_state):
+    path = tmp_path / "paper.db"
+    with paper_journal(path, "paper") as j:
+        opened = opened_episode(j)
+        if fee_state != "delayed":
+            assert not j.reconcile(opened).problems
+        fees = (*opened.fees, Fee("entry", 80)) if fee_state == "conflicting" else ()
+        if fee_state == "invalid_amount":
+            fees = (Fee("entry", -5),)
+        pending = replace(opened, fees=fees)
+        recovery = j.reconcile(pending)
+        assert j.last_recovery == recovery
+        assert recovery.problems and not recovery.quiescent
+        with pytest.raises(ValueError):
+            j.change_package("replacement")
+        close = j.force_close("episode")
+        assert j.last_recovery is None
+        assert close.group == opened.orders[1].leg.group
+        with pytest.raises(ValueError):
+            j.force_close("episode")
+    with paper_journal(path, "paper") as j:
+        assert j.last_recovery is None
+        for snapshot in (
+            pending,
+            opened,
+            replace(opened, orders=(*opened.orders, echo(close, "working"))),
+        ):
+            j.reconcile(snapshot)
+            with pytest.raises(ValueError):
+                j.force_close("episode")
+
+
+@pytest.mark.parametrize(
+    "fault", ["unmatched_fee", "missing_execution", "wrong_group", "pending_cancel", "incomplete"]
+)
+def test_fee_gap_cannot_mask_ambiguous_close_evidence(tmp_path, fault):
+    with paper_journal(tmp_path / "paper.db", "paper") as j:
+        opened = opened_episode(j)
+        assert not j.reconcile(opened).problems
+        snapshot = replace(opened, fees=())
+        if fault == "unmatched_fee":
+            snapshot = replace(snapshot, fees=(Fee("unknown", 50),))
+        elif fault == "missing_execution":
+            snapshot = replace(snapshot, fills=())
+        elif fault == "incomplete":
+            snapshot = replace(snapshot, complete=False)
+        else:
+            stop = snapshot.orders[1]
+            suspect = (
+                replace(stop, leg=replace(stop.leg, group="other"))
+                if fault == "wrong_group"
+                else replace(stop, status="pending_cancel")
+            )
+            snapshot = replace(snapshot, orders=(snapshot.orders[0], suspect, *snapshot.orders[2:]))
+        assert j.reconcile(snapshot).problems
+        with pytest.raises(ValueError):
+            j.force_close("episode")

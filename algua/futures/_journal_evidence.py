@@ -3,11 +3,113 @@
 from __future__ import annotations
 
 import sqlite3
-from dataclasses import astuple
-from typing import TYPE_CHECKING
+from dataclasses import astuple, dataclass
 
-if TYPE_CHECKING:
-    from algua.futures.journal import Leg, Snapshot
+
+@dataclass(frozen=True)
+class Bracket:
+    """Exact MES prices in ticks; expiry and broker timer in UTC epoch seconds."""
+
+    entry: int
+    stop: int
+    target: int
+    entry_expiry: int
+    timed_release: int
+
+    def validate(self, side: int, now: int) -> None:
+        if any(type(x) is not int or x <= 0 for x in astuple(self)):
+            raise ValueError("invalid bracket terms")
+        if (
+            (self.entry - self.stop) * side <= 0
+            or (self.target - self.entry) * side <= 0
+            or min(self.entry_expiry, self.timed_release) <= now
+        ):
+            raise ValueError("invalid protective prices or deadlines")
+
+
+@dataclass(frozen=True)
+class Leg:
+    ref: str
+    episode: str
+    contract: int
+    role: str
+    side: int
+    parent: str | None
+    group: str | None
+    price_ticks: int | None
+    expiry: int | None
+    release: int | None
+
+    @property
+    def oca_type(self) -> int | None:
+        return 1 if self.group else None
+
+    @property
+    def transmit(self) -> bool:
+        return self.role in {"T", "F"}
+
+
+@dataclass(frozen=True)
+class Order:
+    leg: Leg
+    status: str
+    broker_id: str | None  # synthetic permanent ID echoed for confirmed orders
+
+
+@dataclass(frozen=True)
+class Fill:
+    execution: str
+    ref: str
+    ticks: int  # actual one-contract execution price in quarter-point ticks
+    sequence: int  # synthetic venue execution order, independent of callback arrival
+
+
+@dataclass(frozen=True)
+class Fee:
+    execution: str
+    cents: int  # final commission for that execution (including an explicit zero)
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    """Complete normalized history since journal inception, including completed orders.
+
+    'working' attests verified effective terms for that role (including block mode,
+    timed eligibility and one-contract quantity). 'unsent' requires affirmative evidence.
+    Missing, staged and pending-cancel legs cannot attest protection.
+    """
+
+    account: str
+    complete: bool
+    positions: dict[int, int]
+    orders: tuple[Order, ...]
+    fills: tuple[Fill, ...]
+    fees: tuple[Fee, ...]
+
+
+@dataclass(frozen=True)
+class Recovery:
+    """Account consumers can use a problem-free result for reconciled fill/fee accounting.
+
+    A verified open episode can have complete accounting while quiescent is false.
+    """
+
+    quiescent: bool
+    problems: tuple[str, ...]
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS desk(account TEXT PRIMARY KEY, package TEXT);
+CREATE TABLE IF NOT EXISTS legs(ref TEXT PRIMARY KEY, episode TEXT, contract INTEGER,
+    role TEXT, side INTEGER, parent TEXT, grp TEXT, price INTEGER, expiry INTEGER, release INTEGER);
+CREATE TABLE IF NOT EXISTS acknowledged(ref TEXT PRIMARY KEY, broker_id TEXT UNIQUE);
+CREATE TABLE IF NOT EXISTS terminal(ref TEXT PRIMARY KEY, status TEXT);
+CREATE TABLE IF NOT EXISTS fills(execution TEXT PRIMARY KEY, ref TEXT,
+    ticks INTEGER, sequence INTEGER);
+CREATE TABLE IF NOT EXISTS fees(execution TEXT PRIMARY KEY, cents INTEGER);
+CREATE TABLE IF NOT EXISTS unexpected(ref TEXT, broker_id TEXT, PRIMARY KEY(ref,broker_id));
+CREATE TABLE IF NOT EXISTS incidents(reason TEXT PRIMARY KEY);
+"""
 
 
 TERMINAL = {"filled", "cancelled", "unsent", "rejected"}
@@ -38,7 +140,13 @@ def _ingest(db: sqlite3.Connection, snapshot: Snapshot, legs: dict[str, Leg]) ->
             _incident(db, "conflicting execution " + event.execution)
     for fee in snapshot.fees:
         if not fee.execution or type(fee.cents) is not int or fee.cents < 0:
-            _incident(db, "invalid commission")
+            if (
+                fee.execution
+                and db.execute("SELECT 1 FROM fills WHERE execution=?", (fee.execution,)).fetchone()
+            ):
+                _incident(db, "invalid fee " + fee.execution)
+            else:
+                _incident(db, "invalid commission")
             continue
         db.execute("INSERT OR IGNORE INTO fees VALUES (?,?)", astuple(fee))
         if db.execute("SELECT cents FROM fees WHERE execution=?", (fee.execution,)).fetchone() != (
@@ -48,7 +156,11 @@ def _ingest(db: sqlite3.Connection, snapshot: Snapshot, legs: dict[str, Leg]) ->
 
 
 def order_evidence(
-    db: sqlite3.Connection, snapshot: Snapshot, legs: dict[str, Leg], problems: set[str]
+    db: sqlite3.Connection,
+    snapshot: Snapshot,
+    legs: dict[str, Leg],
+    problems: set[str],
+    accounting: set[str],
 ) -> dict[str, str]:
     status: dict[str, str] = {}
     resolved: set[tuple[str, str]] = set()
@@ -87,7 +199,12 @@ def order_evidence(
     for ref, final in db.execute("SELECT * FROM terminal"):
         if status.get(ref) != final:
             problems.add("terminal history mismatch " + ref)
-    problems.update(row[0] for row in db.execute("SELECT reason FROM incidents"))
+    for (reason,) in db.execute("SELECT reason FROM incidents"):
+        # Historical journals already store conflicting final fees under this reason.
+        if reason.startswith(("conflicting fee ", "invalid fee ")):
+            accounting.add(reason)
+        else:
+            problems.add(reason)
     for ref, broker_id in db.execute("SELECT ref,broker_id FROM unexpected"):
         if (ref, broker_id) not in resolved:
             problems.add(f"unresolved unexpected order {ref} ({broker_id})")
