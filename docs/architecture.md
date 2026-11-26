@@ -11,6 +11,9 @@ scores episodes for both rows and the executable desk. A trusted executor owns a
 and the owner signs desk packages. See [the seven rules](PRD.md#6-the-seven-rules) and
 [system design](PRD.md#16-the-system).
 
+**Implemented futures history.** The [offline MES importer](mes-history.md) archives a local
+Databento CSV and binds its identity to a dated one-minute bars snapshot.
+
 **Stock implementation baseline.** The package map below describes the frozen daily-stock lane.
 Its acceptance targets and operational evidence are historical. Through the November 15 review
 (`3d28f07`), the source included Sharadar ingestion, the [capped live route](agent/capped-live.md)
