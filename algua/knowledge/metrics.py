@@ -26,8 +26,8 @@ def latest_run_metrics(strategy: str, *, tracking_uri: str) -> dict[str, Any] | 
     # Metrics are an optional decoration on the doc: any read failure (missing store, stale
     # global state, unreadable backend) degrades to "no tracked runs", never crashes the
     # command.
-    client = MlflowClient(tracking_uri=tracking_uri)
     try:
+        client = MlflowClient(tracking_uri=tracking_uri)
         exp = client.get_experiment_by_name(strategy)
         if exp is None:
             return None

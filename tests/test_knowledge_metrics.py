@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from algua.config.settings import get_settings
 from algua.knowledge.metrics import latest_run_metrics
 from algua.tracking.uri import resolved_tracking_uri
@@ -30,6 +32,12 @@ def test_latest_run_metrics_none_when_store_missing(tmp_path, monkeypatch):
     # not raise — otherwise `strategy doc` would crash before any tracked run exists.
     monkeypatch.chdir(tmp_path)
     assert latest_run_metrics("alpha", tracking_uri="mlruns") is None
+
+
+def test_latest_run_metrics_none_when_client_init_fails(tmp_path):
+    with patch("mlflow.tracking.MlflowClient", side_effect=OSError("unreadable store")) as client:
+        assert latest_run_metrics("alpha", tracking_uri=str(tmp_path / "mlruns")) is None
+    client.assert_called_once()
 
 
 def test_latest_run_metrics_reads_latest(tmp_path):
