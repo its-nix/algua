@@ -186,6 +186,7 @@ def desk(tmp_path, monkeypatch):
                     "goodTillDate": "",
                     "conditions": [],
                     "algoStrategy": "",
+                    "modelCode": "",
                     "conditionsCancelOrder": False,
                     "conditionsIgnoreRth": False,
                     "algoParams": [],
@@ -395,6 +396,7 @@ def test_real_order_and_contract_types_with_fake_gateway(desk, monkeypatch):
     broker, invoke, submit = desk
     monkeypatch.setattr(lib, "IB", lambda: broker)
     monkeypatch.setattr(ibkr_paper, "_library", lambda: lib)
+    assert lib.OrderStatus().mktCapPrice == 0.0 and lib.Order().modelCode == ""
     assert released_package(desk, monkeypatch)["orders"] == dict.fromkeys("PSLT", "working")
     assert all(isinstance(row.contract, lib.Contract) for row in broker.opens)
     assert all(isinstance(order, lib.Order) for order in broker.sent)
@@ -655,6 +657,7 @@ def test_timer_release_boundary(exposed, monkeypatch, seconds):
         ("L", "discretionaryAmt", 0.5),
         ("T", "activeStartTime", "16:00"),
         ("L", "conditionsCancelOrder", True),
+        ("S", "modelCode", "synthetic-model"),
     ],
 )
 def test_identified_term_conflict_survives_ordinary_echo_and_restart(exposed, role, field, value):
