@@ -1,10 +1,9 @@
 """Attended one-package MES paper adapter. Each send requires an explicit paper action."""
 
-import json
 import os
 import re
-from dataclasses import asdict
 from datetime import UTC, date, datetime
+from functools import partial
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
@@ -13,16 +12,19 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, PositiveInt
 
 from algua.futures import paper_qualification
 from algua.futures.ibkr_activity import decoded_contract_dispute
-from algua.futures.ibkr_orders import Package, build_orders
+from algua.futures.ibkr_orders import build_orders
 from algua.futures.ibkr_readback import (
     CLIENT_ID,
     check_session,
     identified_conflicts,
     inbound,
-    observe_staging,
     readback,
 )
-from algua.futures.journal import Journal, Leg, paper_journal
+from algua.futures.ibkr_staging import journal_path as _journal_path
+from algua.futures.ibkr_staging import load_package as _expected
+from algua.futures.ibkr_staging import persist_package as _persist
+from algua.futures.ibkr_staging import stage_nontransmitting
+from algua.futures.journal import Journal, paper_journal
 from algua.futures.market import MarketSession, MESContract, closed_minute_cutoff
 from algua.futures.offline_desk import (
     MAX_MARK_AGE,
@@ -79,36 +81,6 @@ def _window(batch: PaperBatch, session: MarketSession) -> None:
         or batch.bar_end != closed_minute_cutoff(now)
     ):
         raise EntryBlocked("stale_bar", "expected latest closed minute in the dated entry window")
-
-
-def _journal_path(account: str) -> Path:
-    folder = Path.home() / ".algua" / "ibkr-paper"
-    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    return folder / (account + ".sqlite")
-
-
-def _expected(journal: Journal) -> tuple[Package | None, tuple[Leg, ...]]:
-    legs = tuple(Leg(*row) for row in journal.db.execute("SELECT * FROM legs ORDER BY rowid"))
-    saved = journal.db.execute("SELECT package FROM desk").fetchone()[0]
-    if not legs and not saved:
-        return None, ()
-    if not saved or len(legs) not in {4, 5}:
-        raise EntryBlocked("unresolved_intent", "incomplete journaled paper package")
-    values = json.loads(saved)
-    return Package(
-        values["contract"],
-        values["orders"],
-        datetime.fromisoformat(values["deadline"]),
-        datetime.fromisoformat(values["release"]),
-    ), legs
-
-
-def _persist(journal: Journal, package: Package) -> None:
-    with journal.db:
-        journal.db.execute(
-            "UPDATE desk SET package=?",
-            (json.dumps(asdict(package), default=lambda d: d.isoformat()),),
-        )
 
 
 def _run(
@@ -282,90 +254,21 @@ def _run(
             if leg.price_ticks is not None:
                 fields["auxPrice" if leg.role == "S" else "lmtPrice"] = leg.price_ticks / 4
         _persist(journal, package)
-        staging_orders: dict[int, Leg] = {}
-        staging_failure: EntryBlocked | None = None
-
-        def inspect_staging(
-            order_id: int, client: int, perm: int, parent_id: int, status: str
-        ) -> None:
-            nonlocal staging_failure
-            if status != "Submitted" or staging_failure:
-                return
-            leg = staging_orders.get(order_id) if client == CLIENT_ID else None
-            permanent_ref = next((ref for ref, value in known.items() if value == str(perm)), None)
-            if leg is None and permanent_ref is None:
-                return
-            if (
-                not ib.isConnected()
-                or ib.client.clientId != CLIENT_ID
-                or ib.managedAccounts() != [account]
-            ):
-                staging_failure = EntryBlocked(
-                    "paper_identity", "paper identity lost during staging"
-                )
-            elif (
-                leg is None
-                or conflicts
-                or (permanent_ref is not None and permanent_ref != leg.ref)
-                or parent_id != package.orders[leg.role]["parentId"]
-                or (leg.ref in known and known[leg.ref] != str(perm))
-            ):
-                staging_failure = EntryBlocked(
-                    "order_mismatch",
-                    "conflicting Submitted identity "
-                    f"(clientId={client}, orderId={order_id}, permId={perm})",
-                )
-            else:
-                staging_failure = EntryBlocked(
-                    "staging_submitted",
-                    f"{leg.ref} reported Submitted before release "
-                    f"(clientId={client}, orderId={order_id}, permId={perm})",
-                )
-            record_failure(staging_failure)
-
-        def record_failure(failure: EntryBlocked) -> None:
-            with journal.db:
-                journal.db.execute(
-                    "INSERT OR IGNORE INTO incidents(reason) VALUES (?)",
-                    (f"ambiguous staging {proposal.episode}: {failure.code} ({failure})",),
-                )
-
-        tap.staging_status = inspect_staging
-        try:
-            for count, role in enumerate(("P", "S", "L"), start=1):
-                fields = package.orders[role]
-                if fields["transmit"] is not False:
-                    raise EntryBlocked("staging_terms", "expected a nontransmitting leg")
-                _window(batch, session)
-                staging_orders[int(fields["orderId"])] = legs[count - 1]
-                send(contract, fields)
-                # placeOrder is synchronous locally. Let queued decoder callbacks run.
-                ib.sleep(0)
-                check_session(ib, account, tap)
-
-                # Each bounded read pumps the event loop and compares decoder echoes
-                # with the entire intended prefix before staging another child.
-                if staging_failure:
-                    raise staging_failure
-                known.update(observe_staging(ib, account, tap, package, legs[:count], known, _now))
-                if staging_failure:
-                    raise staging_failure
-                check_terms()
-            # Even a complete PreSubmitted prefix cannot prove local retention.
-            raise EntryBlocked("staging_unqualified", "broker echoes cannot prove held staging")
-        except Exception as exc:
-            if staging_failure:
-                failure = staging_failure
-            elif isinstance(exc, EntryBlocked):
-                failure = exc
-            elif isinstance(exc, TimeoutError):
-                failure = EntryBlocked("staging_timeout", "paper staging response timed out")
-            else:
-                failure = EntryBlocked("staging_unknown", "paper staging observation failed")
-            record_failure(failure)
-            if failure is exc:
-                raise
-            raise failure from exc
+        stage_nontransmitting(
+            ib,
+            account,
+            tap,
+            journal,
+            proposal.episode,
+            package,
+            legs,
+            known,
+            conflicts,
+            send=partial(send, contract),
+            check_window=lambda: _window(batch, session),
+            check_terms=check_terms,
+            clock=_now,
+        )
 
 
 def run_paper(proposal: Path | None, force_close: bool) -> dict:
