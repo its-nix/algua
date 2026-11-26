@@ -44,11 +44,14 @@ __all__ = [
 
 
 @contextmanager
-def paper_journal(path: Path, account: str) -> Iterator[Journal]:
+def paper_journal(path: Path, account: str, *, new_only: bool = False) -> Iterator[Journal]:
     """Process death releases flock; committed intents remain unresolved on reopen."""
     path = path.resolve()
     with path.with_name(path.name + ".lock").open("a+b") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if new_only:
+            # An existing journal could be an unfenced backup, even if it looks empty.
+            path.touch(mode=0o600, exist_ok=False)
         with closing(sqlite3.connect(path)) as db:
             db.execute("PRAGMA synchronous=FULL")
             db.executescript(SCHEMA)
@@ -81,12 +84,10 @@ class Journal:
         self._last_recovery = None
         self._closeable_stop = None
 
-    def change_package(self, package: str) -> None:
-        if not (self._last_recovery and self._last_recovery.quiescent) or not package:
+    def consume_quiescence(self) -> None:
+        if not (self._last_recovery and self._last_recovery.quiescent):
             raise ValueError("package change requires reconciled quiescence")
         self._consume_snapshot()
-        with self.db:
-            self.db.execute("UPDATE desk SET package=?", (package,))
 
     def _record(self, legs: tuple[Leg, ...]) -> None:
         self._consume_snapshot()

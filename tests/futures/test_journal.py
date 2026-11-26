@@ -36,7 +36,7 @@ def test_interrupted_staging_never_reissues(tmp_path, observed):
         with pytest.raises(ValueError):
             stage(journal, "e2")
         with pytest.raises(ValueError):
-            journal.change_package("replacement")
+            journal.consume_quiescence()
 
 
 def test_round_trip_duplicates_late_fee_and_account_wide_drift(tmp_path):
@@ -60,7 +60,7 @@ def test_round_trip_duplicates_late_fee_and_account_wide_drift(tmp_path):
         assert journal.reconcile(complete).quiescent
         assert journal.reconcile(complete).quiescent
         assert journal.marked_pnl({}) == -2622  # 20 MES ticks plus two commissions
-        journal.change_package("replacement")
+        journal.consume_quiescence()
         with pytest.raises(ValueError):
             stage(journal, "e1")
         for bad in (
@@ -176,7 +176,7 @@ def test_fault_never_admits_replacement(tmp_path, fault):
             orders = (*orders[:3], echo(timer, "rejected"))
         assert j.reconcile(replace(EMPTY, orders=orders, fills=fills, fees=fees)).problems
         with pytest.raises(ValueError):
-            j.change_package("new")
+            j.consume_quiescence()
 
 
 def test_process_death_after_intent_commit(tmp_path):
@@ -238,7 +238,7 @@ def test_commissions_and_cash_transfer_at_daily_floor(tmp_path):
             fees=(Fee("p", 62), Fee("s", 63)),
         )
         assert j.reconcile(snapshot).quiescent
-        j.change_package("next")
+        j.consume_quiescence()
     with paper_journal(path, "paper") as j:
         mark = AccountMark.from_fills(
             j,
@@ -269,7 +269,7 @@ def test_interrupted_episode_releases_on_positive_no_fill_evidence(tmp_path):
         assert j.reconcile(snapshot).quiescent
         with pytest.raises(ValueError, match="already used"):
             stage(j, "partial")
-        j.change_package("replacement")
+        j.consume_quiescence()
         assert j.at_risk_contracts() == 0
 
 
@@ -291,7 +291,7 @@ def test_unexpected_working_identities_need_distinct_terminal_evidence(tmp_path)
             seen = replace(resolved, orders=(*resolved.orders, cancelled, *remaining))
             assert not j.reconcile(seen).quiescent
             with pytest.raises(ValueError):
-                j.change_package("replacement")
+                j.consume_quiescence()
         both = replace(
             resolved,
             orders=(
@@ -364,7 +364,7 @@ def test_fee_only_problem_permits_one_verified_close(tmp_path, fee_state):
         assert j.last_recovery == recovery
         assert recovery.problems and not recovery.quiescent
         with pytest.raises(ValueError):
-            j.change_package("replacement")
+            j.consume_quiescence()
         close = j.force_close("episode")
         assert j.last_recovery is None
         assert close.group == opened.orders[1].leg.group
@@ -468,7 +468,7 @@ def test_unexplained_position_survives_flat_and_unrelated_history(tmp_path):
         for snapshot in (EMPTY, replace(EMPTY, complete=False), EMPTY):
             assert "unexplained account position 987 (-1)" in j.reconcile(snapshot).problems
             with pytest.raises(ValueError):
-                j.change_package("replacement")
+                j.consume_quiescence()
 
 
 @pytest.mark.parametrize(
@@ -484,10 +484,10 @@ def test_position_gap_requires_correlated_execution_path(tmp_path, contract, qua
         assert not j.reconcile(replace(flat, fills=(), fees=())).quiescent
         assert j.reconcile(flat).quiescent == explained
         if explained:
-            j.change_package("replacement")
+            j.consume_quiescence()
         else:
             with pytest.raises(ValueError):
-                j.change_package("replacement")
+                j.consume_quiescence()
 
 
 @pytest.mark.parametrize("reported", ["working", "pending_cancel", "filled"])
@@ -504,7 +504,7 @@ def test_partial_routed_parent_cannot_be_retired_as_unsent(tmp_path, reported):
             assert j.reconcile(snapshot).problems
             assert j.at_risk_contracts() == 1
             with pytest.raises(ValueError):
-                j.change_package("replacement")
+                j.consume_quiescence()
 
 
 @pytest.mark.parametrize("broker_id", ["venue/episode/F", None])
@@ -553,4 +553,4 @@ def test_old_round_trip_cannot_explain_new_position(tmp_path):
     with paper_journal(path, "paper") as j:
         assert j.reconcile(flat).problems
         with pytest.raises(ValueError):
-            j.change_package("replacement")
+            j.consume_quiescence()

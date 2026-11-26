@@ -1,4 +1,4 @@
-"""Q2 offline recovery from a synthetic off-source copy. No broker or signer."""
+"""Q2 offline recovery from a synthetic off-source copy. Disposable signatures only."""
 
 import shutil
 import sqlite3
@@ -12,6 +12,7 @@ import pytest
 
 from algua.futures.account import AccountMark, Stress, assess
 from algua.futures.journal import Bracket, Order, Snapshot, paper_journal
+from algua.futures.offline_packages import offline_package_session
 
 EMPTY = Snapshot("DEMO-A", True, {}, (), (), ())
 OPEN = AccountMark(date(2026, 11, 23), 1000, 2_000_000, 0, 0)
@@ -38,7 +39,9 @@ def backup(journal, target):
 
 
 @pytest.mark.parametrize("vintage", ["current", "stale"])
-def test_off_source_restore_preserves_intents_and_recovers_loss_history(tmp_path, vintage):
+def test_off_source_restore_preserves_intents_and_recovers_loss_history(
+    tmp_path, vintage, ceremony
+):
     vault = tmp_path / "backup"
     vault.mkdir()
     # The deposit is not profit. The recovery after the trough cannot lift any halt.
@@ -46,9 +49,11 @@ def test_off_source_restore_preserves_intents_and_recovers_loss_history(tmp_path
     loss = replace(peak, at=1002, equity=2_150_000)
     rebound = replace(peak, at=1003, equity=2_230_000)
     with TemporaryDirectory(dir=tmp_path) as source:
-        with paper_journal(Path(source) / "desk.db", EMPTY.account) as j:
+        _, policy, sign, anchor = ceremony
+        with offline_package_session(Path(source) / "desk.db", EMPTY.account, anchor) as (j, v):
             assert j.reconcile(EMPTY).quiescent
-            j.change_package("synthetic-package-history")
+            data = v.issue(policy, expires_at=100)
+            v.consume(data, sign(data), policy)
             assert j.reconcile(EMPTY).quiescent
             legs = stage(j, "interrupted", OPEN)
             backup(j, vault / "stale")
@@ -64,11 +69,12 @@ def test_off_source_restore_preserves_intents_and_recovers_loss_history(tmp_path
     db = restored / "desk.db"
     shutil.copyfile(vault / vintage, db)
     with paper_journal(db, EMPTY.account) as j:
+        assert j.db.execute("SELECT package FROM b2_receipts").fetchone() == (data,)
         assert j.last_recovery is None
         with pytest.raises(ValueError, match="cannot stage"):
             stage(j, "new", OPEN)
         with pytest.raises(ValueError, match="requires reconciled quiescence"):
-            j.change_package("replacement")
+            j.consume_quiescence()
         assert j.at_risk_contracts() == 1
         recovery = j.reconcile(EMPTY)
         assert set(recovery.problems) == {"unresolved leg " + leg.ref for leg in legs}
@@ -90,14 +96,16 @@ def test_off_source_restore_preserves_intents_and_recovers_loss_history(tmp_path
             stage(j, "new", rebound)
 
 
-def test_second_journal_cannot_inherit_original_reconciliation(tmp_path):
+def test_second_journal_cannot_inherit_original_reconciliation(tmp_path, ceremony):
     first = tmp_path / "first"
     second = tmp_path / "second"
     first.mkdir()
     second.mkdir()
-    with paper_journal(first / "desk.db", EMPTY.account) as original:
+    _, policy, sign, anchor = ceremony
+    with offline_package_session(first / "desk.db", EMPTY.account, anchor) as (original, v):
         assert original.reconcile(EMPTY).quiescent
-        original.change_package("synthetic-package-history")
+        data = v.issue(policy, expires_at=100)
+        v.consume(data, sign(data), policy)
         assert original.reconcile(EMPTY).quiescent
         backup(original, second / "desk.db")
         # Each installation has its own local file lock. Quiescence on the
@@ -107,7 +115,7 @@ def test_second_journal_cannot_inherit_original_reconciliation(tmp_path):
             with pytest.raises(ValueError, match="cannot stage"):
                 stage(clone, "second-installation", OPEN)
             with pytest.raises(ValueError, match="requires reconciled quiescence"):
-                clone.change_package("unsigned")
+                clone.consume_quiescence()
             assert clone.at_risk_contracts() == 0
             incomplete = clone.reconcile(replace(EMPTY, complete=False))
             assert incomplete.problems == ("incomplete account history",)
@@ -115,5 +123,5 @@ def test_second_journal_cannot_inherit_original_reconciliation(tmp_path):
             with pytest.raises(ValueError, match="cannot stage"):
                 stage(clone, "after-incomplete-history", OPEN)
             with pytest.raises(ValueError, match="requires reconciled quiescence"):
-                clone.change_package("replacement")
+                clone.consume_quiescence()
             assert clone.at_risk_contracts() == 0
