@@ -22,23 +22,23 @@ class Evidence:
         self.allowed_missing: set[str] = set()
         self.errors: list[str] = []
 
-    def take(self, kind: str, **fields: object) -> Event:
+    def take(self, kind: str, *, after: Event | None = None, **fields: object) -> Event:
         for event in self.events:
             if event["kind"] == kind and all(event.get(k) == v for k, v in fields.items()):
+                if after and _before(event, after):
+                    self.errors.append(f"{kind} {fields} predates {after['kind']}")
                 return event
         self.errors.append(f"missing ordered {kind} {fields}")
         return {}
 
-    def require_response(self, reason: str) -> None:
-        self.take("block", reason=reason)
-        self.take("alert", reason=reason)
+    def require_response(self, reason: str, cause: Event) -> None:
+        self.take("block", reason=reason, after=cause)
+        self.take("alert", reason=reason, after=cause)
 
-    def reject(self, role: str, code: int, reason: str) -> Event:
-        fault = self.take("fault", role=role, code=code, reason=reason)
-        self.require_response(reason)
-        rejected = self.take("status", role=role, status="rejected")
-        if _before(rejected, fault):
-            self.errors.append("rejected status predates named fault")
+    def reject(self, role: str, code: int, reason: str, sent: Event) -> Event:
+        fault = self.take("fault", role=role, code=code, reason=reason, after=sent)
+        self.require_response(reason, fault)
+        self.take("status", role=role, status="rejected", after=fault)
         return fault
 
 
@@ -53,6 +53,7 @@ def _before(first: Event, second: Event) -> bool:
 def _staging(e: Evidence) -> None:
     e.path = [0]
     component, phase = e.variant.split("-", 1)
+    last = None
     for role in {
         "before-P": "",
         "after-P": "P",
@@ -61,12 +62,12 @@ def _staging(e: Evidence) -> None:
         "before-T": "PSL",
         "after-T": "PSLT",
     }[phase]:
-        e.take("send", role=role)
+        last = e.take("send", role=role, after=last)
     if phase == "after-T":
-        e.take("unknown_send", role="T")
-    e.take("down", component=component)
-    e.require_response(f"{component} unavailable")
-    e.take("up", component=component)
+        last = e.take("unknown_send", role="T", after=last)
+    down = e.take("down", component=component, after=last)
+    e.require_response(f"{component} unavailable", down)
+    e.take("up", component=component, after=down)
 
 
 def _attachment(e: Evidence) -> None:
@@ -88,41 +89,42 @@ def _price_exits(e: Evidence) -> None:
 
 def _outage(e: Evidence) -> None:
     component = e.variant.removesuffix("-down")
-    e.take("execution", role="P")
-    e.take("down", component=component)
-    e.require_response(f"{component} unavailable")
-    e.take("up", component=component)
+    entry = e.take("execution", role="P")
+    down = e.take("down", component=component, after=entry)
+    e.require_response(f"{component} unavailable", down)
+    e.take("up", component=component, after=down)
     e.take("execution", role="T")
 
 
 def _forced_close(e: Evidence) -> None:
     e.response = "not_required"
-    e.take("close_request", reason=e.variant)
-    e.take("send", role="F")
-    e.take("close_request", reason=e.variant)
-    e.take("echo", role="F")
-    e.take("execution", role="F")
+    request = e.take("close_request", reason=e.variant)
+    sent = e.take("send", role="F", after=request)
+    e.take("close_request", reason=e.variant, after=sent)
+    admission = e.take("echo", role="F", after=sent)
+    e.take("execution", role="F", after=admission)
 
 
 def _close_races(e: Evidence) -> None:
     winner, timing = e.variant.split("-", 1)
     if timing == "known":
         e.response = "not_required"
-        e.take("execution", role=winner)
-        e.take("close_request")
+        fill = e.take("execution", role=winner)
+        e.take("close_request", after=fill)
     else:
-        sent = e.take("send", role="F")
+        request = e.take("close_request")
+        sent = e.take("send", role="F", after=request)
         if timing == "before-ack-rejected":
             e.verdict = "fail"
             e.occupied = True  # Replay retains the slot without an admission echo.
             reason = "group no longer working"
-            admission = e.reject("F", 201, reason)
+            admission = e.reject("F", 201, reason, sent)
             e.allowed_errors.update({reason, "broker rejected F"})
             e.allowed_missing.add("late group admission unobserved")
         else:
-            admission = e.take("echo", role="F")
-        e.take("status", role="L" if winner == "S" else "S", status="pending_cancel")
-        e.require_response("pending cancellation while fill unknown")
+            admission = e.take("echo", role="F", after=sent)
+        pending = e.take("status", role="L" if winner == "S" else "S", status="pending_cancel")
+        e.require_response("pending cancellation while fill unknown", pending)
         fill = e.take("execution", role=winner)
         in_window = _before(admission, fill) if timing == "working" else _before(fill, admission)
         if not (_before(sent, fill) and in_window):
@@ -134,33 +136,36 @@ def _rejections(e: Evidence) -> None:
     exposed = not e.variant.endswith("before-fill")
     e.path = [0, e.sign] if exposed else [0]
     e.occupied = exposed
+    rejection = e.variant.startswith("reject-")
+    role = e.variant.split("-")[1] if rejection else "L"
+    sent = e.take("send", role=role) if role != "F" else {}
+    entry = e.take("execution", role="P", after=sent) if exposed else {}
     if exposed:
-        entry = e.take("execution", role="P")
         e.allowed_missing.add("episode remains exposed")
-    if e.variant.startswith("reject-"):
-        role = e.variant.split("-")[1]
+    if rejection:
         if role == "F":
-            e.take("send", role="F")
+            sent = e.take("send", role="F", after=entry)
         reason = "fixture rejection"
-        fault = e.reject(role, 201, reason)
+        fault = e.reject(role, 201, reason, sent)
         e.allowed_errors.update({reason, f"broker rejected {role}"})
         lost = {role} if exposed and role in "SLT" else set()
         if exposed and not _before(entry, fault):
             e.errors.append("rejection outside exposure")
         state = "rejected"
     else:
+        cause = sent
         if e.variant == "client-cancel":
-            e.take("cancel_request", role="L", initiator="external-client")
+            cause = e.take("cancel_request", role="L", initiator="external-client", after=entry)
             e.allowed_errors.add("attempt to cancel protection L during exposure")
-        cancelled = e.take("status", role="L", status="cancelled")
+        cancelled = e.take("status", role="L", status="cancelled", after=cause)
         if not _before(entry, cancelled):
             e.errors.append("cancellation outside exposure")
-        e.take("fault", role="L", reason=e.variant)
-        e.require_response(e.variant)
+        fault = e.take("fault", role="L", reason=e.variant, after=cancelled)
+        e.require_response(e.variant, fault)
         lost = {"L"}
         if e.variant == "client-cancel":
             for role in "ST":
-                e.take("status", role=role, status="cancelled")
+                e.take("status", role=role, status="cancelled", after=cause)
             lost.update("ST")
         state = "cancelled"
         e.allowed_errors.add(e.variant)
@@ -177,10 +182,12 @@ def _ambiguous_history(e: Evidence) -> None:
     component = (
         e.variant.removesuffix("-round-trip") if e.variant.endswith("round-trip") else "gateway"
     )
-    e.take("unknown_send", role="T" if no_fill else "F")
-    down = e.take("down", component=component)
-    e.require_response(f"{component} unavailable")
-    up = e.take("up", component=component)
+    role = "T" if no_fill else "F"
+    sent = e.take("send", role=role)
+    unknown = e.take("unknown_send", role=role, after=sent)
+    down = e.take("down", component=component, after=unknown)
+    e.require_response(f"{component} unavailable", down)
+    up = e.take("up", component=component, after=down)
     if no_fill:
         e.path = [0]
     elif e.variant == "missing-history":
@@ -210,10 +217,11 @@ def _ambiguous_history(e: Evidence) -> None:
 
 
 def _cutoff(e: Evidence) -> None:
-    e.take("cutoff", deadline=e.trace["deadline"])
-    e.take("cancel_request", role="P", time=e.trace["deadline"])
-    e.take("status", role="P", status="pending_cancel")
-    e.require_response("pending cancellation while fill unknown")
+    sent = e.take("send", role="P")
+    cutoff = e.take("cutoff", deadline=e.trace["deadline"], after=sent)
+    request = e.take("cancel_request", role="P", time=e.trace["deadline"], after=cutoff)
+    pending = e.take("status", role="P", status="pending_cancel", after=request)
+    e.require_response("pending cancellation while fill unknown", pending)
     if e.variant == "expired":
         e.path = [0]
         e.take("status", role="P", status="cancelled")
@@ -234,7 +242,7 @@ def _external_change(e: Evidence) -> None:
         order = e.take("unknown_order", status="working")
         if order.get("con_id") in (None, e.trace["contract"]["conId"]):
             e.errors.append("missing working order on another contract")
-        e.require_response("foreign account order")
+        e.require_response("foreign account order", order)
         e.take("history_gap", reason="unknown working order remains unattributed")
         e.allowed_missing.update(
             {
@@ -245,8 +253,8 @@ def _external_change(e: Evidence) -> None:
         )
         e.allowed_missing.update(f"unresolved terminal outcome for {r}" for r in "PSLT")
     else:
-        e.take("execution", role="external")
-        e.require_response(e.variant)
+        fill = e.take("execution", role="external")
+        e.require_response(e.variant, fill)
         e.take("snapshot", position=0, complete=True)
         e.take("status", role="T", status="time_held")
         for role in "SLT":
@@ -258,7 +266,7 @@ def _halt(e: Evidence) -> None:
     e.take("execution", role="P")
     halt = e.take("halt")
     deadline = e.take("deadline", time=e.trace["deadline"])
-    e.require_response("deadline breached while halted")
+    e.require_response("deadline breached while halted", deadline)
     resume = e.take("resume")
     fill = e.take("execution", role="T")
     if not (
@@ -282,16 +290,18 @@ def _broken_construction(e: Evidence) -> None:
             if e.variant == "unsupported-gat"
             else ("L", 10325, "OCA group not supported")
         )
-        e.reject(role, code, reason)
+        sent = e.take("send", role=role)
+        e.reject(role, code, reason, sent)
         e.allowed_errors.update({reason, f"broker rejected {role}"})
     elif e.variant == "stop-held":
         e.path, e.occupied = [0, e.sign], True
-        e.take("echo", role="T")
-        held = e.take("status", role="S", status="held")
+        sent = e.take("send", role="T")
+        echo = e.take("echo", role="T", after=sent)
+        held = e.take("status", role="S", status="held", after=echo)
         entry = e.take("execution", role="P")
         if held.get("time") != entry.get("time"):
             e.errors.append("missing held stop at parent fill")
-        e.require_response(e.variant)
+        e.require_response(e.variant, entry)
         e.allowed_errors.add("lost protection: S held during exposure")
         e.allowed_missing.add("episode remains exposed")
         e.allowed_missing.update(f"unresolved terminal outcome for {r}" for r in "SLT")
@@ -299,8 +309,11 @@ def _broken_construction(e: Evidence) -> None:
         role, key, value = (
             ("S", "parentId", 0) if e.variant == "stripped-parent" else ("L", "ocaGroup", "")
         )
-        e.take("echo", role=role, fields={**e.trace["intended"][role], key: value})
-        e.require_response(e.variant)
+        sent = e.take("send", role=role)
+        echo = e.take(
+            "echo", role=role, fields={**e.trace["intended"][role], key: value}, after=sent
+        )
+        e.require_response(e.variant, echo)
         e.allowed_errors.add(f"broker fields differ on {role}")
 
 

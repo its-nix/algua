@@ -86,3 +86,55 @@ def test_negative_verdict_alone_cannot_match(monkeypatch, capsys, variant, mutat
     assert result["verdict"] == t["expected_verdict"]
     assert result["expectation_errors"]
     assert not result["matched_expectation"]
+
+
+@pytest.mark.parametrize(
+    "variant,kind,anchor",
+    [
+        ("reject-S-before-fill", "fault", "send"),
+        ("reject-S-exposed", "alert", "fault"),
+        ("unsupported-gat", "block", "fault"),
+        ("S-before-ack-rejected", "alert", "fault"),
+        ("system-cancel", "fault", "status"),
+    ],
+)
+def test_incident_cannot_predate_its_cause(monkeypatch, capsys, variant, kind, anchor):
+    t = next(t for t in scenarios() if t["variant"] == variant)
+    events = t["events"]
+    cause = next(
+        i
+        for i, e in enumerate(events)
+        if e["kind"] == anchor
+        and (anchor != "send" or e["role"] == "S")
+        and (anchor != "status" or e["status"] == "cancelled")
+    )
+    next(e for e in events if e["kind"] == kind)["time"] = events[cause - 1]["time"]
+    code, output = run(monkeypatch, capsys, [t], "--variant", variant, "--side", t["side"])
+    (result,) = output["results"]
+    assert result["verdict"] == t["expected_verdict"]
+    assert code == 1 and result["expectation_errors"]
+
+
+def test_delayed_rejected_status_can_be_effective_at_fault(monkeypatch, capsys):
+    t = next(t for t in scenarios() if t["variant"] == "reject-S-exposed")
+    fault = next(e for e in t["events"] if e["kind"] == "fault")
+    status = next(e for e in t["events"] if e.get("status") == "rejected")
+    status["time"] = fault["time"]
+    assert status["arrival"] > fault["arrival"]
+    code, output = run(monkeypatch, capsys, [t], "--variant", t["variant"], "--side", t["side"])
+    assert code == 0, output
+
+
+def test_fault_callback_before_named_send_cannot_match(monkeypatch, capsys):
+    t = next(t for t in scenarios() if t["variant"] == "reject-S-before-fill")
+    events = t["events"]
+    send = next(i for i, e in enumerate(events) if (e["kind"], e.get("role")) == ("send", "S"))
+    fault = next(e for e in events if e["kind"] == "fault")
+    # Equal effective instants isolate the callback-order requirement.
+    fault.update(time=events[send]["time"], arrival=events[send]["arrival"])
+    events.remove(fault)
+    events.insert(send, fault)
+    code, output = run(monkeypatch, capsys, [t], "--variant", t["variant"], "--side", t["side"])
+    (result,) = output["results"]
+    assert code == 1
+    assert any("missing ordered fault" in error for error in result["expectation_errors"])
