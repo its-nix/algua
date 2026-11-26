@@ -2,6 +2,8 @@ import hashlib
 import json
 import subprocess
 import sys
+from dataclasses import replace
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -9,7 +11,7 @@ from typer.testing import CliRunner
 
 from algua.cli.futures_cmd import futures_app
 from algua.contracts.canonical import canonical_json
-from algua.futures import member_observation, offline_desk
+from algua.futures import member_observation, observation_record, offline_desk
 
 
 def command(*args, success=True):
@@ -164,9 +166,6 @@ main()
 
 
 def test_opposing_busy_episodes_recompute_h3_costs_in_fresh_process(tmp_path, monkeypatch):
-    from dataclasses import replace
-    from datetime import timedelta
-
     from algua.futures import observation_smoke
     from algua.futures.market import MES_TICK_SIZE
 
@@ -236,8 +235,6 @@ def test_complete_flat_session_charges_only_scheduled_overhead(tmp_path, monkeyp
 
 
 def test_unresolved_skipped_fill_preserves_completed_episodes(tmp_path, monkeypatch):
-    from dataclasses import replace
-
     from algua.futures import observation_smoke
     from algua.futures.market import MES_TICK_SIZE
 
@@ -250,9 +247,53 @@ def test_unresolved_skipped_fill_preserves_completed_episodes(tmp_path, monkeypa
     monkeypatch.setattr(observation_smoke, "fixture_bar", prices)
     path = tmp_path / "missing_exit"
     command("synthetic-observe", "--save", path)
-    ledger = command("synthetic-replay", path)["accounting"]
+    replayed = command("synthetic-replay", path)
+    ledger = replayed["accounting"]
     assert not ledger["complete"] and ledger["executable_desk_net_cents"] is None
     assert [(e["outcome"], e["net_cents"]) for e in ledger["modeled_member_episodes"]] == [
         ("expired", 0),
         ("incomplete", None),
     ] * 3
+    entry_minute = datetime.fromisoformat(replayed["minutes"][-2]["close"])
+    for episode in ledger["modeled_member_episodes"][1::2]:
+        assert episode["entry"] == {"minute": str(entry_minute), "ticks": 24000}
+        assert episode["fee_cents"] == 60
+        assert episode["exit"] is episode["gross_cents"] is None
+
+    # The same missing exit on the selected path still blocks the desk replay.
+    _, batches = observation_record.load(path)
+    last = batches[-1]
+    selected_fill = replace(last.bar, low=23999 * MES_TICK_SIZE)
+    selected_path = tmp_path / "selected_missing_exit"
+    observation_record.save(selected_path, (*batches[:-1], replace(last, bar=selected_fill)))
+    refused = command("synthetic-replay", selected_path, success=False)
+    assert "missing or out-of-order episode minute" in refused["error"]
+
+
+@pytest.mark.parametrize("defect", ["late", "failed", "invalid"])
+def test_saved_cutoff_reply_affects_observation_completeness(tmp_path, defect):
+    original = tmp_path / "original"
+    healthy = command("synthetic-observe", "--save", original)
+    _, batches = observation_record.load(original)
+    cutoff = next(
+        i for i, batch in enumerate(batches) if batch.bar.end == batch.bar.session.entry_cutoff
+    )
+    batch = batches[cutoff]
+    reply, peer = batch.members
+    if defect == "late":
+        reply = replace(reply, available_at=batch.bar.end + timedelta(minutes=1))
+    elif defect == "failed":
+        reply = replace(reply, complete=False)
+    else:
+        reply = replace(reply, stdout=b"invalid")
+    changed = replace(
+        batch, members=(reply, peer), available_at=max(batch.available_at, reply.available_at)
+    )
+    path = tmp_path / "cutoff"
+    observation_record.save(path, (*batches[:cutoff], changed, *batches[cutoff + 1 :]))
+    replayed = command("synthetic-replay", path)
+    assert replayed["minutes"][cutoff]["replay"] == "entry_cutoff"
+    ledger = replayed["accounting"]
+    assert not ledger["complete"]
+    assert ledger["modeled_member_episodes"] == healthy["accounting"]["modeled_member_episodes"]
+    assert ledger["executable_desk_net_cents"] is None

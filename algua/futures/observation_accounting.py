@@ -23,14 +23,11 @@ def session_accounting(batches: tuple[Batch, ...], replay: Replay) -> dict:
         bar = batch.bar
         if attempt.episode is not None:
             desk_before_overhead += int(attempt.episode.net_dollars * 100)
-        if not all(m.complete for m in batch.members):
-            complete = False
-        if not bar.volume or not bar.session.allows_entry(bar.end):
-            continue
         if closed_minute_cutoff(batch.available_at) != bar.end:
             complete = False
         for reply in batch.members:
             if not reply.complete or reply.stdout is None:
+                complete = False
                 continue
             if closed_minute_cutoff(reply.available_at) != bar.end:
                 complete = False
@@ -42,7 +39,7 @@ def session_accounting(batches: tuple[Batch, ...], replay: Replay) -> dict:
             except (ValueError, RecursionError):
                 complete = False
                 continue
-            if proposal.side == "flat":
+            if not bar.volume or not bar.session.allows_entry(bar.end) or proposal.side == "flat":
                 continue
             if reply.member == attempt.member:
                 episode = attempt.episode
@@ -54,9 +51,12 @@ def session_accounting(batches: tuple[Batch, ...], replay: Replay) -> dict:
                 )
                 try:
                     episode = simulator.simulate(reply.member, proposal, bar, bars[i + 1 :])
-                except simulator.IncompleteEpisode:
+                except simulator.IncompleteEpisode as exc:
                     complete = False
                     episode = None
+                    entry, fees = exc.entry, exc.fees
+            if episode is not None:
+                entry, fees = episode.entry, episode.fees
             episodes.append(
                 {
                     "member": reply.member,
@@ -64,10 +64,10 @@ def session_accounting(batches: tuple[Batch, ...], replay: Replay) -> dict:
                     "side": proposal.side,
                     "desk": disposition,
                     "outcome": episode.outcome if episode else "incomplete",
-                    "entry": asdict(episode.entry) if episode and episode.entry else None,
+                    "entry": asdict(entry) if entry else None,
                     "exit": asdict(episode.exit) if episode and episode.exit else None,
                     "gross_cents": int(episode.gross_dollars * 100) if episode else None,
-                    "fee_cents": int(episode.fees * 100) if episode else None,
+                    "fee_cents": int(fees * 100),
                     "net_cents": int(episode.net_dollars * 100) if episode else None,
                 }
             )

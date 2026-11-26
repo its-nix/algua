@@ -6,7 +6,7 @@ import pytest
 
 from algua.futures.market import MES_TICK_SIZE, MinuteBar, fixture_schedule
 from algua.futures.proposal import Proposal
-from algua.futures.simulator import simulate
+from algua.futures.simulator import Fill, IncompleteEpisode, simulate
 
 SESSION = fixture_schedule().on(date(2025, 1, 9))
 MINUTE = timedelta(minutes=1)
@@ -114,10 +114,15 @@ def test_cutoff_and_flat():
     assert run(flat, []).outcome == "flat"
 
 
-@pytest.mark.parametrize("bars", [[], [bar(1)], [bar(0), bar(0)], [bar(0, low=399)]])
-def test_incomplete_or_ambiguous_history(bars):
-    with pytest.raises(ValueError):
+@pytest.mark.parametrize(
+    ("bars", "entry"),
+    [([], None), ([bar(1)], None), ([bar(0), bar(0)], None), ([bar(0, low=399)], Fill(START, 400))],
+)
+def test_incomplete_or_ambiguous_history(bars, entry):
+    with pytest.raises(IncompleteEpisode) as caught:
         run(LONG, bars)
+    assert caught.value.entry == entry
+    assert caught.value.fees == (Decimal("0.60") if entry else 0)
 
 
 @pytest.mark.parametrize(
@@ -154,5 +159,7 @@ def test_entry_bar_can_prove_target_after_fill(fill_bar):
 def test_untraded_minutes_cannot_fill_or_certify_flat():
     quiet = [bar(i, low=399, volume=0) for i in range(16)]
     assert run(LONG, quiet).outcome == "expired"
-    with pytest.raises(ValueError, match="flat"):
+    with pytest.raises(IncompleteEpisode, match="flat") as caught:
         run(LONG, [bar(0, low=399), *quiet[1:]])
+    assert caught.value.entry == Fill(START, 400)
+    assert caught.value.fees == Decimal("0.60")
