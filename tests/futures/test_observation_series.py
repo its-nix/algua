@@ -82,15 +82,29 @@ def test_saved_series_books_losses_once_and_carries_pilot_across_idle_window(tmp
     assert [f["sequence"] for f in report["fills"]] == [1, 2, 3, 4]
 
 
-def test_marked_peak_survives_until_next_sessions_overhead(tmp_path):
-    rows = [save_window(tmp_path, 6, "peak"), save_window(tmp_path, 9, "expiry")]
+def test_peak_gap_below_limit_survives_next_sessions_overhead(tmp_path):
+    rows = [save_window(tmp_path, 6, "peak"), save_window(tmp_path, 9, "idle")]
     first, second = series(tmp_path, rows)["sessions"]
     assert first["desk_before_overhead_cents"] == -2245
     assert first["attempts"][2]["outcome"] == "flat"
-    assert second["attempts"][0]["outcome"] == "account_limit"
-    alone = series(tmp_path, rows[1:])
-    assert alone["sessions"][0]["attempts"][0]["staged_episode"]
-    assert alone["fills"] == []
+    assert second["attempts"][0]["outcome"] == "flat"
+    assert second["executable_desk_net_cents"] == -750
+
+    # A new order still has to survive its own projected loss against the carried peak.
+    entry = save_window(tmp_path, 13, "expiry")
+    assert (
+        series(tmp_path, [*rows, entry])["sessions"][-1]["attempts"][0]["outcome"]
+        == "stage_blocked"
+    )
+    assert series(tmp_path, [entry])["sessions"][0]["attempts"][0]["outcome"] == "expired"
+
+
+def test_trading_loss_below_daily_limit_preserves_flat_decisions(tmp_path):
+    report = series(tmp_path, [save_window(tmp_path, 6, "loss", gap=313)])
+    (session,) = report["sessions"]
+    assert session["desk_before_overhead_cents"] == -39370
+    assert session["executable_desk_net_cents"] == -40120
+    assert session["attempts"][2]["outcome"] == "flat"
 
 
 def test_series_requires_matching_unique_chronological_captures(tmp_path):

@@ -90,17 +90,20 @@ def test_policy_change_requires_explicit_rescore(
 def test_prior_overhead_rule_with_same_amount_still_requires_rescore(capture, tmp_path):
     path, _ = capture
     inputs = json.loads(path.read_bytes())["inputs"]
-    inputs["scoring_policy"]["overhead_policy"] = "per_active_session"
+    inputs["scoring_policy"]["overhead_policy"] = "once_per_scheduled_desk_session_including_idle"
     digest = hashlib.sha256(canonical_json(inputs).encode()).hexdigest()
     changed = tmp_path / "changed"
     changed.write_text(canonical_json({"sha256": digest, "inputs": inputs}))
     command("synthetic-replay", changed, success=False)
     report = command("synthetic-replay", changed, "--diagnostic-rescore")
     assert report["original_policy_status"] == "mismatch"
-    assert report["original_scoring_policy"]["overhead_policy"] == "per_active_session"
+    assert (
+        report["original_scoring_policy"]["overhead_policy"]
+        == "once_per_scheduled_desk_session_including_idle"
+    )
     assert (
         report["scoring_policy"]["overhead_policy"]
-        == "once_per_scheduled_desk_session_including_idle"
+        == "outside_account_once_per_scheduled_session_in_desk_net_and_incubation"
     )
 
 

@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from algua.futures.account import AccountMark, Stress, assess
+from algua.futures.account import AccountMark, Stress, assess, risk_checkpoint
 from algua.futures.journal import Journal
 from algua.futures.offline_desk import MAX_MARK_AGE, EntryBlocked
 
@@ -63,8 +63,10 @@ def qualify_history(
         "CREATE TABLE IF NOT EXISTS paper_history (id INTEGER PRIMARY KEY, stamp INT, digest TEXT)"
     )
     checkpoint = db.execute("SELECT stamp,digest FROM paper_history WHERE id=1").fetchone()
-    risk_exists = db.execute("SELECT 1 FROM sqlite_master WHERE name='risk'").fetchone()
-    risk = db.execute("SELECT stamp FROM risk WHERE id=1").fetchone() if risk_exists else None
+    try:
+        saved = risk_checkpoint(db)
+    except ValueError as exc:
+        raise EntryBlocked("account_history", str(exc)) from exc
     prefix_matches = checkpoint is None
     resume = 0
     for index, mark in enumerate(marks):
@@ -93,18 +95,29 @@ def qualify_history(
         )
         if checkpoint == (mark.at, digest.hexdigest()):
             prefix_matches = True
-        if risk == (mark.at,):
+        if saved and saved.stamp == mark.at:
+            if (saved.session, saved.equity, saved.transfers, saved.expenses) != (
+                mark.session.isoformat(),
+                mark.equity,
+                mark.net_transfers,
+                mark.outside_costs,
+            ):
+                raise EntryBlocked("account_history", "risk checkpoint differs from verified mark")
             resume = index + 1
     if (
         tuple(openings) != history.session_openings
         or not prefix_matches
-        or (risk and (not checkpoint or risk[0] > checkpoint[0] or not resume))
+        or (saved and (not checkpoint or saved.stamp > checkpoint[0] or not resume))
     ):
         raise EntryBlocked("account_history", "missing opening or unverified journal history")
 
-    # Pin the verified tape before replay. After interruption the B4 cursor can
-    # safely resume partway through this same prefix. Legacy proposal marks lack it.
+    # Commit the inception mark and its verified tape together. Later interruptions
+    # can resume at a known checkpoint without treating a missing anchor as fresh.
     with db:
+        if saved is None:
+            db.execute("BEGIN")
+            assess(journal, marks[0], Stress(0, 0, 0, 0, 0), now=now, max_age=MAX_MARK_AGE)
+            resume = 1
         db.execute(
             "INSERT OR REPLACE INTO paper_history VALUES (1,?,?)",
             (marks[-1].at, digest.hexdigest()),

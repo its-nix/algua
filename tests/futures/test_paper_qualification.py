@@ -1,10 +1,11 @@
+import sqlite3
 from dataclasses import replace
 from datetime import date
 from types import SimpleNamespace as NS
 
 import pytest
 
-from algua.futures.account import AccountMark
+from algua.futures.account import AccountMark, Stress, assess
 from algua.futures.journal import paper_journal
 from algua.futures.offline_desk import EntryBlocked
 from algua.futures.paper_qualification import (
@@ -59,7 +60,7 @@ def test_future_or_stale_source_time_blocks(tmp_path, now):
 def test_replay_preserves_adjusted_peak_latch_and_refuses_rewritten_history(tmp_path):
     # A deposit conceals an intraday trading loss in raw NLV. Recovery of the
     # balance by entry time must not clear the observed daily breach.
-    dip = replace(MARK, at=110, equity=2_010_000, net_transfers=48_000, outside_costs=2_000)
+    dip = replace(MARK, at=110, equity=2_008_000, net_transfers=48_000, outside_costs=2_000)
     last = replace(LAST, equity=2_060_000, net_transfers=48_000, outside_costs=2_000)
     history = replace(HISTORY, marks=(MARK, dip, last), mark_count=3)
     path = tmp_path / "paper.db"
@@ -68,7 +69,7 @@ def test_replay_preserves_adjusted_peak_latch_and_refuses_rewritten_history(tmp_
             assert qualify_history(journal, history, DAY, 120, opens_at=100) == last
             assert journal.db.execute("SELECT opening,peak,daily FROM risk").fetchone() == (
                 2_000_000,
-                2_010_000,
+                2_012_000,
                 1,
             )
     with paper_journal(path, ACCOUNT) as journal:
@@ -108,3 +109,49 @@ def test_account_wide_post_trade_margin_and_eligible_collateral():
 def test_unusable_margin_blocks(changes):
     with pytest.raises(EntryBlocked):
         preview(**changes)
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "ALTER TABLE risk DROP COLUMN basis",
+        "UPDATE risk SET basis='unknown'",
+        "UPDATE risk SET daily=NULL",
+        "DELETE FROM risk",
+        "DROP TABLE risk",
+    ],
+)
+def test_untrusted_checkpoint_blocks_assessment_and_history_resume(tmp_path, damage):
+    path = tmp_path / "paper.db"
+    last = replace(LAST, equity=MARK.equity - 150_000, outside_costs=750)
+    history = replace(HISTORY, marks=(MARK, last))
+    with paper_journal(path, ACCOUNT) as journal:
+        qualify_history(journal, history, DAY, 120, opens_at=100)
+        assert journal.db.execute("SELECT daily, drawdown, pilot FROM risk").fetchone() == (1, 1, 1)
+        with journal.db:
+            journal.db.execute(damage)
+
+    with paper_journal(path, ACCOUNT) as journal:
+        before = list(journal.db.iterdump())
+        with pytest.raises(EntryBlocked, match="authoritative account history"):
+            qualify_history(journal, history, DAY, 120, opens_at=100)
+        with pytest.raises(ValueError, match="authoritative account history"):
+            assess(journal, replace(MARK, at=120), Stress(0, 0, 0, 0, 0), now=120, max_age=0)
+        assert list(journal.db.iterdump()) == before
+
+
+def test_first_history_pin_and_inception_mark_survive_or_rollback_together(tmp_path):
+    path = tmp_path / "paper.db"
+    with paper_journal(path, ACCOUNT) as journal:
+        journal.db.executescript("""
+            CREATE TABLE paper_history (id INTEGER PRIMARY KEY, stamp INT, digest TEXT);
+            CREATE TRIGGER interrupt_pin BEFORE INSERT ON paper_history
+            BEGIN SELECT RAISE(ABORT, 'interrupted'); END;
+        """)
+        with pytest.raises(sqlite3.IntegrityError, match="interrupted"):
+            qualify_history(journal, HISTORY, DAY, 120, opens_at=100)
+    with paper_journal(path, ACCOUNT) as journal:
+        assert not journal.db.execute("PRAGMA table_info(risk)").fetchall()
+        assert not journal.db.execute("SELECT * FROM paper_history").fetchall()
+        journal.db.execute("DROP TRIGGER interrupt_pin")
+        assert qualify_history(journal, HISTORY, DAY, 120, opens_at=100) == LAST

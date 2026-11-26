@@ -46,7 +46,7 @@ def test_off_source_restore_preserves_intents_and_recovers_loss_history(
     vault.mkdir()
     # The deposit is not profit. The recovery after the trough cannot lift any halt.
     peak = replace(OPEN, at=1001, equity=2_310_000, net_transfers=200_000, outside_costs=10_000)
-    loss = replace(peak, at=1002, equity=2_150_000)
+    loss = replace(peak, at=1002, equity=2_140_000)
     rebound = replace(peak, at=1003, equity=2_230_000)
     with TemporaryDirectory(dir=tmp_path) as source:
         _, policy, sign, anchor = ceremony
@@ -60,7 +60,7 @@ def test_off_source_restore_preserves_intents_and_recovers_loss_history(
             for mark in (peak, loss):
                 assess(j, mark, PENDING, now=mark.at, max_age=5)
             reference = assess(j, rebound, PENDING, now=rebound.at, max_age=5)
-            assert reference.peak == 2_100_000
+            assert reference.peak == 2_110_000
             assert reference.observed == ("daily", "peak", "pilot")
             backup(j, vault / "current")
 

@@ -8,11 +8,14 @@ never include a cost both in equity and in outside_costs.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import astuple, dataclass
 from datetime import date
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 if TYPE_CHECKING:
+    import sqlite3
+
     from algua.futures.journal import Journal, Snapshot
 
 
@@ -80,6 +83,59 @@ class Assessment:
     observed: tuple[str, ...] = ()
 
 
+_BASIS = "transfer_adjusted_equity_v1"
+
+
+class RiskCheckpoint(NamedTuple):
+    id: int
+    session: str
+    stamp: int
+    equity: int
+    transfers: int
+    expenses: int
+    inception: int
+    pilot_start: int
+    opening: int
+    peak: int
+    daily: int
+    drawdown: int
+    pilot: int
+    incubation: int
+    basis: str
+
+
+def risk_checkpoint(db: sqlite3.Connection) -> RiskCheckpoint | None:
+    """Read only anchors computed on the current basis, including on a replay resume."""
+    columns = tuple(row[1] for row in db.execute("PRAGMA table_info(risk)"))
+    if not columns and not db.execute("SELECT 1 FROM legs LIMIT 1").fetchone():
+        has_history = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE name='paper_history'"
+        ).fetchone()
+        if not has_history or not db.execute("SELECT 1 FROM paper_history LIMIT 1").fetchone():
+            return None
+    error = "unknown risk checkpoint: authoritative account history and owner review required"
+    if columns != RiskCheckpoint._fields:
+        raise ValueError(error)
+    rows = db.execute("SELECT * FROM risk LIMIT 2").fetchall()
+    if len(rows) != 1:
+        raise ValueError(error)
+    row = RiskCheckpoint(*rows[0])
+    if (
+        row.id != 1
+        or row.basis != _BASIS
+        or type(row.session) is not str
+        or date.fromisoformat(row.session).isoformat() != row.session
+        or any(type(value) is not int for value in row[2:-1])
+        or row.expenses < 0
+        or row.peak < max(row.opening, row.pilot_start, row.equity - row.transfers)
+        or any(
+            value not in (0, 1) for value in (row.daily, row.drawdown, row.pilot, row.incubation)
+        )
+    ):
+        raise ValueError(error)
+    return row
+
+
 def assess(
     journal: Journal, mark: AccountMark, stress: Stress, *, now: int, max_age: int
 ) -> Assessment:
@@ -92,16 +148,11 @@ def assess(
     if contracts and min(stress.margin_each, stress.gap_each, stress.costs_each) == 0:
         raise ValueError("exposure requires margin, gap and cost allowances")
     session = mark.session.isoformat()
-    adjusted = mark.equity - mark.net_transfers - mark.outside_costs
+    adjusted = mark.equity - mark.net_transfers
     loss = contracts * (stress.stop_loss_each + stress.gap_each + stress.costs_each)
     stressed = adjusted - loss
     db = journal.db
-    db.execute("""CREATE TABLE IF NOT EXISTS risk (
-        id INTEGER PRIMARY KEY CHECK(id=1), session TEXT, stamp INTEGER, equity INTEGER,
-        transfers INTEGER, expenses INTEGER, inception INTEGER, pilot_start INTEGER,
-        opening INTEGER, peak INTEGER,
-        daily INTEGER, drawdown INTEGER, pilot INTEGER, incubation INTEGER)""")
-    row = db.execute("SELECT * FROM risk").fetchone()
+    row = risk_checkpoint(db)
     if row:
         (
             _,
@@ -118,6 +169,7 @@ def assess(
             drawdown,
             pilot,
             incubation,
+            _,
         ) = row
         if (
             mark.at < stamp
@@ -131,7 +183,7 @@ def assess(
         ):
             raise ValueError("out-of-order or conflicting account mark")
     else:
-        inception = mark.equity - mark.net_transfers
+        inception = adjusted
         pilot_start = opening = peak = adjusted
         prior_session = session
         daily = drawdown = pilot = incubation = False
@@ -154,15 +206,24 @@ def assess(
         opening - DAILY_LOSS,
         peak - PEAK_LOSS,
         pilot_start - PILOT_LOSS,
-        inception - INCUBATION_LOSS,
+        inception - INCUBATION_LOSS + mark.outside_costs,  # budget includes external spending
     )
     latched = tuple(
         bool(prior or adjusted <= floor)
         for prior, floor in zip((daily, drawdown, pilot, incubation), floors, strict=True)
     )
-    with db:
+    with nullcontext() if db.in_transaction else db:
+        if row is None:
+            if not db.in_transaction:
+                db.execute("BEGIN")
+            db.execute("""CREATE TABLE risk (
+                id INTEGER PRIMARY KEY CHECK(id=1), session TEXT, stamp INTEGER, equity INTEGER,
+                transfers INTEGER, expenses INTEGER, inception INTEGER, pilot_start INTEGER,
+                opening INTEGER, peak INTEGER,
+                daily INTEGER, drawdown INTEGER, pilot INTEGER, incubation INTEGER,
+                basis TEXT NOT NULL)""")
         db.execute(
-            "INSERT OR REPLACE INTO risk VALUES (1,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT OR REPLACE INTO risk VALUES (1,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 session,
                 mark.at,
@@ -174,6 +235,7 @@ def assess(
                 opening,
                 peak,
                 *latched,
+                _BASIS,
             ),
         )
     breaches = [

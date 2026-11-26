@@ -36,7 +36,7 @@ def test_floor_stress_fees_and_session_latch(tmp_path):
         risk = Stress(1, 1000, 875, 125, 200_000)
         assert "daily" in check(near, risk).breaches
         assert not check(near).breaches  # hypothetical losses do not latch
-        hit = replace(near, at=1002, outside_costs=2000)
+        hit = replace(near, at=1002, equity=960_000, outside_costs=2000)
         assert "daily" in check(hit).breaches
         assert "daily" in check(replace(START, at=1003, outside_costs=2000)).breaches
         tomorrow = replace(START, outside_costs=2000, session=date(2026, 11, 24), at=2000)
@@ -55,7 +55,7 @@ def test_interrupted_historical_replay_matches_on_time_marks(tmp_path, split):
     marks = [
         START,
         replace(START, at=1001, equity=1_402_000, net_transfers=200_000, outside_costs=2000),
-        replace(START, at=1002, equity=1_162_000, net_transfers=200_000, outside_costs=2000),
+        replace(START, at=1002, equity=1_160_000, net_transfers=200_000, outside_costs=2000),
         replace(START, at=1010, session=tomorrow, equity=1_180_000, outside_costs=2000),
     ]
 
@@ -66,7 +66,7 @@ def test_interrupted_historical_replay_matches_on_time_marks(tmp_path, split):
         for mark in marks:
             expected = assess(j, mark, ZERO, now=mark.at, max_age=2)
         assert expected.observed == ("peak",)
-        assert expected.peak == 1_200_000
+        assert expected.peak == 1_202_000
         expected_state = state(j)
 
     path = tmp_path / "interrupted.db"
@@ -141,3 +141,55 @@ def test_partial_journal_evidence_cannot_produce_durable_mark(tmp_path, missing)
     with paper_journal(path, "paper") as j:
         result = assess(j, replace(START, at=2001), stress, now=2001, max_age=5)
         assert "daily" in result.observed
+
+
+def test_outside_expenses_only_reduce_incubation_headroom(tmp_path):
+    with paper_journal(tmp_path / "paper.db", "paper") as journal:
+
+        def check(mark, stress=ZERO):
+            return assess(journal, mark, stress, now=mark.at, max_age=0)
+
+        check(START)
+        near = replace(START, at=1001, equity=START.equity - 39_370, outside_costs=750)
+        assert check(near).breaches == ()
+        assert check(near).adjusted == near.equity
+        assert check(replace(near, at=1002, equity=START.equity - 40_000)).observed == ("daily",)
+
+        # A later session opens at the recovered balance. A gain establishes a new peak.
+        tomorrow = replace(near, session=date(2026, 11, 24), at=2000, equity=START.equity)
+        check(tomorrow)
+        high = replace(tomorrow, at=2001, equity=START.equity + 149_435)
+        check(high)
+        dip = replace(tomorrow, at=2002, outside_costs=1500)
+        assert check(dip).breaches == ()
+        assert check(replace(dip, at=2003, equity=dip.equity - 565)).observed == ("peak",)
+
+
+def test_outside_costs_and_stress_reach_incubation_floor_only(tmp_path):
+    with paper_journal(tmp_path / "paper.db", "paper") as journal:
+        initial = replace(START, outside_costs=1_499_000)
+
+        def check(mark, stress=ZERO):
+            return assess(journal, mark, stress, now=mark.at, max_age=0)
+
+        risk = Stress(1, 800, 100, 100, 200_000)
+        assert check(initial, risk).breaches == ("incubation",)
+        assert check(initial).breaches == ()
+        actual = replace(initial, at=1001, equity=initial.equity - 1000)
+        assert check(actual).observed == ("incubation",)
+        assert check(replace(initial, at=1002)).observed == ("incubation",)
+
+
+def test_pilot_uses_account_debits_and_ignores_outside_costs_across_sessions(tmp_path):
+    with paper_journal(tmp_path / "paper.db", "paper") as journal:
+
+        def check(mark):
+            return assess(journal, mark, ZERO, now=mark.at, max_age=0)
+
+        check(START)
+        check(replace(START, at=1001, equity=START.equity - 30_000))
+        tomorrow = replace(START, at=2000, session=date(2026, 11, 24), equity=START.equity - 30_000)
+        check(tomorrow)
+        near = replace(tomorrow, at=2001, equity=START.equity - 59_999, outside_costs=750)
+        assert check(near).observed == ()
+        assert check(replace(near, at=2002, equity=near.equity - 1)).observed == ("pilot",)
