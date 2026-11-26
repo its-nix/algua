@@ -211,3 +211,85 @@ def test_data_command(tmp_path, responses):
     )
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout)["deliveries"] == 31
+
+
+def test_prepare_manifest_and_quote_scope(tmp_path, responses, monkeypatch):
+    from typer.testing import CliRunner
+
+    from algua.cli.main import app
+    from algua.futures import history_quote
+
+    original = responses[1]["result"]["100"].pop()
+    responses[1]["result"]["100"] = [
+        _segment(original["d0"], "2019-05-06", "MESM9"),
+        _segment("2019-05-06", original["d1"], "MESM19"),
+    ]
+    front, raw, fixture, crosswalk = _paths(tmp_path, responses)
+    ledger = tmp_path / "ledger.csv"
+    with fixture.open() as stream, ledger.open("w", newline="") as out:
+        reader = csv.DictReader(stream)
+        writer = csv.DictWriter(out, fieldnames=reader.fieldnames)
+        writer.writeheader()
+        writer.writerows(reader)
+        writer.writerow(
+            dict(
+                trade_date="2026-03-16",
+                opens_at="2026-03-15T22:00Z",
+                closes_at="2026-03-16T21:00Z",
+                opens_utc="2026-03-15T22:00Z",
+                closes_utc="2026-03-16T21:00Z",
+                source_id="synthetic roll",
+            )
+        )
+
+    pin = intake.intake_crosswalk(front, raw, ledger, crosswalk)["crosswalk_sha256"]
+    output = tmp_path / "quote.csv"
+    runner = CliRunner()
+    args = [
+        "data",
+        "prepare-mes-quote-manifest",
+        "--crosswalk",
+        str(crosswalk),
+        "--crosswalk-sha256",
+        pin,
+        "--sessions",
+        str(ledger),
+        "--output",
+        str(output),
+    ]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.stdout
+    summary = json.loads(result.stdout)
+    assert summary["coverage"] == "supplied_intervals_only"
+    assert summary["quote_intervals"] == summary["session_intervals"] + 1
+    assert stat.S_IMODE(output.stat().st_mode) == 0o600
+    with output.open() as stream:
+        rows = list(csv.DictReader(stream))
+    assert [(r["opens_at"], r["closes_at"], r["raw_symbol"]) for r in rows[:3]] == [
+        ("2019-05-05T22:00:00+00:00", "2019-05-06T00:00:00+00:00", "MESM9"),
+        ("2019-05-06T00:00:00+00:00", "2019-05-06T20:15:00+00:00", "MESM19"),
+        ("2019-05-06T20:30:00+00:00", "2019-05-06T21:00:00+00:00", "MESM19"),
+    ]
+    assert [r["symbol"] for r in rows if r["trade_date"] == "2026-03-16"] == ["MESM2026"]
+    assert runner.invoke(app, args).exit_code != 0
+    monkeypatch.setenv("DATABENTO_API_KEY", "synthetic")
+    monkeypatch.setattr(history_quote, "_metadata", lambda *_: 1)
+    quoted = runner.invoke(app, ["data", "quote-mes-history", "--sessions", str(output)])
+    assert quoted.exit_code == 0, quoted.stdout
+    estimate = json.loads(quoted.stdout)
+    assert estimate["coverage"] == summary["coverage"]
+    assert estimate["frozen_window_estimated_usd"] is None
+    assert estimate["estimated_usd"] == str(len(rows))
+
+    output.write_text(output.read_text().replace("supplied_intervals_only", "full_frozen_window"))
+    failed = runner.invoke(app, ["data", "quote-mes-history", "--sessions", str(output)])
+    assert failed.exit_code and "unsupported quote coverage" in json.loads(failed.stdout)["error"]
+
+    output.unlink()
+    for path, error in [(ledger, "session ledger differs"), (crosswalk, "crosswalk differs")]:
+        before = path.read_bytes()
+        path.write_bytes(before + b"\n")
+        failed = runner.invoke(app, args)
+        assert failed.exit_code and error in json.loads(failed.stdout)["error"]
+        assert not output.exists()
+        path.write_bytes(before)

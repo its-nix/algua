@@ -252,7 +252,7 @@ The equivalent standalone command is
 The private output records the exact raw spelling, instrument ID, canonical symbol,
 delivery month and half-open UTC dates for every raw segment, plus SHA-256 digests
 of the two responses and the session ledger. The command creates a new owner-only
-file after all checks pass. Stdout reports counts. Instrument IDs listed in
+file after all checks pass. Stdout reports counts and the SHA-256 of the verified output. Instrument IDs listed in
 `partial` may pass when their intervals cover the required dates. Both published
 observations must agree. An unresolved ID, overlapping identity or uncovered
 required UTC date fails the intake.
@@ -263,6 +263,28 @@ The frozen roll schedule selects the outright for every interval carrying that
 label. The checked-in ledger covers only its sourced intervals. Re-run with the
 reconciled ledger and a new output path before preparing the purchase manifest.
 
+#### Prepare an interval-only quote manifest offline
+
+Keep the `crosswalk_sha256` from the successful intake separately. For a previously
+verified file, use its independently retained digest, or repeat intake from the
+original responses into a fresh path to obtain the digest. With the exact ledger
+used at intake, run:
+
+```sh
+uv run algua data prepare-mes-quote-manifest \
+  --crosswalk "$PRIVATE/crosswalk.json" --crosswalk-sha256 "$VERIFIED_SHA256" \
+  --sessions docs/mes-calendar/intervals.csv --output "$PRIVATE/quote.csv"
+```
+
+This creates an owner-only CSV at a new path. It preserves the ledger citation
+and each matching interval. A resolver boundary inside an interval creates two
+rows meeting at midnight UTC, both carrying the original exchange trade date.
+The file goes directly into `quote-mes-history --sessions` when an account quote
+is authorized. Its `coverage` is `supplied_intervals_only`. The quote's
+`estimated_usd` and `within_200_usd` apply to those rows. The full-window
+`frozen_window_estimated_usd` stays null because intake verifies identities
+and intervals but does not establish calendar completeness.
+
 **Redistribution.** The repository contains original calendar calculations,
 citations and individual facts from public documentation. Public access to
 the linked materials supplies no blanket license to republish their tables.
@@ -270,7 +292,7 @@ Keep vendor responses, exchange definition files and licensed extracts private
 unless the rights holder permits redistribution. No open-licensed bulk MES
 crosswalk was established. [Databento licensing guidance](https://databento.com/blog/introduction-market-data-licensing)
 
-### Missing inputs before producing the private quote CSV
+### Missing inputs for a full frozen-window quote
 
 - **Session ledger, May 2019 through November 2026.** The [partial quote calendar](mes-calendar/README.md) records sourced matching intervals, split trade dates and the remaining gaps by partition. Reconcile every date in
   each partition to a CME Globex MES or applicable U.S. equity-index schedule:
@@ -306,5 +328,5 @@ market data, instrument-definition exports, private manifests and account quotes
 private. [CME website terms](https://www.cmegroup.com/tools-information/cme-website-terms-of-use.html)
 
 No complete session CSV or dollar estimate accompanies this freeze. Emit a private
-CSV only after the dated sources cover all three partitions, exactly one eligible
+full-window CSV only after the dated sources cover all three partitions, exactly one eligible
 contract is assigned per trade date, and every required interval is representable.

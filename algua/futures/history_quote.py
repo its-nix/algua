@@ -14,7 +14,16 @@ from urllib.parse import urlencode
 from algua.data.mes_history import dated_symbols
 from algua.futures.market import _CHICAGO, MarketSession, MESContract, _minute
 
-_FIELDS = {"trade_date", "opens_at", "closes_at", "symbol", "expiry", "roll_date", "raw_symbol"}
+QUOTE_FIELDS = (
+    "trade_date",
+    "opens_at",
+    "closes_at",
+    "symbol",
+    "expiry",
+    "roll_date",
+    "raw_symbol",
+)
+LEDGER_COVERAGE = "supplied_intervals_only"
 
 
 @dataclass(frozen=True)
@@ -30,13 +39,19 @@ class _QuoteInterval:
 def _sessions(path: Path) -> list[_QuoteInterval]:
     intervals = []
     identities: dict[date, tuple[MESContract, str]] = {}
+    utc_aliases: dict[tuple[str, date], str] = {}
     contracts: dict[str, MESContract] = {}
     last_close: dict[date, date] = {}
     with path.open(newline="", encoding="utf-8-sig") as stream:
         rows = csv.DictReader(stream, strict=True)
         fields = rows.fieldnames or []
         sourced = "source" in fields
-        expected = _FIELDS | {"source"} if sourced else _FIELDS
+        scoped = "coverage" in fields
+        expected = set(QUOTE_FIELDS)
+        if sourced or scoped:
+            expected.add("source")
+        if scoped:
+            expected.add("coverage")
         if set(fields) != expected or len(fields) != len(expected):
             raise ValueError(f"session CSV requires columns {sorted(expected)}")
         for row in rows:
@@ -72,7 +87,16 @@ def _sessions(path: Path) -> list[_QuoteInterval]:
                 raise ValueError("delivery decade inconsistent with exchange trade date")
             if contracts.setdefault(contract.symbol, contract) != contract:
                 raise ValueError("conflicting expiry or roll date for one MES symbol")
-            if identities.setdefault(day, (contract, raw)) != (contract, raw):
+            identity = (contract, "" if scoped else raw)
+            if scoped:
+                if row["coverage"] != LEDGER_COVERAGE:
+                    raise ValueError("unsupported quote coverage")
+                utc_day = start.date()
+                while utc_day <= (end - timedelta(microseconds=1)).date():
+                    if utc_aliases.setdefault((contract.symbol, utc_day), raw) != raw:
+                        raise ValueError("conflicting raw symbols on one UTC date")
+                    utc_day += timedelta(days=1)
+            if identities.setdefault(day, identity) != identity:
                 raise ValueError("one dated contract and raw_symbol required per trade date")
             last_close[day] = max(last_close.get(day, close_day), close_day)
             intervals.append(_QuoteInterval(day, start, end, contract, raw, source))
@@ -154,6 +178,8 @@ def quote_sessions(path: Path, key: str) -> dict[str, object]:
     return dict(
         checked_at=datetime.now(UTC).isoformat(),
         sessions=estimates,
+        coverage=LEDGER_COVERAGE,
+        frozen_window_estimated_usd=None,
         estimated_usd=str(total),
         within_200_usd=total <= 200,
     )

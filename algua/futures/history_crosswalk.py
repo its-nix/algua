@@ -8,13 +8,14 @@ import os
 import re
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from itertools import pairwise
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
 
 from algua.data.mes_history import dated_symbols
+from algua.futures.history_quote import LEDGER_COVERAGE, QUOTE_FIELDS, _sessions
 from algua.futures.market import _CHICAGO, MESContract, _minute
 
 _REFERENCES = Path(__file__).with_name("history_references")
@@ -131,10 +132,10 @@ def _mappings(
     return by_contract
 
 
-def _lookup(spans: list[tuple[_Interval, str]], day: date, symbol: str) -> tuple[str, str]:
+def _lookup(spans: list[tuple[_Interval, str]], day: date, symbol: str) -> tuple[_Interval, str]:
     for span, key in spans:
         if span.start <= day < span.end:
-            return span.value, key
+            return span, key
     raise ValueError(f"missing raw mapping for {symbol} on UTC {day}")
 
 
@@ -142,6 +143,7 @@ def _check_sessions(
     payload: bytes,
     contracts: list[MESContract],
     mappings: dict[str, list[tuple[_Interval, str]]],
+    quote_rows: list[dict[str, str]] | None = None,
 ) -> int:
     rows = csv.DictReader(io.StringIO(payload.decode("utf-8-sig")), strict=True)
     fields = rows.fieldnames or []
@@ -173,12 +175,36 @@ def _check_sessions(
                 not row[field] or _minute(datetime.fromisoformat(row[field])) != expected_time
             ):
                 raise ValueError(f"inconsistent {field} in session ledger")
-        utc_day = start.date()
-        while utc_day <= (end - timedelta(microseconds=1)).date():
-            spelling, _ = _lookup(mappings[contract.symbol], utc_day, contract.symbol)
-            if "raw_symbol" in row and row["raw_symbol"] != spelling:
+        left = start
+        while left < end:
+            span, _ = _lookup(mappings[contract.symbol], left.date(), contract.symbol)
+            if "raw_symbol" in row and row["raw_symbol"] != span.value:
                 raise ValueError("session raw_symbol conflicts with resolver mapping")
-            utc_day += _DAY
+            right = min(end, datetime.combine(span.end, time.min, UTC))
+            if quote_rows is not None:
+                source = (
+                    row.get("source")
+                    or " ".join(
+                        row.get(k) or ""
+                        for k in ("source_id", "source_scope", "source_url", "source_locator")
+                    ).strip()
+                )
+                if not source:
+                    raise ValueError("quote intervals require a dated schedule source")
+                quote_rows.append(
+                    dict(
+                        trade_date=str(day),
+                        opens_at=left.isoformat(),
+                        closes_at=right.isoformat(),
+                        symbol=contract.symbol,
+                        expiry=str(contract.expiry),
+                        roll_date=str(contract.roll_date),
+                        raw_symbol=span.value,
+                        source=source,
+                        coverage=LEDGER_COVERAGE,
+                    )
+                )
+            left = right
         sessions.append((start, end, day))
     if not sessions:
         raise ValueError("empty session ledger")
@@ -196,7 +222,7 @@ def _check_sessions(
     return len(sessions)
 
 
-def intake_crosswalk(front: Path, raw: Path, sessions: Path, output: Path) -> dict[str, int]:
+def intake_crosswalk(front: Path, raw: Path, sessions: Path, output: Path) -> dict[str, int | str]:
     """Write a private, non-overwriting crosswalk only after every input passes."""
     inputs = {
         k: p.read_bytes() for k, p in (("front", front), ("raw", raw), ("sessions", sessions))
@@ -206,10 +232,10 @@ def intake_crosswalk(front: Path, raw: Path, sessions: Path, output: Path) -> di
     with (_REFERENCES / "mes-symbol-observations.csv").open() as stream:
         for obs in csv.DictReader(stream):
             symbol = obs["symbol"]
-            observed = _lookup(
+            span, key = _lookup(
                 mappings[symbol], date.fromisoformat(obs["observed_utc_date"]), symbol
             )
-            if observed != (obs["raw_symbol"], obs["instrument_id"]):
+            if (span.value, key) != (obs["raw_symbol"], obs["instrument_id"]):
                 raise ValueError(f"mapping conflicts with published observation for {symbol}")
     count = _check_sessions(inputs["sessions"], contracts, mappings)
     segments = [
@@ -233,11 +259,41 @@ def intake_crosswalk(front: Path, raw: Path, sessions: Path, output: Path) -> di
         mappings=segments,
         sha256={k: hashlib.sha256(v).hexdigest() for k, v in inputs.items()},
     )
-    with NamedTemporaryFile(dir=output.parent, mode="w") as private:
-        json.dump(artifact, private, indent=2)
+    with NamedTemporaryFile(dir=output.parent) as private:
+        encoded = json.dumps(artifact, indent=2).encode()
+        private.write(encoded)
         private.flush()
         os.link(private.name, output)
-    return counts
+    return {**counts, "crosswalk_sha256": hashlib.sha256(encoded).hexdigest()}
+
+
+def prepare_quote_manifest(
+    crosswalk: Path, crosswalk_sha256: str, sessions: Path, output: Path
+) -> dict[str, int | str]:
+    """Join the intake-pinned mappings to exactly the ledger verified by intake."""
+    encoded = crosswalk.read_bytes()
+    if hashlib.sha256(encoded).hexdigest() != crosswalk_sha256:
+        raise ValueError("crosswalk differs from verified SHA-256")
+    artifact = json.loads(encoded, object_pairs_hook=_unique_keys)
+    ledger = sessions.read_bytes()
+    if hashlib.sha256(ledger).hexdigest() != artifact["sha256"]["sessions"]:
+        raise ValueError("session ledger differs from crosswalk intake")
+    mappings = defaultdict(list)
+    for row in artifact["mappings"]:
+        span = _Interval(
+            date.fromisoformat(row["d0"]), date.fromisoformat(row["d1"]), row["raw_symbol"]
+        )
+        mappings[row["symbol"]].append((span, row["instrument_id"]))
+    rows: list[dict[str, str]] = []
+    count = _check_sessions(ledger, _contracts(), mappings, rows)
+    with NamedTemporaryFile(dir=output.parent, mode="w", encoding="utf-8", newline="") as private:
+        writer = csv.DictWriter(private, fieldnames=(*QUOTE_FIELDS, "source", "coverage"))
+        writer.writeheader()
+        writer.writerows(sorted(rows, key=lambda row: row["opens_at"]))
+        private.flush()
+        _sessions(Path(private.name))
+        os.link(private.name, output)
+    return dict(coverage=LEDGER_COVERAGE, session_intervals=count, quote_intervals=len(rows))
 
 
 if __name__ == "__main__":

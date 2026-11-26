@@ -9,7 +9,7 @@ from algua.cli.errors import json_errors
 from algua.config.settings import get_settings
 from algua.data.mes_history import import_mes_history
 from algua.data.store import DataStore
-from algua.futures.history_crosswalk import intake_crosswalk
+from algua.futures.history_crosswalk import intake_crosswalk, prepare_quote_manifest
 from algua.futures.history_quote import quote_sessions
 
 history_app = typer.Typer()
@@ -46,3 +46,15 @@ def crosswalk(
 ) -> None:
     """Validate saved symbology responses against the dated MES session ledger."""
     emit(ok(intake_crosswalk(front, raw, sessions, output)))
+
+
+@history_app.command("prepare-mes-quote-manifest")
+@json_errors
+def prepare_manifest(
+    crosswalk: Path = typer.Option(..., "--crosswalk"),
+    crosswalk_sha256: str = typer.Option(..., "--crosswalk-sha256"),
+    sessions: Path = typer.Option(..., "--sessions"),
+    output: Path = typer.Option(..., "--output"),
+) -> None:
+    """Prepare a private quote CSV offline from a verified crosswalk and its ledger."""
+    emit(ok(prepare_quote_manifest(crosswalk, crosswalk_sha256, sessions, output)))
