@@ -3,7 +3,7 @@
 from dataclasses import asdict
 
 from algua.futures import offline_desk, simulator
-from algua.futures.desk_replay import Replay
+from algua.futures.desk_replay import Attempt
 from algua.futures.market import closed_minute_cutoff
 from algua.futures.member_observation import Batch
 from algua.futures.proposal import validate
@@ -14,14 +14,14 @@ SCHEDULED_OVERHEAD_CENTS = 750
 SCHEDULED_OVERHEAD_POLICY = "once_per_scheduled_desk_session_including_idle"
 
 
-def session_accounting(batches: tuple[Batch, ...], replay: Replay) -> dict:
+def session_accounting(batches: tuple[Batch, ...], attempts: tuple[Attempt, ...]) -> dict:
     """Score each timely member signal, including proposals the healthy desk skipped."""
     bars = tuple(batch.bar for batch in batches)
     caps = dict(offline_desk.MEMBERS)
     episodes = []
     complete = True
     desk_before_overhead = 0
-    for i, (batch, attempt) in enumerate(zip(batches, replay.attempts, strict=True)):
+    for i, (batch, attempt) in enumerate(zip(batches, attempts, strict=True)):
         bar = batch.bar
         if attempt.episode is not None:
             desk_before_overhead += int(attempt.episode.net_dollars * 100)

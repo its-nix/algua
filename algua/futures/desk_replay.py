@@ -64,6 +64,7 @@ class Replay:
     input_sha256: str
     simulator_version: str
     attempts: tuple[Attempt, ...]
+    fills: tuple[Fill, ...]
 
 
 def _trusted(bar: MinuteBar) -> bool:
@@ -218,7 +219,9 @@ def replay(frames: tuple[Frame, ...]) -> Replay:
         db.executescript(SCHEMA)
         account = _Account(Journal(db, offline_desk.ACCOUNT))
         attempts = _decisions(account, frames, bars)
-    return Replay(hashlib.sha256(wire).hexdigest(), simulator.VERSION, tuple(attempts))
+    return Replay(
+        hashlib.sha256(wire).hexdigest(), simulator.VERSION, tuple(attempts), account.snapshot.fills
+    )
 
 
 def _decisions(

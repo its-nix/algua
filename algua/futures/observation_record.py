@@ -176,3 +176,19 @@ def load(path: Path) -> Capture:
     except (ValueError, KeyError, TypeError, OverflowError, RecursionError) as exc:
         raise ValueError("damaged or incompatible synthetic observation capture") from exc
     return record
+
+
+class PolicyMismatch(ValueError):
+    """Original scoring economics cannot be verified under the current policy."""
+
+
+def load_scored(path: Path, policy: ScoringPolicy, *, diagnostic_rescore: bool = False) -> Capture:
+    record = load(path)
+    if record.original_policy != policy and not diagnostic_rescore:
+        reason = (
+            "original scoring policy is unverified in this legacy capture"
+            if record.original_policy is None
+            else "captured scoring policy differs from current policy"
+        )
+        raise PolicyMismatch(reason)
+    return record

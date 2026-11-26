@@ -82,15 +82,11 @@ def smoke(day: date, save: Path | None = None) -> dict:
 def replay_capture(
     path: Path, save: Path | None = None, *, diagnostic_rescore: bool = False
 ) -> dict:
-    record = observation_record.load(path)
     policy = observation_record.scoring_policy()
-    if record.original_policy != policy and not diagnostic_rescore:
-        reason = (
-            "original scoring policy is unverified in this legacy capture"
-            if record.original_policy is None
-            else "captured scoring policy differs from current policy"
-        )
-        raise ValueError(f"{reason}. Use --diagnostic-rescore to score under current policy.")
+    try:
+        record = observation_record.load_scored(path, policy, diagnostic_rescore=diagnostic_rescore)
+    except observation_record.PolicyMismatch as exc:
+        raise ValueError(f"{exc}. Use --diagnostic-rescore to score under current policy.") from exc
     report = _report(
         record.batches, record.digest, record.original_policy, policy, diagnostic_rescore
     )
@@ -127,7 +123,7 @@ def _report(
         if original_policy
         else None,
         "scoring_policy": policy.model_dump(mode="json"),
-        "accounting": session_accounting(batches, replay),
+        "accounting": session_accounting(batches, replay.attempts),
         "minutes": [
             {
                 "close": batch.bar.end.isoformat(),

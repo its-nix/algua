@@ -85,3 +85,15 @@ def synthetic_replay(
     from algua.futures.observation_smoke import replay_capture
 
     emit(ok(replay_capture(capture, save, diagnostic_rescore=diagnostic_rescore)))
+
+
+@futures_app.command("synthetic-replay-series")
+@json_errors
+def synthetic_replay_series(manifest: Path) -> None:
+    """Replay an ordered JSON array of {trade_date, capture} fixture windows on one account.
+
+    Capture paths are relative to the manifest. Each declared date needs its own saved capture.
+    """
+    from algua.futures.observation_series import replay_series
+
+    emit(ok(replay_series(manifest)))
