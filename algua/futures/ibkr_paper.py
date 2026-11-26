@@ -13,7 +13,14 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, PositiveInt
 
 from algua.futures import paper_qualification
 from algua.futures.ibkr_orders import Package, build_orders
-from algua.futures.ibkr_readback import CLIENT_ID, check_session, inbound, observe_staging, readback
+from algua.futures.ibkr_readback import (
+    CLIENT_ID,
+    check_session,
+    identified_conflicts,
+    inbound,
+    observe_staging,
+    readback,
+)
 from algua.futures.journal import Journal, Leg, paper_journal
 from algua.futures.market import MarketSession, MESContract, closed_minute_cutoff
 from algua.futures.offline_desk import (
@@ -106,13 +113,50 @@ def _persist(journal: Journal, package: Package) -> None:
 def _run(
     ib: Any, lib: Any, account: str, journal: Journal, batch: PaperBatch | None, force_close: bool
 ) -> dict:
-    with inbound(ib) as tap:
-        package, legs = _expected(journal)
+    package, legs = _expected(journal)
+    defaults = lib.Order()
+    known = dict(journal.db.execute("SELECT ref,broker_id FROM acknowledged"))
+    conflicts: set[tuple[str, str]] = set()
+    verified = False
+
+    def persist_conflicts() -> None:
+        with journal.db:
+            journal.db.executemany("INSERT OR IGNORE INTO disputed VALUES (?,?)", conflicts)
+
+    def inspect(order_id: int | None, contract: Any, order: Any) -> None:
+        changes = list(
+            identified_conflicts(package, legs, known, order_id, contract, order, defaults)
+        )
+        if changes:
+            conflicts.update(changes)
+            if verified:
+                persist_conflicts()
+
+    def check_terms() -> None:
+        if conflicts:
+            raise EntryBlocked(
+                "order_mismatch", "; ".join(reason for _, reason in sorted(conflicts))
+            )
+
+    with inbound(ib, inspect) as tap:
+        ib.connect(
+            "127.0.0.1",
+            4002,
+            clientId=CLIENT_ID,
+            readonly=True,
+            timeout=8,
+            raiseSyncErrors=True,
+        )
+        if not ib.isConnected() or ib.managedAccounts() != [account]:
+            raise EntryBlocked("paper_identity", "gateway did not identify the enrolled account")
+        verified = True
+        persist_conflicts()
 
         def reconcile() -> dict:
-            known = dict(journal.db.execute("SELECT ref,broker_id FROM acknowledged"))
-            snapshot = readback(ib, account, tap, package, legs, known)
+            snapshot = readback(ib, account, tap, package, legs, known, _now)
+            check_terms()
             result = journal.reconcile(snapshot)
+            known.update(journal.db.execute("SELECT ref,broker_id FROM acknowledged"))
             if result.problems:
                 raise EntryBlocked("unreconciled", "incomplete or contradictory package readback")
             return {
@@ -126,6 +170,7 @@ def _run(
             }
 
         def send(contract: Any, fields: dict) -> None:
+            check_terms()
             check_session(ib, account, tap)
             if fields["account"] != account:
                 raise EntryBlocked("paper_identity", "order account differs from enrolled account")
@@ -233,7 +278,7 @@ def _run(
                 # Each bounded read pumps the event loop and compares decoder echoes
                 # with the entire intended prefix before staging another child.
                 observed_ids = observe_staging(
-                    ib, account, tap, package, legs[:count], observed_ids
+                    ib, account, tap, package, legs[:count], observed_ids, _now
                 )
             # openOrder omits transmit. Submitted/PreSubmitted do not establish
             # unreleased staging on this route. There is no qualified send path for T.
@@ -268,18 +313,6 @@ def run_paper(proposal: Path | None, force_close: bool) -> dict:
         ib.RequestTimeout = 8
         ib.RaiseRequestErrors = True
         try:
-            ib.connect(
-                "127.0.0.1",
-                4002,
-                clientId=CLIENT_ID,
-                readonly=True,
-                timeout=8,
-                raiseSyncErrors=True,
-            )
-            if not ib.isConnected() or ib.managedAccounts() != [account]:
-                raise EntryBlocked(
-                    "paper_identity", "gateway did not identify the enrolled account"
-                )
             return _run(ib, lib, account, journal, batch, force_close)
         except (EntryBlocked, ValueError):
             raise

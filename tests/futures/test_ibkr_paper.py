@@ -3,7 +3,7 @@
 import json
 import sqlite3
 from copy import copy, deepcopy
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -71,7 +71,11 @@ class FakeSession:
 
     def whatIfOrder(self, contract, order):
         assert contract.conId == 998877 and order.account == ACCOUNT
-        assert (order.lmtPrice, order.action, order.totalQuantity) == (6001.25, self.expected_action, 1)
+        assert (order.lmtPrice, order.action, order.totalQuantity) == (
+            6001.25,
+            self.expected_action,
+            1,
+        )
         return NS(
             warningText="",
             initMarginAfter="3100",
@@ -122,7 +126,17 @@ class FakeSession:
             self.accounts.clear()
         order.clientId = 71
         order.permId = 100 + order.orderId
-        self.opens.append(NS(contract=contract, order=order, orderStatus=NS(status="Submitted")))
+        detail = NS(
+            status="Submitted",
+            remaining=1,
+            filled=0,
+            whyHeld="",
+            permId=order.permId,
+            clientId=order.clientId,
+            orderId=order.orderId,
+            parentId=order.parentId,
+        )
+        self.opens.append(NS(contract=contract, order=order, orderStatus=detail))
         return object()  # No evidence is available through the send return.
 
     def fill_entry(self):
@@ -130,6 +144,8 @@ class FakeSession:
         parent.orderStatus.status = "Filled"
         parent.order.parentPermId = 0
         self.done.append(parent)
+        timer = self.opens[-1].orderStatus
+        timer.status, timer.whyHeld = "PreSubmitted", "time"
         long = parent.order.action == "BUY"
         self.position_rows = [
             NS(account=ACCOUNT, contract=parent.contract, position=1 if long else -1)
@@ -164,7 +180,43 @@ def desk(tmp_path, monkeypatch):
     def order(**fields):
         return NS(
             **(
-                {"goodAfterTime": "", "goodTillDate": "", "conditions": [], "algoStrategy": ""}
+                {
+                    "goodAfterTime": "",
+                    "goodTillDate": "",
+                    "conditions": [],
+                    "algoStrategy": "",
+                    "conditionsCancelOrder": False,
+                    "conditionsIgnoreRth": False,
+                    "algoParams": [],
+                    "activeStartTime": "",
+                    "activeStopTime": "",
+                    "autoCancelDate": "",
+                    "autoCancelParent": False,
+                    "adjustedOrderType": "",
+                    "triggerPrice": None,
+                    "adjustedStopPrice": None,
+                    "adjustedStopLimitPrice": None,
+                    "adjustedTrailingAmount": None,
+                    "adjustableTrailingUnit": 0,
+                    "lmtPriceOffset": None,
+                    "trailStopPrice": None,
+                    "trailingPercent": None,
+                    "triggerMethod": 0,
+                    "notHeld": False,
+                    "whatIf": False,
+                    "minQty": None,
+                    "allOrNone": False,
+                    "discretionaryAmt": 0,
+                    "discretionaryUpToLimitPrice": False,
+                    "scalePriceIncrement": None,
+                    "scalePriceAdjustValue": None,
+                    "scalePriceAdjustInterval": None,
+                    "scaleTable": "",
+                    "hedgeType": "",
+                    "cashQty": None,
+                    "duration": None,
+                    "minTradeQty": None,
+                }
                 | fields
             )
         )
@@ -520,3 +572,131 @@ def test_pending_revision_and_multiple_ids_for_one_contract_leg_block(desk, monk
     broker.executions.append(corrected)
     invoke("--force-close", error="unexpected_execution")
     assert len(broker.sent) == 4
+
+
+@pytest.fixture(params=["long", "short"])
+def exposed(desk, request, monkeypatch):
+    broker, invoke, _ = desk
+    _fill_parent(desk, monkeypatch, short=request.param == "short")
+    return broker, invoke
+
+
+@pytest.mark.parametrize(
+    ("role", "field", "value"),
+    [
+        ("S", "status", "PreSubmitted"),
+        ("L", "status", "PreSubmitted"),
+        ("S", "whyHeld", "parent"),
+        ("L", "whyHeld", "locate"),
+        ("S", "remaining", 0),
+        ("L", "remaining", 2),
+        ("T", "remaining", 0),
+        ("L", "filled", 1),
+        ("S", "permId", 0),
+        ("T", "whyHeld", ""),
+        ("T", "whyHeld", "parent"),
+        ("T", "status", "Submitted"),
+    ],
+)
+def test_close_requires_role_specific_status(exposed, role, field, value):
+    broker, invoke = exposed
+    trade = next(t for t in broker.opens if t.order.orderRef.endswith("/" + role))
+    setattr(trade.orderStatus, field, value)
+    invoke("--force-close", error="order_mismatch")
+    assert len(broker.sent) == 4
+
+
+@pytest.mark.parametrize("seconds", [-1, 0, 1])
+def test_timer_release_boundary(exposed, monkeypatch, seconds):
+    broker, invoke = exposed
+    release = NOW.replace(hour=19, minute=55, second=0)
+    monkeypatch.setattr(ibkr_paper, "_now", lambda: release + timedelta(seconds=seconds))
+    if seconds >= 0:
+        invoke("--force-close", error="order_mismatch")
+        timer = broker.opens[-1].orderStatus
+        timer.status, timer.whyHeld = "Submitted", ""
+    invoke("--force-close")
+    assert len(broker.sent) == 5 and broker.sent[-1].action == broker.sent[1].action
+
+
+@pytest.mark.parametrize(
+    ("role", "field", "value"),
+    [
+        ("S", "auxPrice", 1),
+        ("L", "ocaType", 2),
+        ("T", "goodAfterTime", ""),
+        ("L", "conditions", ["price"]),
+        ("S", "adjustedOrderType", "TRAIL"),
+        ("S", "adjustedStopPrice", 5999),
+        ("L", "discretionaryAmt", 0.5),
+        ("T", "activeStartTime", "16:00"),
+        ("L", "conditionsCancelOrder", True),
+    ],
+)
+def test_identified_term_conflict_survives_ordinary_echo_and_restart(exposed, role, field, value):
+    broker, invoke = exposed
+    order = next(t.order for t in broker.opens if t.order.orderRef.endswith("/" + role))
+    original = getattr(order, field)
+    setattr(order, field, value)
+    invoke("--force-close", error="order_mismatch")
+    setattr(order, field, original)
+    invoke("--force-close", error="unreconciled")
+    with sqlite3.connect(broker.db) as db:
+        assert (
+            field
+            in db.execute("SELECT reason FROM disputed WHERE ref=?", (order.orderRef,)).fetchone()[
+                0
+            ]
+        )
+    assert len(broker.sent) == 4
+
+
+def test_reconnect_contradiction_before_ordinary_snapshot(exposed):
+    broker, invoke = exposed
+    connect = broker.connect
+
+    def reconnect(*args, **kwargs):
+        connect(*args, **kwargs)
+        stop = broker.opens[0]
+        altered = copy(stop.order)
+        altered.auxPrice += 0.25
+        broker.client.decoder.wrapper.openOrder(
+            altered.orderId, stop.contract, altered, stop.orderStatus
+        )
+
+    broker.connect = reconnect
+    invoke("--force-close", error="order_mismatch")
+    broker.connect = connect
+    invoke("--force-close", error="unreconciled")
+    assert len(broker.sent) == 4
+
+
+def test_identified_completed_order_dispute_survives_restart(exposed):
+    broker, invoke = exposed
+    parent = broker.done[0].order
+    original = parent.lmtPrice
+    parent.lmtPrice += 0.25
+    invoke("--force-close", error="order_mismatch")
+    parent.lmtPrice = original
+    invoke("--force-close", error="unreconciled")
+    assert len(broker.sent) == 4
+
+
+def test_unheld_timer_before_release_blocks_close(exposed):
+    broker, invoke = exposed
+    timer = broker.opens[-1].orderStatus
+    timer.status, timer.whyHeld = "Submitted", ""
+    invoke("--force-close", error="order_mismatch")
+    assert len(broker.sent) == 4
+
+
+def test_first_broker_echo_dispute_precedes_acknowledgement(desk):
+    broker, invoke, submit = desk
+    broker.fault = "oca"
+    invoke(*submit, error="order_mismatch")
+    with sqlite3.connect(broker.db) as db:
+        assert db.execute("SELECT count(*) FROM acknowledged").fetchone() == (0,)
+        assert db.execute("SELECT ref FROM disputed").fetchall() == [(broker.sent[1].orderRef,)]
+    broker.fault = None
+    invoke(error="unreconciled")
+    assert len(broker.sent) == 2 and all(not order.transmit for order in broker.sent)

@@ -96,6 +96,14 @@ execution sequence or an outstanding commission blocks reconciliation. The comma
 exits after each readback. Continuous monitoring and multi-episode operation remain
 future B5 work.
 
+Before a forced close, the prototype requires matching open-order and status identities,
+zero filled and one remaining on each exit. S and L must report `Submitted` with an
+empty `whyHeld`. Before the verified GAT instant, T must report `PreSubmitted` with
+`whyHeld=time`. At or after GAT it must report `Submitted` with an empty `whyHeld`.
+These are conservative fake-session acceptance cases. The actual CME paper route
+must establish which status and hold signals attest eligibility. Identified echoes
+that contradict journaled terms leave a durable dispute requiring attended resolution.
+
 **Actual paper proof remains pending for all P01–P13.** The CLI contract tests use a
 fake session. Separately authorized sessions must capture the real Gateway version,
 presets, identity, dated conId and effective terms. Verify held children and exit
