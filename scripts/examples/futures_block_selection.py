@@ -28,13 +28,18 @@ FLOOR_LOSS = 500.0
 BET = 0.0015
 
 
+def reserve_crossings(blocks, index, reserve=RESERVE):
+    """Conditional benchmark at each block end, along the final array axis."""
+    scores = np.maximum(blocks, -FLOOR_LOSS) - reserve
+    evidence = np.log1p(BET * scores).cumsum(axis=-1)
+    return evidence >= np.log(index * (index + 1) / 0.05)
+
+
 def first_look(net, index, reserve=RESERVE):
     """Completed blocks only. DAYS + 1 encodes no eligible crossing."""
     blocks = net.reshape(len(net), -1, BLOCK).sum(axis=2)
-    scores = np.maximum(blocks, -FLOOR_LOSS) - reserve
-    evidence = np.log1p(BET * scores).cumsum(axis=1)
     days = BLOCK * np.arange(1, blocks.shape[1] + 1)
-    crossed = (evidence >= np.log(index * (index + 1) / 0.05)) & (days >= 100)
+    crossed = reserve_crossings(blocks, index, reserve) & (days >= 100)
     return np.where(crossed.any(axis=1), days[crossed.argmax(axis=1)], DAYS + 1)
 
 
