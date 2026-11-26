@@ -303,3 +303,102 @@ def test_refusal_leaves_next_decision_free(tmp_path, outcome):
         executor = execute(frames, journal)
     assert [row[-1] for row in executor[:3]] == [outcome, "staged", "exposure"]
     assert [a.outcome for a in replay(frames).attempts[:3]] == [outcome, "expired", "exposure"]
+
+
+def gap_tape(day, gap_ticks):
+    from algua.futures.market import MES_TICK_SIZE
+
+    session = fixture_schedule().on(date(2026, 3, day))
+    first = decision(fixture_bar(session, session.entry_cutoff - 5 * MINUTE))
+    held = decision(fixture_bar(session, first.bar.end, low=23999))
+    gap = fixture_bar(session, held.bar.end, low=24000 - gap_ticks)
+    second = decision(replace(gap, open=(24000 - gap_ticks) * MES_TICK_SIZE))
+    # Every later independent long or short can resolve, including refused entries.
+    both = fixture_bar(session, second.bar.end, low=23970)
+    return first, held, second, Frame(replace(both, high=24030 * MES_TICK_SIZE))
+
+
+def test_gap_books_loss_and_fees_before_decision_and_keeps_member_observations():
+    from algua.futures.member_observation import Batch, MemberReply
+    from algua.futures.observation_accounting import session_accounting
+
+    frames = gap_tape(6, 400)
+    batches = tuple(
+        Batch(
+            frame.bar,
+            tuple(
+                MemberReply(member, b"", wire, frame.bar.end, True)
+                for member, wire in (frame.replies or ())
+            ),
+            frame.bar.end,
+        )
+        for frame in frames
+    )
+    result = replay(tuple(batch.frame() for batch in batches))
+    assert [a.outcome for a in result.attempts[:3]] == ["stop", "exposure", "account_limit"]
+    report = session_accounting(batches, result)
+    assert report["desk_before_overhead_cents"] == -50245
+    assert report["executable_desk_net_cents"] == -50995
+    blocked = [e for e in report["modeled_member_episodes"] if e["desk"] == "account_limit"]
+    assert [(e["member"], e["outcome"]) for e in blocked] == [
+        ("secondary", "stop"),
+        ("primary", "stop"),
+    ]
+
+
+def test_projected_entry_stress_blocks_before_observed_floor():
+    result = replay(gap_tape(6, 300))
+    assert [a.outcome for a in result.attempts] == ["stop", "exposure", "stage_blocked"]
+
+
+def test_new_session_resets_daily_loss_but_retains_pilot_loss():
+    first = gap_tape(6, 400)
+    second = gap_tape(9, 100)
+    result = replay((*first, *second, *gap_tape(13, 100)))
+    assert [a.outcome for a in result.attempts] == [
+        "stop",
+        "exposure",
+        "account_limit",
+        "stop",
+        "exposure",
+        "account_limit",
+        "account_limit",
+        "account_limit",
+        "account_limit",
+    ]
+
+
+def test_open_position_without_traded_minute_mark_fails_closed():
+    first, held, second, _ = gap_tape(6, 400)
+    missing = Frame(replace(second.bar, volume=0))
+    stop = Frame(
+        replace(
+            second.bar,
+            start=second.bar.end,
+            end=second.bar.end + MINUTE,
+            source_timestamp=second.bar.end + MINUTE,
+        )
+    )
+    with pytest.raises(ValueError, match="missing or invalid MES mark"):
+        replay((first, held, missing, stop))
+
+
+def test_price_only_open_mark_sets_peak_before_short_rebounds_to_stop():
+    from algua.futures.market import MES_TICK_SIZE
+
+    session = fixture_schedule().on(date(2026, 3, 6))
+    first = decision(fixture_bar(session, session.entry_cutoff - 5 * MINUTE), flat=("primary",))
+    wires = dict(first.replies)
+    wires["secondary"] = json.dumps(
+        json.loads(wires["secondary"]) | {"target_ticks": 22000}
+    ).encode()
+    first = replace(first, replies=tuple(wires.items()))
+    fill = fixture_bar(session, first.bar.end)
+    fill = replace(fill, high=24001 * MES_TICK_SIZE)
+    peak = fixture_bar(session, fill.end, low=22790)
+    peak = replace(peak, close=peak.low)
+    stop = fixture_bar(session, peak.end)
+    stop = replace(stop, high=24020 * MES_TICK_SIZE)
+    first_attempt, second = replay((first, Frame(fill), Frame(peak), decision(stop))).attempts
+    assert first_attempt.episode.net_dollars * 100 == -2245
+    assert second.outcome == "account_limit"

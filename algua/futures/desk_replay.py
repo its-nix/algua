@@ -1,18 +1,26 @@
 """Historical one-slot replay of trusted synthetic bars and captured member replies.
 
-Models priority, slot occupancy and H3 fills with a healthy fixture account.
+Starts flat with fixture cash and no transfers. Only supplied sessions incur overhead.
+Risk is observed at traded minute closes using H3 fills available by that close.
+An open position requires a traded close every minute. Intraminute equity paths
+and emergency liquidation fills are unavailable from OHLC alone.
 Produces no evidence admission or order authority.
 """
 
 import hashlib
 import json
+import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from itertools import pairwise
 
 from algua.futures import offline_desk, simulator
-from algua.futures.market import MinuteBar, closed_minute_cutoff
+from algua.futures._journal_evidence import SCHEMA
+from algua.futures.account import AccountMark, Stress, assess
+from algua.futures.journal import Fee, Fill, Journal, Leg, Order, Snapshot
+from algua.futures.market import MES_TICK_SIZE, MinuteBar, closed_minute_cutoff
 from algua.futures.offline_desk import EntryBlocked
 from algua.futures.simulator import Episode
 
@@ -74,6 +82,119 @@ def _episode_prices(bars: tuple[MinuteBar, ...], start: int) -> Iterator[MinuteB
         yield bar
 
 
+class _Account:
+    """Translate H3 events into account evidence only as each minute closes."""
+
+    def __init__(self, journal: Journal):
+        self.journal = journal
+        self.snapshot = Snapshot(offline_desk.ACCOUNT, True, {}, (), (), ())
+        self.active: Episode | None = None
+        self.legs: tuple[Leg, ...] = ()
+        self.expenses = 0
+        self.session: date | None = None
+
+    def _advance(self, bar: MinuteBar) -> None:
+        episode = self.active
+        if episode is None:
+            return
+        snapshot = self.snapshot
+        positions = snapshot.positions.copy()
+        fills, fees = list(snapshot.fills), list(snapshot.fees)
+        orders = {order.leg.ref: order for order in snapshot.orders}
+        terminal = bar.end == episode.terminal_at
+        exit_role = {"stop": "S", "target": "L", "force_flat": "T"}.get(episode.outcome)
+        for leg in self.legs:
+            fill = (
+                episode.entry
+                if leg.role == "P"
+                else (episode.exit if leg.role == exit_role else None)
+            )
+            if fill is not None and fill.minute == bar.start:
+                fills.append(Fill(leg.ref, leg.ref, fill.ticks, len(fills) + 1))
+                fees.append(Fee(leg.ref, int(simulator._FEE * 100)))
+                qty = positions.get(leg.contract, 0) + leg.side
+                if qty:
+                    positions[leg.contract] = qty
+                else:
+                    positions.pop(leg.contract)
+                orders[leg.ref] = Order(leg, "filled", leg.ref)
+            elif terminal and orders[leg.ref].status == "working":
+                orders[leg.ref] = Order(leg, "cancelled", leg.ref)
+        self.snapshot = Snapshot(
+            snapshot.account, True, positions, tuple(orders.values()), tuple(fills), tuple(fees)
+        )
+        if terminal:
+            self.active = None
+
+    def mark(self, bar: MinuteBar) -> tuple[AccountMark, tuple[str, ...]]:
+        # Local import: session accounting also consumes Replay.
+        from algua.futures.observation_accounting import SCHEDULED_OVERHEAD_CENTS
+
+        self._advance(bar)
+        session = bar.session.trade_date
+        stamp = int(bar.end.timestamp())
+        if session != self.session:
+            # The prior session ended flat. Establish today's opening before
+            # booking its scheduled expense, even on an idle fixture session.
+            opening = AccountMark.from_fills(
+                self.journal,
+                snapshot=self.snapshot,
+                session=session,
+                at=int(bar.start.timestamp()),
+                opening_cash=offline_desk.OPENING_EQUITY,
+                net_transfers=0,
+                outside_costs=self.expenses,
+                marks={},
+            )
+            assess(self.journal, opening, Stress(0, 0, 0, 0, 0), now=opening.at, max_age=0)
+            self.session = session
+            self.expenses += SCHEDULED_OVERHEAD_CENTS
+        marks = (
+            {offline_desk.contract_id(bar.session): int(bar.close / MES_TICK_SIZE)}
+            if bar.volume
+            else {}
+        )
+        mark = AccountMark.from_fills(
+            self.journal,
+            snapshot=self.snapshot,
+            session=session,
+            at=stamp,
+            opening_cash=offline_desk.OPENING_EQUITY,
+            net_transfers=0,
+            outside_costs=self.expenses,
+            marks=marks,
+        )
+        # The executor's observation stress covers a pending or held contract.
+        result = assess(
+            self.journal,
+            mark,
+            Stress(
+                0,
+                max(cap for _, cap in offline_desk.MEMBERS),
+                1000,
+                120,
+                offline_desk.FIXTURE_MARGIN,
+            ),
+            now=stamp,
+            max_age=offline_desk.MAX_MARK_AGE,
+        )
+        if self.snapshot.positions and "daily" in result.observed:
+            raise ValueError("open daily-limit breach requires an unmodeled liquidation fill")
+        return mark, result.breaches
+
+    def start(self, episode: Episode, legs: tuple[Leg, ...]) -> None:
+        self.active = episode
+        self.legs = legs
+        self.snapshot = Snapshot(
+            self.snapshot.account,
+            True,
+            {},
+            self.snapshot.orders + tuple(Order(leg, "working", leg.ref) for leg in legs),
+            self.snapshot.fills,
+            self.snapshot.fees,
+        )
+
+
 def replay(frames: tuple[Frame, ...]) -> Replay:
     """Start flat and replay every captured decision, including failed and busy attempts."""
     bars = tuple(frame.bar for frame in frames)
@@ -93,16 +214,29 @@ def replay(frames: tuple[Frame, ...]) -> Replay:
     wire = json.dumps(
         (offline_desk.MEMBERS, inputs), default=str, sort_keys=True, separators=(",", ":")
     ).encode()
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.executescript(SCHEMA)
+        account = _Account(Journal(db, offline_desk.ACCOUNT))
+        attempts = _decisions(account, frames, bars)
+    return Replay(hashlib.sha256(wire).hexdigest(), simulator.VERSION, tuple(attempts))
+
+
+def _decisions(
+    account: _Account, frames: tuple[Frame, ...], bars: tuple[MinuteBar, ...]
+) -> list[Attempt]:
     attempts = []
-    slot_free_at: datetime | None = None
     for i, frame in enumerate(frames):
-        if frame.replies is None:
-            if not _trusted(frame.bar):
-                raise ValueError("expected a trusted synthetic selected-contract price bar")
-            continue
         bar = frame.bar
+        if not _trusted(bar):
+            if frame.replies is None or account.active is not None:
+                raise ValueError("expected a trusted synthetic selected-contract price bar")
+            attempts.append(Attempt(bar.end, None, (), "invalid_bar"))
+            continue
+        mark, breaches = account.mark(bar)
+        if frame.replies is None:
+            continue
         try:
-            if not _trusted(bar) or not bar.volume:
+            if not bar.volume:
                 raise EntryBlocked(
                     "invalid_bar", "expected a trusted traded selected-contract close"
                 )
@@ -114,7 +248,9 @@ def replay(frames: tuple[Frame, ...]) -> Replay:
             # initial gates. A busy or cutoff decision never waits for replies.
             if not bar.session.allows_entry(bar.end):
                 raise EntryBlocked("entry_cutoff", "session entry window closed")
-            if slot_free_at is not None and bar.end < slot_free_at:
+            if breaches:
+                raise EntryBlocked("account_limit", ", ".join(breaches))
+            if account.active is not None:
                 raise EntryBlocked("exposure", "slot occupied")
             if closed_minute_cutoff(observed) != bar.end:
                 raise EntryBlocked("stale_bar", "decision superseded during collection")
@@ -128,8 +264,21 @@ def replay(frames: tuple[Frame, ...]) -> Replay:
             attempts.append(Attempt(bar.end, None, (), "flat"))
             continue
         member, proposal = winner
+        try:
+            legs = offline_desk.stage_proposal(
+                account.journal,
+                proposal,
+                bar.session,
+                offline_desk.contract_id(bar.session),
+                mark,
+                int(observed.timestamp()),
+                margin_cents=offline_desk.FIXTURE_MARGIN,
+            )
+        except EntryBlocked as exc:
+            attempts.append(Attempt(bar.end, None, (), exc.code))
+            continue
         following = _episode_prices(bars, i + 1)
         episode = simulator.simulate(member, proposal, bar, following)
-        slot_free_at = episode.terminal_at
+        account.start(episode, legs)
         attempts.append(Attempt(bar.end, member, skipped, episode.outcome, episode))
-    return Replay(hashlib.sha256(wire).hexdigest(), simulator.VERSION, tuple(attempts))
+    return attempts
