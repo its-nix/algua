@@ -1331,11 +1331,14 @@ start_date,end_exclusive,partition,status,source_id,known_event,event_at_chicago
 2026-06-28,2026-06-29,sealed,no_separate_label,mes-week,,,
 2026-06-29,2026-06-30,sealed,unresolved,,,,
 2026-06-30,2026-07-01,sealed,intervals,month-end-post21,,,
-2026-07-01,2026-07-03,sealed,unresolved,,,,
+2026-07-01,2026-07-02,sealed,partial,mes-july26,close,2026-07-01T16:00-05:00,2026-07-01T21:00Z
+2026-07-02,2026-07-03,sealed,intervals,mes-july26,,,
 2026-07-03,2026-07-04,sealed,no_separate_label,friday26,,,
 2026-07-04,2026-07-05,sealed,closed,mes-week,,,
 2026-07-05,2026-07-06,sealed,no_separate_label,mes-week,,,
-2026-07-06,2026-07-11,sealed,unresolved,,,,
+2026-07-06,2026-07-09,sealed,intervals,mes-july26,,,
+2026-07-09,2026-07-10,sealed,partial,mes-july26,open,2026-07-08T17:00-05:00,2026-07-08T22:00Z
+2026-07-10,2026-07-11,sealed,unresolved,,,,
 2026-07-11,2026-07-12,sealed,closed,mes-week,,,
 2026-07-12,2026-07-13,sealed,no_separate_label,mes-week,,,
 2026-07-13,2026-07-18,sealed,unresolved,,,,
