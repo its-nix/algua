@@ -37,6 +37,7 @@ class FakeSession:
             execDetails=lambda *args: None,
             openOrder=lambda *args: None,
             openOrderEnd=lambda: None,
+            orderStatus=lambda *args: None,
             error=lambda *args: None,
         )
         self.client = NS(
@@ -132,7 +133,7 @@ class FakeSession:
         order.clientId = 71
         order.permId = 100 + order.orderId
         detail = NS(
-            status="Submitted",
+            status="PreSubmitted",
             remaining=1,
             filled=0,
             whyHeld="",
@@ -289,6 +290,8 @@ def released_package(desk, monkeypatch):
         persist(journal, package)
         for role in "PSLT":
             broker.placeOrder(lib.Contract(**package.contract), lib.Order(**package.orders[role]))
+        for trade in broker.opens:
+            trade.orderStatus.status = "Submitted"
         raise ibkr_paper.EntryBlocked("seeded", "historical fixture committed")
 
     with monkeypatch.context() as patch:

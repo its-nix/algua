@@ -28,6 +28,7 @@ class Inbound:
         self.inspect = inspect
         self.wrapper = wrapper
         self.rows: list[tuple[int, Any, Any, str]] = []
+        self.staging_status: Callable[[int, int, int, int, str], None] | None = None
         self.ended = False
         self.fault: tuple[int, int] | None = None
 
@@ -41,8 +42,42 @@ class Inbound:
 
     def openOrder(self, orderId: int, contract: Any, order: Any, orderState: Any) -> None:
         self.inspect(orderId, contract, order)
+        if self.staging_status:
+            self.staging_status(
+                orderId, order.clientId, order.permId, order.parentId, orderState.status
+            )
         self.rows.append((orderId, contract, order, orderState.status))
         self.wrapper.openOrder(orderId, contract, order, orderState)
+
+    def orderStatus(
+        self,
+        orderId: int,
+        status: str,
+        filled: float,
+        remaining: float,
+        avgFillPrice: float,
+        permId: int,
+        parentId: int,
+        lastFillPrice: float,
+        clientId: int,
+        whyHeld: str,
+        mktCapPrice: float = 0.0,
+    ) -> None:
+        if self.staging_status:
+            self.staging_status(orderId, clientId, permId, parentId, status)
+        self.wrapper.orderStatus(
+            orderId,
+            status,
+            filled,
+            remaining,
+            avgFillPrice,
+            permId,
+            parentId,
+            lastFillPrice,
+            clientId,
+            whyHeld,
+            mktCapPrice,
+        )
 
     def completedOrder(self, contract: Any, order: Any, orderState: Any) -> None:
         self.inspect(None, contract, order)

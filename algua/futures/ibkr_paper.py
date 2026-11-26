@@ -282,13 +282,62 @@ def _run(
             if leg.price_ticks is not None:
                 fields["auxPrice" if leg.role == "S" else "lmtPrice"] = leg.price_ticks / 4
         _persist(journal, package)
+        staging_orders: dict[int, Leg] = {}
+        staging_failure: EntryBlocked | None = None
+
+        def inspect_staging(
+            order_id: int, client: int, perm: int, parent_id: int, status: str
+        ) -> None:
+            nonlocal staging_failure
+            if status != "Submitted" or staging_failure:
+                return
+            leg = staging_orders.get(order_id) if client == CLIENT_ID else None
+            permanent_ref = next((ref for ref, value in known.items() if value == str(perm)), None)
+            if leg is None and permanent_ref is None:
+                return
+            if (
+                not ib.isConnected()
+                or ib.client.clientId != CLIENT_ID
+                or ib.managedAccounts() != [account]
+            ):
+                staging_failure = EntryBlocked(
+                    "paper_identity", "paper identity lost during staging"
+                )
+            elif (
+                leg is None
+                or conflicts
+                or (permanent_ref is not None and permanent_ref != leg.ref)
+                or parent_id != package.orders[leg.role]["parentId"]
+                or (leg.ref in known and known[leg.ref] != str(perm))
+            ):
+                staging_failure = EntryBlocked(
+                    "order_mismatch",
+                    "conflicting Submitted identity "
+                    f"(clientId={client}, orderId={order_id}, permId={perm})",
+                )
+            else:
+                staging_failure = EntryBlocked(
+                    "staging_submitted",
+                    f"{leg.ref} reported Submitted before release "
+                    f"(clientId={client}, orderId={order_id}, permId={perm})",
+                )
+            record_failure(staging_failure)
+
+        def record_failure(failure: EntryBlocked) -> None:
+            with journal.db:
+                journal.db.execute(
+                    "INSERT OR IGNORE INTO incidents(reason) VALUES (?)",
+                    (f"ambiguous staging {proposal.episode}: {failure.code} ({failure})",),
+                )
+
+        tap.staging_status = inspect_staging
         try:
-            observed_ids: dict[str, str] = {}
             for count, role in enumerate(("P", "S", "L"), start=1):
                 fields = package.orders[role]
                 if fields["transmit"] is not False:
                     raise EntryBlocked("staging_terms", "expected a nontransmitting leg")
                 _window(batch, session)
+                staging_orders[int(fields["orderId"])] = legs[count - 1]
                 send(contract, fields)
                 # placeOrder is synchronous locally. Let queued decoder callbacks run.
                 ib.sleep(0)
@@ -296,24 +345,24 @@ def _run(
 
                 # Each bounded read pumps the event loop and compares decoder echoes
                 # with the entire intended prefix before staging another child.
-                observed_ids = observe_staging(
-                    ib, account, tap, package, legs[:count], observed_ids, _now
-                )
-            # openOrder omits transmit. Submitted/PreSubmitted do not establish
-            # unreleased staging on this route. There is no qualified send path for T.
+                if staging_failure:
+                    raise staging_failure
+                known.update(observe_staging(ib, account, tap, package, legs[:count], known, _now))
+                if staging_failure:
+                    raise staging_failure
+                check_terms()
+            # Even a complete PreSubmitted prefix cannot prove local retention.
             raise EntryBlocked("staging_unqualified", "broker echoes cannot prove held staging")
         except Exception as exc:
-            if isinstance(exc, EntryBlocked):
+            if staging_failure:
+                failure = staging_failure
+            elif isinstance(exc, EntryBlocked):
                 failure = exc
             elif isinstance(exc, TimeoutError):
                 failure = EntryBlocked("staging_timeout", "paper staging response timed out")
             else:
                 failure = EntryBlocked("staging_unknown", "paper staging observation failed")
-            with journal.db:
-                journal.db.execute(
-                    "INSERT OR IGNORE INTO incidents(reason) VALUES (?)",
-                    (f"ambiguous staging {proposal.episode}: {failure.code} ({failure})",),
-                )
+            record_failure(failure)
             if failure is exc:
                 raise
             raise failure from exc

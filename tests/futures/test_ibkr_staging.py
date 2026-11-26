@@ -88,3 +88,82 @@ def test_staging_never_releases_or_retries(desk, event, code, sent):
     broker.reqAllOpenOrders = original_read
     invoke(*submit, error="unreconciled")
     assert len(broker.sent) == sent
+
+
+@pytest.mark.parametrize("prefix", [1, 2, 3])
+@pytest.mark.parametrize("source", ["openOrder", "orderStatus"])
+def test_destination_status_survives_benign_echo_and_restart(desk, prefix, source):
+    broker, invoke, submit = desk
+
+    def pump(_):
+        if len(broker.sent) != prefix:
+            return
+        # Report an earlier leg at the last checkpoint, after its previous clean read.
+        trade = broker.opens[0 if prefix == 3 else -1]
+        order = trade.order
+        tap = broker.client.decoder.wrapper
+        for status in ("Submitted", "PreSubmitted"):
+            if source == "openOrder":
+                state = copy(trade.orderStatus)
+                state.status = status
+                tap.openOrder(order.orderId, trade.contract, copy(order), state)
+            else:
+                tap.orderStatus(
+                    order.orderId,
+                    status,
+                    0,
+                    1,
+                    0,
+                    order.permId,
+                    order.parentId,
+                    0,
+                    order.clientId,
+                    "",
+                    0,
+                )
+        with sqlite3.connect(broker.db) as db:
+            [(reason,)] = db.execute("SELECT reason FROM incidents")
+            assert order.orderRef in reason and "Submitted" in reason
+
+    broker.sleep = pump
+    invoke(*submit, error="staging_submitted")
+    assert [o.orderRef[-1] for o in broker.sent] == list("PSL"[:prefix])
+    broker.opens.clear()  # Gateway restart lost every untransmitted echo.
+    invoke(*submit, error="unreconciled")
+    invoke("--force-close", error="unreconciled")
+    assert len(broker.sent) == prefix
+
+
+def test_interruption_after_status_preserves_incident(desk):
+    broker, invoke, submit = desk
+
+    class Interrupted(BaseException):
+        pass
+
+    def interrupted_read():
+        order = broker.sent[0]
+        broker.client.decoder.wrapper.orderStatus(
+            order.orderId,
+            "Submitted",
+            0,
+            1,
+            0,
+            order.permId,
+            order.parentId,
+            0,
+            order.clientId,
+            "",
+            0,
+        )
+        raise Interrupted()
+
+    original_read = broker.reqAllOpenOrders
+    broker.sleep = lambda _: setattr(broker, "reqAllOpenOrders", interrupted_read)
+    with pytest.raises(Interrupted):
+        invoke(*submit)
+    with sqlite3.connect(broker.db) as db:
+        [(reason,)] = db.execute("SELECT reason FROM incidents")
+        assert "staging_submitted" in reason and broker.sent[0].orderRef in reason
+    broker.reqAllOpenOrders = original_read
+    invoke(*submit, error="unreconciled")
+    assert len(broker.sent) == 1
