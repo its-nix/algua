@@ -195,7 +195,7 @@ def test_closure_includes_overlays_and_regime_modules():
     names = closure_module_names(load_strategy("cross_sectional_momentum"))
     assert "algua.portfolio.overlays" in names
     assert "algua.portfolio.overlay_policies" in names
-    # Identity-relevant domain logic (the per-policy param domains), and a CODEOWNERS module.
+    # Identity-relevant domain logic (the per-policy param domains).
     assert "algua.portfolio.overlay_validation" in names
     assert "algua.features.regime" in names
 

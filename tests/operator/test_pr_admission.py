@@ -81,8 +81,8 @@ def test_verified_existing_pr_drives_actual_strict_saga_once(monkeypatch):
 
 @pytest.mark.parametrize("change", ["head", "review_head", "author", "dismissed", "ci_head",
                                    "ci_pending", "ci_app", "ci_missing", "ci_new_failure",
-                                   "isolation", "runtime", "protected", "tree", "tree_head",
-                                   "tree_check", "tree_missing", "unmerged"])
+                                   "isolation", "runtime", "protected", "baseline_diff", "tree",
+                                   "tree_head", "tree_check", "tree_missing", "unmerged"])
 def test_missing_or_stale_evidence_never_imports_or_promotes(monkeypatch, change):
     policy, pr, reviews, checks = evidence()
     git = ReviewedGit()
@@ -119,6 +119,13 @@ def test_missing_or_stale_evidence_never_imports_or_promotes(monkeypatch, change
         policy.pop("checked_tree")
     if change == "unmerged":
         pr["merged"] = False
+    if change == "baseline_diff":
+        # The candidate itself is clean. The current base changed signer authority
+        # after the isolation assessment, so the old assessment cannot authorize intake.
+        entries = git.changed_entries
+        monkeypatch.setattr(git, "changed_entries", lambda base, tip:
+                            [legacy.DiffEntry("100644", "M", None, "approvers/allowed_signers")]
+                            if (base, tip) == (BASE, MERGE) else entries(base, tip))
     if change == "protected":
         git.entries = [legacy.DiffEntry("100644", "M", None, "algua/registry/promotion.py")]
     install_evidence(monkeypatch, (policy, pr, reviews, checks))
@@ -189,7 +196,7 @@ def test_public_fence_blocks_remote_revert_before_intake(monkeypatch):
         git.origin_blobs = {legacy._STRAT_ENTRY.new_path: "removed"}
         return result
     kwargs = dict(git=git, journal=journal, strategy="s", branch="feat/s",
-                  codeowners_text=legacy._CODEOWNERS, stage_of=lambda _: "backtested",
+                  stage_of=lambda _: "backtested",
                   run_gate=lambda: pytest.fail("local gate must not execute PR code"),
                   ensure_backtested=legacy.Ensurer(), produce_evidence=legacy.Producer(),
                   promote=promote, passing_gate_by_token=promoter.by_token,
@@ -228,7 +235,6 @@ def test_actual_main_missing_admission_never_opens_registry(tmp_path, monkeypatc
     repo, git_dir = tmp_path / "repo", tmp_path / "git"
     repo.mkdir()
     git_dir.mkdir()
-    (repo / "CODEOWNERS").write_text(legacy._CODEOWNERS)
     git = ReviewedGit()
     monkeypatch.setattr(paper_cmd, "RealGitOps", lambda _root: git)
     original = paper_cmd.subprocess.run

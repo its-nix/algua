@@ -1,7 +1,7 @@
 """Tests for the `paper merge-back` CLI wiring (#485, Task 7).
 
 The command is thin glue: it takes the repo-global flock, builds the concrete
-`RealGitOps`/`JsonlJournal`/registry/broker seams + the CODEOWNERS text, and drives the REAL pure
+`RealGitOps`/`JsonlJournal`/registry/broker seams, and drives the REAL pure
 `run_merge_back` state machine. These tests stub the git/gate/broker/promote/intake seams (no real
 git, no real quality-gate subprocess, no real broker, no real walk-forward) but keep the REAL
 registry read helpers (`passing_gate_by_token`, the target-allocation read) so the token-bound
@@ -251,7 +251,7 @@ def test_red_gate_fails_closed_without_promote(monkeypatch):
 
 def test_diff_policy_rejects_protected_path(monkeypatch):
     _register_backtested(_STRAT)
-    # A branch that touches CODEOWNERS-protected store.py is rejected BEFORE any merge.
+    # A branch that touches the registry store is rejected BEFORE any merge.
     git = _FakeGit(entries=[DiffEntry("100644", "M", None, "algua/registry/store.py")])
     promote_calls: list = []
     _wire(monkeypatch, gate=True, git=git, promote_calls=promote_calls)

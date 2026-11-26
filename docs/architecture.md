@@ -454,9 +454,8 @@ overlay is `(weights, view, params) -> weights`, applied in declared order insid
 `LoadedStrategy.construct()` AFTER the construction policy and BEFORE the capacity cap. To add one,
 implement the policy function, its param validator and its `lookback(params)` in
 `overlay_policies.py`, then register it in `_OVERLAYS` in `overlays.py` (static dict, no runtime
-registration: the module source is hashed into strategy identity — all three files are
-CODEOWNERS-protected). It must be **tighten-only** — never add a symbol, scale up, flip a side or
-emit NaN — and `apply_overlays` enforces that after every policy. A strategy opts in with
+registration: the module source is hashed into strategy identity). It must be **tighten-only** — never add a
+symbol, scale up, flip a side or emit NaN — and `apply_overlays` enforces that after every policy. A strategy opts in with
 `overlays=[OverlaySpec(policy=..., params=...)]`; sweeps tune it as `overlay.<i>.<key>`.
 
 ### A CLI command
@@ -497,13 +496,10 @@ both key on the slug.
   `transition_strategy` selects the source lane's guard itself through
   `execution/lane_exit.select_exit_guard` (`paper_exit_drain.PaperExitGuard` or `LiveExitGuard`),
   so no caller can forget it (#685).
-- **CODEOWNERS is executable** — `operator/diff_policy.py` derives the autonomous merge-back's
-  denylist from it, so a module missing from CODEOWNERS is one an agent can merge unreviewed.
-  `tests/test_repo_hygiene.py` pins the integrity-critical set. The root `CODEOWNERS` is the ONLY
-  CODEOWNERS file (GitHub reads one file, `.github/` first, so a second would shadow it);
-  `tests/test_codeowners_parity.py` fails if GitHub's file and the runtime denylist diverge (#648).
-  GitHub code-owner review is still only advisory for the sole owner/admin (see branch protection:
-  `required_approving_review_count: 0`, `enforce_admins: false`).
+- **Research merge-back is restricted by artifact path and Git object mode.**
+  `operator/diff_policy.py` admits family strategy modules and KB artifacts while reserving
+  the approved midcap smoke strategy. Publication also checks unpublished history. Admission
+  checks the candidate diff and changes since the attested baseline before adoption.
 
 ---
 

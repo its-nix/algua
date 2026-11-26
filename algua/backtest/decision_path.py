@@ -6,8 +6,7 @@ parity guard proves it agrees with the canonical per-bar loop (`_decision_weight
 weakened parity guard silently licenses a wrong fast path, and a wrong fast path means every
 backtest number downstream is wrong. `verify_signal_panel_parity` is the exhaustive (every-bar)
 twin the promotion gate runs; `_assert_parity` is the bounded runtime sample every ordinary
-backtest pays. CODEOWNERS-protected for that reason, independently of its `engine.py` consumer
-(`INTEGRITY_CRITICAL_MODULES` in `tests/test_repo_hygiene.py`).
+backtest pays.
 
 `BacktestError` lives in `algua.backtest.errors` — the lane's error leaf. `adj_grid` lives in
 `algua.backtest.grid` — also a leaf, because `verify_signal_panel_parity` needs it here and

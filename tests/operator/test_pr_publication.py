@@ -20,10 +20,6 @@ URL = f"https://github.com/{REPO}.git"
 @pytest.fixture
 def candidate(tmp_path, monkeypatch):
     repo = smoke.repo.__wrapped__(tmp_path)
-    (repo / "CODEOWNERS").write_text(legacy._CODEOWNERS)
-    smoke._git(repo, "add", "CODEOWNERS")
-    smoke._git(repo, "commit", "-m", "fixture owner policy")
-    smoke._git(repo, "push", "origin", "main")
     smoke._git(repo, "checkout", "-B", "feature", "main")
     (repo / "algua/strategies/fixture").mkdir(parents=True)
     (repo / "algua/strategies/fixture/strategy.py").write_text("SIGNAL = 1\n")

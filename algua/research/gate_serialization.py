@@ -6,13 +6,10 @@ Pure mapping from a ``GateDecision`` to the exact JSON-safe payload persisted as
 and the negative-results consumer. Non-finite floats are nulled so the payload
 stays JSON-clean (mirrors how non-finite check values are already nulled in ``checks``).
 
-CODEOWNERS-protected (see ``CODEOWNERS`` + ``tests/test_repo_hygiene.py``'s
-``INTEGRITY_CRITICAL_MODULES``): this function decides exactly which fields reach the persisted
+This function decides exactly which fields reach the persisted
 decision record. It cannot flip ``passed`` (that is decided upstream in ``evaluate_gate``), but it
 COULD silently drop an audit-only field — e.g. the DSR evidence fields that are the one advisory,
 trial-aware quality signal — which would quietly blank that record with no error anywhere.
-That is exactly the "an agent could change this alone and weaken a guarantee" case the CODEOWNERS
-file exists to catch, so this module is walled the same way ``gates.py`` is.
 
 ``GateDecision.to_dict()`` delegates to :func:`gate_decision_to_dict`; existing call sites keep
 using ``decision.to_dict()`` unchanged.

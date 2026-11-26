@@ -400,7 +400,7 @@
         </div>
         <div class="pillar p2">
           <h3>② State is a record · the live gate is a wall</h3>
-          <p>Lifecycle stage lives in a SQL registry the agent can write — so a bare <code>stage='live'</code> flag is forgeable by the very actor it should stop. <code>paper → live</code> therefore demands a <b>human actor</b> and an <b>Ed25519 signature</b> over a single-use challenge bound to the exact <b>code + config + dependency</b> identity, verified against a <b>CODEOWNERS-protected</b> trust anchor. The agent can request a challenge but never holds a key that signs it.</p>
+          <p>Lifecycle stage lives in a SQL registry the agent can write — so a bare <code>stage='live'</code> flag is forgeable by the very actor it should stop. <code>paper → live</code> therefore demands a <b>human actor</b> and an <b>Ed25519 signature</b> over a single-use challenge bound to the exact <b>code + config + dependency</b> identity, verified against a <b>owner-controlled</b> trust anchor. The agent can request a challenge but never holds a key that signs it.</p>
         </div>
       </div>
     </div>
@@ -441,7 +441,7 @@
   <section id="life">
     <div class="eyebrow reveal">02 · Lifecycle &amp; the live gate</div>
     <h2 class="reveal">Six stages. <em>One wall.</em></h2>
-    <p class="lede reveal" style="font-size:18px">The state machine from <code>contracts/lifecycle.py</code>, exactly. An agent advances a strategy up through <span style="color:var(--green)">paper</span> on its own. The <span style="color:var(--red)">paper → live</span> edge is the wall: a <b>two-step signed ceremony</b> — issue a single-use challenge, sign it with an enrolled key, verify against a code-owner-controlled trust anchor. Try it as an agent, or without a signature, and watch the real check refuse.</p>
+    <p class="lede reveal" style="font-size:18px">The state machine from <code>contracts/lifecycle.py</code>, exactly. An agent advances a strategy up through <span style="color:var(--green)">paper</span> on its own. The <span style="color:var(--red)">paper → live</span> edge is the wall: a <b>two-step signed ceremony</b> — issue a single-use challenge, sign it with an enrolled key, verify against a owner-controlled trust anchor. Try it as an agent, or without a signature, and watch the real check refuse.</p>
 
     <div class="life-grid reveal">
       <div class="diagram-wrap">
@@ -537,7 +537,7 @@
       <div><div class="c">algua registry transition --to S</div><div class="d">advance lifecycle stage (agent ≤ paper)</div></div>
       <div><div class="c">… --to live --actor human</div><div class="d">step 1 · prints the go-live challenge to sign</div></div>
       <div><div class="c">… --to live --signature &lt;file&gt;.sig</div><div class="d">step 2 · verify Ed25519 sig vs allowed_signers → live</div></div>
-      <div><div class="c">algua registry enroll-approver</div><div class="d">enroll an approver pubkey (CODEOWNERS-reviewed)</div></div>
+      <div><div class="c">algua registry enroll-approver</div><div class="d">enroll an approver pubkey (owner-controlled)</div></div>
       <div><div class="c">algua backtest run / walk-forward / sweep</div><div class="d">simulate (point-in-time universe), segment, grid-search</div></div>
       <div><div class="c">algua research promote</div><div class="d">breadth-deflated gate · single-use holdout → shortlist</div></div>
       <div><div class="c">algua data ingest-bars / ingest-universe</div><div class="d">pin history + point-in-time universe membership</div></div>
@@ -561,7 +561,7 @@ const MODULES = {
     files:["strategies/base.py","strategies/loader.py","strategies/examples/cross_sectional_momentum.py"], deps:["contracts"] },
   data: { layer:3, role:"Point-in-time data lane. Providers (Alpaca, yfinance) emit the frozen bar schema; DataStore records immutable parquet snapshots with provenance + a manifest, and read_universe serves point-in-time universe membership by date — so the backtest sees only the as-of-t investable set (no survivorship bias).",
     files:["data/store/","data/serve.py","data/providers/*.py","data/schema.py","data/manifest.py"], deps:["contracts"] },
-  registry: { layer:3, gate:true, role:"SQLite(WAL) single source of truth for lifecycle: one row per strategy + an append-only transition history. live_gate holds the SIGNED paper→live wall — it issues a single-use challenge bound to the recomputed (code+config+dependency) identity and verifies an SSH (Ed25519) signature against a CODEOWNERS-protected allowed_signers trust anchor.",
+  registry: { layer:3, gate:true, role:"SQLite(WAL) single source of truth for lifecycle: one row per strategy + an append-only transition history. live_gate holds the SIGNED paper→live wall — it issues a single-use challenge bound to the recomputed (code+config+dependency) identity and verifies an SSH (Ed25519) signature against a owner-controlled allowed_signers trust anchor.",
     files:["registry/transitions.py","registry/live_gate.py","registry/store/","registry/db/"], deps:["contracts","strategies","provenance"] },
   backtest: { layer:3, role:"vectorbt engine. Per-bar decide loop (masked to the as-of-t universe) builds raw weights; an optional parity-guarded vectorized fast-path serves stateless strategies. weights.shift(decision_lag_bars) enforces t→t+1; walk_forward segments returns into K windows + an untouched holdout; sweep grids parameters.",
     files:["backtest/engine.py","backtest/walkforward.py","backtest/sweep.py","backtest/metrics.py"], deps:["contracts","strategies","features"] },
@@ -846,7 +846,7 @@ function attempt(to) {
       }
       step(() => {
         setGate(2,"pass");
-        logLife("  ✓ Ed25519 signature verified vs CODEOWNERS allowed_signers; nonce consumed", "ok");
+        logLife("  ✓ Ed25519 signature verified vs installed allowed_signers; nonce consumed", "ok");
         step(() => { move("live"); logLife("  ▸ LIVE. real money. (human-signed · single-use · hash-bound)", "gold"); });
       });
     });

@@ -11,7 +11,6 @@ edit cannot silently re-open the hole:
 * `actions: read` (authorizes the guard's environments-API read) and no `id-token: write`;
 * every action SHA-pinned;
 * `types: [created]` only (immutable trigger);
-* CODEOWNERS covers `.github/`.
 
 The authorization truth table is evaluated over the REAL `if:` string lifted from the
 workflow, using a tiny hand-written recursive-descent parser/evaluator (NO `eval`).
@@ -25,7 +24,6 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "opencode.yml"
-CODEOWNERS_PATH = REPO_ROOT / "CODEOWNERS"
 
 
 def _load_workflow() -> dict:
@@ -179,24 +177,6 @@ def test_no_opencode_api_key_in_guard():
         "the guard step must not reference OPENCODE_API_KEY"
     )
     assert "OPENCODE_API_KEY" not in str(_guard_step().get("env", {}))
-
-
-def test_codeowners_guards_github_dir():
-    """CODEOWNERS must have a rule covering .github/."""
-    with open(CODEOWNERS_PATH) as f:
-        content = f.read()
-
-    found = False
-    for line in content.split("\n"):
-        if line.strip().startswith("#") or not line.strip():
-            continue
-        tokens = line.strip().split()
-        if tokens and (
-            tokens[0].startswith("/.github") or tokens[0].startswith(".github")
-        ):
-            found = True
-            break
-    assert found, "CODEOWNERS should have a rule covering .github/"
 
 
 # --------------------------------------------------------------------------- #

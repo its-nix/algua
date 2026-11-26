@@ -30,7 +30,6 @@ from algua.operator.mergeback import (
     _run_merge_back_saga as run_merge_back,
 )
 
-_CODEOWNERS = "/algua/registry/store.py @x\n/algua/registry/promotion.py @x\n"
 _TIP = "BRANCHTIP"
 _BASE = "BASE0"
 _MERGE = "MERGE0"
@@ -246,7 +245,6 @@ def _run(git, journal, *, stage, promoter=None, run_gate=True, intake=None,
     producer = producer if producer is not None else Producer()
     return run_merge_back(
         git=git, journal=journal, strategy="s", branch="feat/s",
-        codeowners_text=_CODEOWNERS,
         stage_of=_stage(stage),
         # A bool run_gate maps to the seam's real contract: gated tree sha on green, None on red.
         run_gate=((lambda: _GATED_TREE if run_gate else None)
@@ -394,7 +392,6 @@ def test_promote_stage_drift_without_token_fails_closed_no_revert() -> None:
     with pytest.raises(StageDriftError):
         run_merge_back(
             git=git, journal=FakeJournal(), strategy="s", branch="feat/s",
-            codeowners_text=_CODEOWNERS,
             stage_of=lambda name: next(seq),
             run_gate=lambda: _GATED_TREE,
             ensure_backtested=Ensurer(), produce_evidence=Producer(),
@@ -632,7 +629,7 @@ def test_resume_passing_token_row_converges_to_intake_no_reinvoke() -> None:
     p = Promoter(commit=False)  # must NOT be re-invoked
     result = run_merge_back(
         git=FakeGit(), journal=journal, strategy="s", branch="feat/s",
-        codeowners_text=_CODEOWNERS, stage_of=_stage({"s": "backtested"}),
+        stage_of=_stage({"s": "backtested"}),
         run_gate=lambda: _GATED_TREE,
         ensure_backtested=Ensurer(), produce_evidence=Producer(),
         promote=p, passing_gate_by_token=lambda tok: 77 if tok == token else None,
@@ -859,7 +856,7 @@ def test_chokepoint_never_runs_when_token_row_already_exists() -> None:
     p = Promoter(commit=False)
     result = run_merge_back(
         git=FakeGit(origin_main=_MERGE, local_main=_MERGE), journal=journal, strategy="s",
-        branch="feat/s", codeowners_text=_CODEOWNERS, stage_of=_stage({"s": "backtested"}),
+        branch="feat/s", stage_of=_stage({"s": "backtested"}),
         run_gate=lambda: _GATED_TREE, ensure_backtested=ensurer, produce_evidence=producer,
         promote=p, passing_gate_by_token=lambda tok: 77, gate_exists_by_token=lambda tok: True,
         intake=lambda: {"admitted": ["s"]}, target_allocated=lambda n: True)

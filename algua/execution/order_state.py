@@ -249,8 +249,7 @@ def tick_snapshot_series(
     conn.execute("BEGIN DEFERRED")
     try:
         # The name predicate is a pure index assist: ix_tick_snapshots_strategy_ts is keyed on
-        # (strategy, tick_ts) and there is no strategy_id index (adding one means touching the
-        # CODEOWNERS-protected db.py) — strategy_id stays the row-selection authority.
+        # (strategy, tick_ts) and there is no strategy_id index. strategy_id still selects the row.
         raw = conn.execute(
             "SELECT id, tick_ts, recorded_at, equity, peak_equity, reconcile_ok, lane "
             "FROM tick_snapshots WHERE strategy = ? AND strategy_id = ?",

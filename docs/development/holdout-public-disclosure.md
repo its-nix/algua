@@ -130,8 +130,7 @@ measurements/counts accept their numeric types, never raw JSON strings or boolea
 the existing complete schema/constants and finite nonnegative fees/slippage. Invalid measurements
 become unavailable; invalid costs/provenance stay INVALID. No historical record is rewritten.
 
-The new metadata projector retains CODEOWNERS protection; the ledger projector is covered by the
-existing `registry/store/` rule. Ownership tests include both. No protection rule is weakened.
+Both projectors are outside research-worker write scope.
 
 ## Verification boundary
 
