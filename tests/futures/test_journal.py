@@ -271,3 +271,27 @@ def test_interrupted_episode_releases_on_positive_no_fill_evidence(tmp_path):
             stage(j, "partial")
         j.change_package("replacement")
         assert j.at_risk_contracts() == 0
+
+
+def test_unexpected_working_identities_need_distinct_terminal_evidence(tmp_path):
+    path = tmp_path / "paper.db"
+    with paper_journal(path, "paper") as j:
+        j.reconcile(EMPTY)
+        legs = stage(j, "known")
+        resolved = replace(EMPTY, orders=tuple(echo(x, "unsent") for x in legs))
+        manual = echo(replace(legs[0], ref="manual"), "working")
+        other = replace(manual, broker_id="second")
+        assert j.reconcile(replace(resolved, orders=(*resolved.orders, manual, other))).problems
+        assert not j.reconcile(resolved).quiescent
+    with paper_journal(path, "paper") as j:
+        assert not j.reconcile(resolved).quiescent
+        cancelled = replace(manual, status="cancelled")
+        for remaining in ((), (replace(other, status="unsent"),)):
+            seen = replace(resolved, orders=(*resolved.orders, cancelled, *remaining))
+            assert not j.reconcile(seen).quiescent
+            with pytest.raises(ValueError):
+                j.change_package("replacement")
+        both = replace(
+            resolved, orders=(*resolved.orders, cancelled, replace(other, status="cancelled"))
+        )
+        assert j.reconcile(both).quiescent

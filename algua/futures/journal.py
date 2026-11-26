@@ -15,6 +15,7 @@ from contextlib import closing, contextmanager
 from dataclasses import astuple, dataclass
 from pathlib import Path
 
+from algua.futures._journal_evidence import TERMINAL, order_evidence
 from algua.futures.account import AccountMark, Stress, assess
 
 
@@ -114,9 +115,9 @@ CREATE TABLE IF NOT EXISTS terminal(ref TEXT PRIMARY KEY, status TEXT);
 CREATE TABLE IF NOT EXISTS fills(execution TEXT PRIMARY KEY, ref TEXT,
     ticks INTEGER, sequence INTEGER);
 CREATE TABLE IF NOT EXISTS fees(execution TEXT PRIMARY KEY, cents INTEGER);
+CREATE TABLE IF NOT EXISTS unexpected(ref TEXT, broker_id TEXT, PRIMARY KEY(ref,broker_id));
 CREATE TABLE IF NOT EXISTS incidents(reason TEXT PRIMARY KEY);
 """
-_TERMINAL = {"filled", "cancelled", "unsent", "rejected"}
 
 
 @contextmanager
@@ -244,81 +245,14 @@ class Journal:
         self._record((leg,))
         return leg
 
-    def _incident(self, reason: str) -> None:
-        # A contradictory execution/identity requires attended resolution across restarts.
-        self.db.execute("INSERT OR IGNORE INTO incidents VALUES (?)", (reason,))
-
-    def _ingest(self, snapshot: Snapshot, legs: dict[str, Leg]) -> None:
-        for event in snapshot.fills:
-            if (
-                not event.execution
-                or event.ref not in legs
-                or type(event.ticks) is not int
-                or type(event.sequence) is not int
-                or event.sequence < 0
-                or event.ticks <= 0
-            ):
-                self._incident("unknown or invalid fill")
-                continue
-            self.db.execute("INSERT OR IGNORE INTO fills VALUES (?,?,?,?)", astuple(event))
-            row = self.db.execute(
-                "SELECT ref,ticks,sequence FROM fills WHERE execution=?", (event.execution,)
-            ).fetchone()
-            if row != (event.ref, event.ticks, event.sequence):
-                self._incident("conflicting execution " + event.execution)
-        for fee in snapshot.fees:
-            if not fee.execution or type(fee.cents) is not int or fee.cents < 0:
-                self._incident("invalid commission")
-                continue
-            self.db.execute("INSERT OR IGNORE INTO fees VALUES (?,?)", astuple(fee))
-            if self.db.execute(
-                "SELECT cents FROM fees WHERE execution=?", (fee.execution,)
-            ).fetchone() != (fee.cents,):
-                self._incident("conflicting fee " + fee.execution)
-
     def reconcile(self, snapshot: Snapshot) -> Recovery:
         self._consume_snapshot()
         if snapshot.account != self.account:
             return Recovery(False, ("wrong account",))
         legs = {row[0]: Leg(*row) for row in self.db.execute("SELECT * FROM legs")}
         problems: set[str] = set()
-        status: dict[str, str] = {}
         with self.db:
-            self._ingest(snapshot, legs)
-            for order in snapshot.orders:
-                ref = order.leg.ref
-                if legs.get(ref) != order.leg:
-                    problems.add("unexpected order " + ref)
-                    continue
-                if ref in status and status[ref] != order.status:
-                    problems.add("ambiguous status " + ref)
-                status[ref] = order.status
-                if order.broker_id:
-                    if order.status == "unsent":
-                        self._incident("unsent leg has broker ID " + ref)
-                    self.db.execute(
-                        "INSERT OR IGNORE INTO acknowledged VALUES (?,?)", (ref, order.broker_id)
-                    )
-                    bound = self.db.execute(
-                        "SELECT broker_id FROM acknowledged WHERE ref=?", (ref,)
-                    ).fetchone()
-                    if bound != (order.broker_id,):
-                        self._incident("conflicting broker identity " + ref)
-                elif order.status not in {"unsent", "rejected"}:
-                    problems.add("unverified broker identity " + ref)
-                if order.status in _TERMINAL:
-                    self.db.execute(
-                        "INSERT OR IGNORE INTO terminal VALUES (?,?)", (ref, order.status)
-                    )
-                if order.status == "rejected":
-                    self._incident("rejected " + ref)
-            for (ref,) in self.db.execute("SELECT ref FROM acknowledged"):
-                if status.get(ref) == "unsent":
-                    self._incident("acknowledged leg reported unsent " + ref)
-            for ref, final in self.db.execute("SELECT * FROM terminal"):
-                if status.get(ref) != final:
-                    problems.add("terminal history mismatch " + ref)
-            problems.update(row[0] for row in self.db.execute("SELECT reason FROM incidents"))
+            status = order_evidence(self.db, snapshot, legs, problems)
 
         if not snapshot.complete:
             problems.add("incomplete account history")
@@ -347,7 +281,7 @@ class Journal:
         for leg in legs.values():
             count = counts[leg.ref]
             state = status.get(leg.ref)
-            if state not in _TERMINAL | {"working"}:
+            if state not in TERMINAL | {"working"}:
                 problems.add("unresolved leg " + leg.ref)
             if count != int(state == "filled"):
                 problems.add("execution/status mismatch " + leg.ref)
@@ -366,14 +300,14 @@ class Journal:
                     problems.add("unverified protection " + episode)
                 if exposed_qty and episode + "/F" not in legs:
                     exposed = parent
-            elif parent_state in _TERMINAL and "working" in children:
+            elif parent_state in TERMINAL and "working" in children:
                 problems.add("working orphaned exit " + episode)
         if not problems:
             self._exposed = exposed
         self._idle = (
             not problems
             and not any(positions.values())
-            and all(state in _TERMINAL for state in status.values())
+            and all(state in TERMINAL for state in status.values())
         )
         return Recovery(self._idle, tuple(sorted(problems)))
 
