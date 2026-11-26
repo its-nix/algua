@@ -57,12 +57,53 @@ execution coverage during paper acceptance. The optional client can be supplied 
 | `--proposal FILE` | Consume the latest closed minute, validate all member proposals, qualify the dated MES contract, stress the account mark and journal the bracket and stage the nontransmitting P/S/L legs with a fresh readback after each send. T remains unavailable. |
 | `--force-close` | Reconcile first. A confirmed one-contract position with its three resting exits can issue one journaled market close in their block-mode OCA group. |
 
-The pinned client’s decoded open-order response omits the transmit flag. Matching
-terms and stable permanent IDs can identify an order, but neither Submitted nor
-PreSubmitted proves it is staged and unrouted. A missing or contradictory response,
-timeout, or unqualified staging observation leaves a durable incident and the slot
-occupied. Enabling T requires a qualified pre-release observation for every intended
-leg on the originating paper Gateway session.
+**P01 pre-release evidence.** IBKR documents the last child's transmit flag as the
+instruction to release the bracket. Its placement guide says untransmitted orders
+are local to the originating TWS session, disappear on restart and cannot be viewed
+through the API while untransmitted. Consequently a fresh open-orders request can
+omit a genuinely staged parent at the very first checkpoint. An empty, completed
+snapshot cannot distinguish that case from a missing parent.
+[IBKR placement](https://www.interactivebrokers.com/docs/tws-api/doc/orders/place-order) ·
+[IBKR bracket transmission](https://www.interactivebrokers.com/docs/tws-api/order-types/bracket-orders)
+
+| Evidence source | What it establishes before timed child T |
+|---|---|
+| Pinned client's returned `Trade` | `IB.placeOrder` constructs the new trade with the caller's order and a local `PendingSubmit`. The cached `transmit=False` records intent. |
+| Inbound `openOrder` before cache merge | Correlated fields establish what Gateway reported. The decoder creates an `Order` whose default transmit value is true and never decodes that field. For an existing trade the wrapper retains the original transmit value, including in open-order request results. Neither value measures transmission. |
+| Inbound `orderStatus` and executions | Permanent IDs correlate orders. `ApiPending` can reflect a contract lookup and `Inactive` can reflect rejection or a precaution. Neither identifies a valid leg waiting specifically for T. `PendingSubmit` indicates transmission, `PreSubmitted` indicates acceptance pending election, and `Submitted` indicates a working destination order. No fill and a flat position are compatible with a routed, unfilled parent. |
+
+See the pinned [placement](https://github.com/ib-api-reloaded/ib_async/blob/v2.1.0/ib_async/ib.py#L780-L813),
+[order default](https://github.com/ib-api-reloaded/ib_async/blob/v2.1.0/ib_async/order.py#L39),
+[decoder](https://github.com/ib-api-reloaded/ib_async/blob/v2.1.0/ib_async/decoder.py#L882-L1147)
+and [wrapper](https://github.com/ib-api-reloaded/ib_async/blob/v2.1.0/ib_async/wrapper.py#L668-L719),
+[IBKR status definitions](https://www.interactivebrokers.com/docs/tws-api/doc/order-management/order-status)
+and [IBKR status qualifications](https://interactivebrokers.github.io/tws-api/order_submission.html#order_status).
+
+TWS displays a transmit button beside an API order awaiting transmission, including
+orders blocked by precautions. That is an attended TWS observation. Gateway's UI
+provides API settings and lacks the TWS account/order view. No documented per-leg
+staging readback was established for this Gateway route.
+[IBKR TWS indicator](https://www.interactivebrokers.com/support/faq/content/api-order-show-up-tws-29091349) ·
+[IBKR Gateway interface](https://www.interactivebrokers.com/support/faq/content/41571362)
+
+For a separately authorized attended P01 observation, the first decisive checkpoint
+is P alone on the exact paper Gateway build and presets. With T absent, correlate
+the timestamped outbound intent, pre-merge inbound callbacks, errors and completed
+open-order snapshot with an independent originating-Gateway record explicitly
+identifying P as locally retained pending transmission. A copy of the incoming
+place-order request in a Gateway log establishes receipt only. If P can be
+distinguished, the same evidence must cover P/S and then P/S/L before release,
+matching the dated conId, client/order IDs, refs, parent links and exit group.
+An automated verifier would also need a supported, machine-readable discriminator
+with those semantics for each leg.
+
+A matched destination-working order or execution before T falsifies the staging
+construction on that trace. A confirmed locally staged P omitted from the completed
+snapshot falsifies the adapter's required prefix-readback design even if staging
+itself worked. A proposed marker also fails if it appears on a rejected or already
+routed order. Missing independent evidence leaves P01 inconclusive and T blocked.
+A missing or contradictory prefix, timeout or unqualified staging result leaves
+a durable incident and the slot occupied.
 
 The proposal file is trusted executor input. Supply integer `con_id`, canonical MES
 `symbol`, ISO dates for `expiry`, `roll_date` and `trade_date`, and explicitly zoned
