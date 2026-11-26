@@ -77,11 +77,12 @@ async def fixture_replies(bar: MinuteBar, folder: Path, image: str | None) -> di
         )
 
     # Await every cleanup even when one worker fails. Never admit a partial batch.
+    members = offline_desk.MEMBERS
     results = await asyncio.gather(
-        *(reply(*item) for item in offline_desk.MEMBERS), return_exceptions=True
+        *(reply(*item) for item in members), return_exceptions=True
     )
     replies = {}
-    for (member, _), result in zip(offline_desk.MEMBERS, results, strict=True):
+    for (member, _), result in zip(members, results, strict=True):
         if isinstance(result, WorkerBlocked):
             raise EntryBlocked("worker_blocked", f"{member}: {result}") from result
         if isinstance(result, BaseException):
@@ -233,7 +234,7 @@ def smoke(
                 "session": day.isoformat(),
                 "contract": session.contract.symbol,
                 "member": member,
-                "skipped_priority": [m for m, _ in offline_desk.MEMBERS if m != member],
+                "skipped_priority": list(selected.skipped_priority),
                 "episode": proposal.episode,
                 "decision_bar_start": decision.start.isoformat(),
                 "decision_close": decision.end.isoformat(),

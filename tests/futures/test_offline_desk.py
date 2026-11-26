@@ -205,6 +205,7 @@ def test_flat_member_yields_priority(tmp_path, both_flat):
     with paper_journal(tmp_path / "desk", ACCOUNT) as journal:
         decision = run(journal, tmp_path, mutate=flatten)
         assert decision.member == (None if both_flat else "secondary")
+        assert decision.skipped_priority == ()
         assert journal.at_risk_contracts() == (0 if both_flat else 1)
 
 

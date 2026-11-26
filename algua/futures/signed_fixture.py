@@ -16,7 +16,7 @@ from typing import Any
 from algua.contracts.canonical import canonical_json
 from algua.futures import account, offline_desk, simulator, synthetic_worker
 from algua.futures.journal import Journal, Snapshot
-from algua.futures.market import MarketSchedule, MinuteBar
+from algua.futures.market import MES_TICK_SIZE, MarketSchedule, MinuteBar
 from algua.futures.offline_packages import JournalVerifier
 
 
@@ -53,8 +53,40 @@ def _dependencies(root: Path) -> str:
     )
 
 
+def _inputs_digest(bar: MinuteBar, ordered: offline_desk.OrderedReplies) -> str:
+    return _identity(
+        [
+            {
+                "member": member,
+                "cap_cents": cap,
+                "episode": offline_desk.context(member, cap, bar).episode,
+                "contract": bar.contract.symbol,
+                "close_ticks": int(bar.close / MES_TICK_SIZE),
+                "reply_sha256": _sha(wire),
+            }
+            for member, cap, wire in ordered
+        ]
+    )
+
+
+def _expected_inputs_digest(bar: MinuteBar) -> str:
+    ordered = []
+    for member, cap in offline_desk.MEMBERS:
+        request = offline_desk.context(member, cap, bar)
+        reply = synthetic_worker.fixture_reply(
+            member, request.episode, request.contract, int(bar.close / MES_TICK_SIZE)
+        )
+        ordered.append((member, cap, json.dumps(reply).encode()))
+    return _inputs_digest(bar, tuple(ordered))
+
+
 def measure(
-    journal: Journal, bar: MinuteBar, schedule: MarketSchedule, scenario: str
+    journal: Journal,
+    bar: MinuteBar,
+    schedule: MarketSchedule,
+    scenario: str,
+    *,
+    inputs_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Measure the paths and configuration of the built-in trusted wire fixture."""
     if journal.db.execute("SELECT account FROM desk").fetchall() != [(journal.account,)]:
@@ -85,6 +117,7 @@ def measure(
         "settings_sha256": _identity(
             {
                 "worker_mode": "trusted_wire_fixture",
+                "inputs_sha256": inputs_sha256 or _expected_inputs_digest(bar),
                 "scenario": scenario,
                 "bar": json.loads(json.dumps(asdict(bar), default=str)),
                 "max_mark_age": offline_desk.MAX_MARK_AGE,
@@ -135,10 +168,11 @@ class VerifiedDecision:
     def digest(self) -> str:
         return _sha(self.package)
 
-    def _check(self, journal: Journal, bar: MinuteBar) -> None:
+    def _check(self, journal: Journal, bar: MinuteBar, inputs_sha256: str | None = None) -> None:
         signed = json.loads(self.package)
         self.verifier.require_current(journal, self.package)
-        if measure(journal, bar, self.schedule, self.scenario) != signed["desk"]:
+        current = measure(journal, bar, self.schedule, self.scenario, inputs_sha256=inputs_sha256)
+        if current != signed["desk"]:
             raise ValueError("fixture differs from verified policy")
         if time.time() >= signed["expires_at"]:
             raise ValueError("expired fixture policy")
@@ -150,12 +184,22 @@ class VerifiedDecision:
             (self.digest, int(bar.end.timestamp())),
         )
 
-    def finish(self, journal: Journal, bar: MinuteBar, episode: str | None) -> None:
+    def verify_inputs(
+        self, journal: Journal, bar: MinuteBar, ordered: offline_desk.OrderedReplies
+    ) -> str:
+        digest = _inputs_digest(bar, ordered)
+        self._check(journal, bar, digest)
+        return digest
+
+    def finish(
+        self, journal: Journal, bar: MinuteBar, episode: str | None, inputs_sha256: str
+    ) -> None:
         # Called inside the leg write transaction (or the flat decision transaction).
-        self._check(journal, bar)
+        self._check(journal, bar, inputs_sha256)
         changed = journal.db.execute(
-            "UPDATE b2_decisions SET finished=1, episode=? WHERE digest=? AND bar=? AND finished=0",
-            (episode, self.digest, int(bar.end.timestamp())),
+            "UPDATE b2_decisions SET finished=1, episode=?, inputs_sha256=? "
+            "WHERE digest=? AND bar=? AND finished=0",
+            (episode, inputs_sha256, self.digest, int(bar.end.timestamp())),
         ).rowcount
         if changed != 1:
             raise ValueError("signed decision already finished or missing")

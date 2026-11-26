@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from typing import TYPE_CHECKING
 
 from algua.futures.account import AccountMark, Stress, assess
@@ -102,25 +103,39 @@ class Decision:
     member: str | None
     proposal: Proposal | None
     legs: tuple[Leg, ...]
+    skipped_priority: tuple[str, ...]
+
+
+OrderedReplies = tuple[tuple[str, int, bytes], ...]
+
+
+def _ordered_replies(replies: Mapping[str, bytes]) -> OrderedReplies:
+    members = MEMBERS
+    if set(replies) != {member for member, _ in members}:
+        raise EntryBlocked("missing_proposal", "expected a response from every desk member")
+    return tuple((member, cap, bytes(replies[member])) for member, cap in members)
 
 
 def select_proposal(
     replies: Mapping[str, bytes], contract: str, end: datetime
 ) -> tuple[str, Proposal] | None:
     """Validate every member before selecting by the fixed desk priority."""
-    if set(replies) != {member for member, _ in MEMBERS}:
-        raise EntryBlocked("missing_proposal", "expected a response from every desk member")
-    winner = None
-    for member, cap in MEMBERS:
+    candidates = _competing_proposals(_ordered_replies(replies), contract, end)
+    return candidates[0] if candidates else None
+
+
+def _competing_proposals(
+    ordered: OrderedReplies, contract: str, end: datetime
+) -> list[tuple[str, Proposal]]:
+    candidates = []
+    for member, cap, wire in ordered:
         try:
-            proposal = validate(
-                replies[member], EntryContext(contract, f"{member}/{end.isoformat()}", cap)
-            )
+            proposal = validate(wire, EntryContext(contract, f"{member}/{end.isoformat()}", cap))
         except (ValueError, RecursionError) as exc:
             raise EntryBlocked("invalid_proposal", f"{member}: {exc}") from exc
-        if winner is None and proposal.side != "flat":
-            winner = member, proposal
-    return winner
+        if proposal.side != "flat":
+            candidates.append((member, proposal))
+    return candidates
 
 
 def reserve_bar(
@@ -219,13 +234,19 @@ async def decide(
     now, mark = ready()
     if journal.db.execute("SELECT bar FROM b5_cursor WHERE id=1").fetchone() != (close,):
         raise EntryBlocked("replayed_bar", "decision superseded during proposal collection")
-    winner = select_proposal(replies, bar.contract.symbol, bar.end)
-    if winner is None:
-        if policy is not None:
+    ordered = _ordered_replies(replies)
+    bind_episode = None
+    if policy is not None:
+        inputs_sha256 = policy.verify_inputs(journal, bar, ordered)
+        bind_episode = partial(policy.finish, journal, bar, inputs_sha256=inputs_sha256)
+    candidates = _competing_proposals(ordered, bar.contract.symbol, bar.end)
+    if not candidates:
+        if bind_episode is not None:
             with journal.db:
-                policy.finish(journal, bar, None)
-        return Decision(None, None, ())
-    member, proposal = winner
+                bind_episode(None)
+        return Decision(None, None, (), ())
+    member, proposal = candidates[0]
+    skipped = tuple(other for other, _ in candidates[1:])
     legs = stage_proposal(
         journal,
         proposal,
@@ -234,6 +255,6 @@ async def decide(
         mark,
         now,
         margin_cents=FIXTURE_MARGIN,
-        bind_episode=(lambda episode: policy.finish(journal, bar, episode)) if policy else None,
+        bind_episode=bind_episode,
     )
-    return Decision(member, proposal, legs)
+    return Decision(member, proposal, legs, skipped)

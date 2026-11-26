@@ -55,7 +55,7 @@ def offline_package_session(
             journal.db.execute(
                 "CREATE TABLE b2_decisions(digest TEXT PRIMARY KEY NOT NULL "
                 "REFERENCES b2_receipts(digest), bar INTEGER UNIQUE NOT NULL, "
-                "finished INTEGER NOT NULL DEFAULT 0, episode TEXT UNIQUE)"
+                "finished INTEGER NOT NULL DEFAULT 0, episode TEXT UNIQUE, inputs_sha256 TEXT)"
             )
             journal.db.execute("PRAGMA foreign_keys=ON")
         yield journal, JournalVerifier(disposable_signers, journal)

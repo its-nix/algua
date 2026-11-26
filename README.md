@@ -36,7 +36,9 @@ directory's `allowed_signers` file under principal `b2-owner`. Run
 the new journal's lock and publishes `$scratch/package.json`. Inspect the package, then run
 `ssh-keygen -Y sign -f "$disposable_key" -n algua-futures-b2-offline-v1 "$scratch/package.json"`
 in another terminal within 120 seconds. Success reports the SHA-256 of those exact bytes.
-The scratch journal retains the receipt, reserved bar, staged episode and legs for inspection.
+The scratch journal retains the receipt and reserved bar. A finished decision records
+`inputs_sha256` over the member requests, risk caps and exact reply bytes in priority order,
+together with its episode and legs when an entry is selected.
 Each new ceremony requires a fresh journal.
 
 ## Futures qualification
