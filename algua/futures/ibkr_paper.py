@@ -12,6 +12,7 @@ from typing import Any
 from pydantic import AwareDatetime, BaseModel, ConfigDict, PositiveInt
 
 from algua.futures import paper_qualification
+from algua.futures.ibkr_activity import decoded_contract_dispute
 from algua.futures.ibkr_orders import Package, build_orders
 from algua.futures.ibkr_readback import (
     CLIENT_ID,
@@ -117,6 +118,7 @@ def _run(
     defaults = lib.Order()
     known = dict(journal.db.execute("SELECT ref,broker_id FROM acknowledged"))
     conflicts: set[tuple[str, str]] = set()
+    execution_error: EntryBlocked | None = None
     verified = False
 
     def persist_conflicts() -> None:
@@ -132,13 +134,30 @@ def _run(
             if verified:
                 persist_conflicts()
 
+    def inspect_execution(contract: Any, ex: Any) -> None:
+        nonlocal execution_error
+        try:
+            dispute = decoded_contract_dispute(
+                package, legs, known, account, CLIENT_ID, contract, ex
+            )
+        except EntryBlocked as exc:
+            execution_error = exc
+            return
+        if dispute:
+            conflicts.add(dispute)
+            execution_error = EntryBlocked("execution_mismatch", dispute[1])
+            if verified:
+                persist_conflicts()
+
     def check_terms() -> None:
+        if execution_error:
+            raise execution_error
         if conflicts:
             raise EntryBlocked(
                 "order_mismatch", "; ".join(reason for _, reason in sorted(conflicts))
             )
 
-    with inbound(ib, inspect) as tap:
+    with inbound(ib, inspect, inspect_execution) as tap:
         ib.connect(
             "127.0.0.1",
             4002,

@@ -34,7 +34,10 @@ class FakeSession:
         self.next_id = 51
         self.fault = None
         self.wrapper = NS(
-            openOrder=lambda *args: None, openOrderEnd=lambda: None, error=lambda *args: None
+            execDetails=lambda *args: None,
+            openOrder=lambda *args: None,
+            openOrderEnd=lambda: None,
+            error=lambda *args: None,
         )
         self.client = NS(
             clientId=71,
@@ -89,6 +92,8 @@ class FakeSession:
     positions = reqPositions
 
     def reqExecutions(self):
+        for row in self.executions:
+            self.client.decoder.wrapper.execDetails(75, row.contract, row.execution)
         return self.executions
 
     def fills(self):
@@ -727,3 +732,119 @@ def test_first_broker_echo_dispute_precedes_acknowledgement(desk):
     broker.fault = None
     invoke(error="unreconciled")
     assert len(broker.sent) == 2 and all(not order.transmit for order in broker.sent)
+
+
+@pytest.mark.parametrize("at_connect", [False, True], ids=["requested", "reconnect"])
+@pytest.mark.parametrize("multiplier", ["50", "5"], ids=["disputed", "matching"])
+def test_raw_exec_details_before_wrapper_substitution(desk, monkeypatch, at_connect, multiplier):
+    lib = pytest.importorskip("ib_async")
+    broker, invoke, _ = desk
+    session_type = lib.IB
+    source = session_type()  # Real wrapper, disconnected throughout.
+    monkeypatch.setattr(lib, "IB", lambda: broker)
+    monkeypatch.setattr(ibkr_paper, "_library", lambda: lib)
+    row = _fill_parent(desk, monkeypatch)
+    ex = lib.Execution(**vars(row.execution))
+    trade = lib.Trade(row.contract, broker.sent[0])
+    wrapper = source.wrapper
+    wrapper.permId2Trade[ex.permId] = trade
+    broker.wrapper.execDetails = wrapper.execDetails
+    raw = copy(row.contract)
+    raw.multiplier = multiplier
+
+    def receive(req_id, contract):
+        broker.client.decoder.wrapper.execDetails(req_id, contract, ex)
+        assert wrapper.fills[ex.execId].contract is trade.contract
+        wrapper.commissionReport(lib.CommissionReport(**vars(row.commissionReport)))
+
+    connect = broker.connect
+
+    def reconnect(*args, **kwargs):
+        connect(*args, **kwargs)
+        if at_connect:
+            receive(-1, raw)
+
+    broker.connect = reconnect
+
+    def request():
+        rows = []
+        wrapper.startReq(75, container=rows)
+        receive(75, row.contract if at_connect else raw)
+        wrapper.execDetailsEnd(75)
+        assert rows[0].contract is trade.contract
+        return rows
+
+    broker.reqExecutions = request
+    broker.fills = source.fills
+    if multiplier == "5":
+        assert invoke("--force-close")["observed_legs"] == 5
+    else:
+        invoke("--force-close", error="execution_mismatch")
+        with sqlite3.connect(broker.db) as db:
+            ref, reason = db.execute("SELECT ref,reason FROM disputed").fetchone()
+            assert ref == ex.orderRef and ex.execId in reason and "multiplier='50'" in reason
+            assert db.execute("SELECT count(*) FROM legs WHERE role='F'").fetchone() == (0,)
+        # A new client cache and ordinary callbacks cannot erase the journaled dispute.
+        source = session_type()
+        wrapper = source.wrapper
+        wrapper.permId2Trade[ex.permId] = lib.Trade(row.contract, broker.sent[0])
+        broker.wrapper.execDetails = wrapper.execDetails
+        broker.fills = source.fills
+        raw.multiplier = "5"
+        broker.connect = connect
+        invoke("--force-close", error="unreconciled")
+        assert len(broker.sent) == 4
+
+
+@pytest.mark.parametrize("fault", ["missing_callback", "missing_multiplier", "foreign_identity"])
+def test_unknown_decoded_evidence_blocks_close_without_attributing_dispute(
+    desk, monkeypatch, fault
+):
+    broker, invoke, _ = desk
+    row = _fill_parent(desk, monkeypatch)
+    forwarded = []
+    broker.wrapper.execDetails = lambda *args: forwarded.append(args)
+    raw = copy(row.contract)
+    execution = copy(row.execution)
+    if fault == "missing_multiplier":
+        raw.multiplier = ""
+    if fault == "foreign_identity":
+        execution.acctNumber = "DU9"
+        raw.multiplier = "50"
+
+    def request():
+        if fault != "missing_callback":
+            broker.client.decoder.wrapper.execDetails(75, raw, execution)
+        return [row]
+
+    with monkeypatch.context() as patch:
+        patch.setattr(broker, "reqExecutions", request)
+        invoke("--force-close", error="incomplete_execution")
+    assert forwarded == ([] if fault == "missing_callback" else [(75, raw, execution)])
+    with sqlite3.connect(broker.db) as db:
+        assert db.execute("SELECT * FROM disputed").fetchall() == []
+        assert db.execute("SELECT count(*) FROM legs WHERE role='F'").fetchone() == (0,)
+    assert len(broker.sent) == 4
+    assert invoke("--force-close")["observed_legs"] == 5
+
+
+def test_unverified_reconnect_cannot_persist_decoded_dispute(desk, monkeypatch):
+    broker, invoke, _ = desk
+    row = _fill_parent(desk, monkeypatch)
+    connect = broker.connect
+
+    def reconnect(*args, **kwargs):
+        connect(*args, **kwargs)
+        raw = copy(row.contract)
+        raw.multiplier = "50"
+        broker.client.decoder.wrapper.execDetails(-1, raw, row.execution)
+        broker.accounts = ["DU9"]
+
+    with monkeypatch.context() as patch:
+        patch.setattr(broker, "connect", reconnect)
+        invoke("--force-close", error="paper_identity")
+    with sqlite3.connect(broker.db) as db:
+        assert db.execute("SELECT * FROM disputed").fetchall() == []
+    assert len(broker.sent) == 4
+    broker.accounts = [ACCOUNT]
+    assert invoke("--force-close")["observed_legs"] == 5

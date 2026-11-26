@@ -8,6 +8,44 @@ from algua.futures.journal import Fee, Fill, Leg
 from algua.futures.offline_desk import EntryBlocked
 
 
+def decoded_contract_dispute(
+    package: Package | None,
+    legs: tuple[Leg, ...],
+    known: dict[str, str],
+    account: str,
+    client_id: int,
+    contract: Any,
+    ex: Any,
+) -> tuple[str, str] | None:
+    """Return an attributable dispute, or refuse evidence with uncertain identity."""
+    leg = next((leg for leg in legs if leg.ref == ex.orderRef), None)
+    if (
+        package is None
+        or leg is None
+        or ex.acctNumber != account
+        or ex.clientId != client_id
+        or ex.orderId != package.orders[leg.role]["orderId"]
+        or ex.permId <= 0
+        or known.get(leg.ref, str(ex.permId)) != str(ex.permId)
+        or any(ref != leg.ref and perm == str(ex.permId) for ref, perm in known.items())
+        or not ex.execId
+    ):
+        raise EntryBlocked("incomplete_execution", "unidentified decoded execution")
+    changed = []
+    missing = False
+    for field, intended in package.contract.items():
+        value = getattr(contract, field, None)
+        if value in (None, "", 0):
+            missing = True
+        elif value != intended:
+            changed.append(f"{field}={value!r}")
+    if changed:
+        return leg.ref, f"execution {ex.execId!r} conflicts on {', '.join(changed)}"
+    if missing:
+        raise EntryBlocked("incomplete_execution", "incomplete decoded execution contract")
+    return None
+
+
 def _same_execution(left: Any, right: Any) -> bool:
     # ib_async Execution is a value dataclass. Contract equality only checks conId.
     return left.execution == right.execution and vars(left.contract) == vars(right.contract)

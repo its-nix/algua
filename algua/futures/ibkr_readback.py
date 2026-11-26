@@ -15,9 +15,16 @@ CLIENT_ID = 71
 
 
 class Inbound:
-    """Observe decoded order fields before ib_async merges them into local Trade objects."""
+    """Observe decoded order and execution terms before ib_async substitutes cached values."""
 
-    def __init__(self, wrapper: Any, inspect: Callable[[int | None, Any, Any], None]):
+    def __init__(
+        self,
+        wrapper: Any,
+        inspect: Callable[[int | None, Any, Any], None],
+        inspect_execution: Callable[[Any, Any], None],
+    ):
+        self.inspect_execution = inspect_execution
+        self.execution_ids: set[str] = set()
         self.inspect = inspect
         self.wrapper = wrapper
         self.rows: list[tuple[int, Any, Any, str]] = []
@@ -26,6 +33,11 @@ class Inbound:
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self.wrapper, name)
+
+    def execDetails(self, reqId: int, contract: Any, execution: Any) -> None:
+        self.inspect_execution(contract, execution)
+        self.execution_ids.add(execution.execId)
+        self.wrapper.execDetails(reqId, contract, execution)
 
     def openOrder(self, orderId: int, contract: Any, order: Any, orderState: Any) -> None:
         self.inspect(orderId, contract, order)
@@ -48,9 +60,13 @@ class Inbound:
 
 
 @contextmanager
-def inbound(ib: Any, inspect: Callable[[int | None, Any, Any], None]) -> Iterator[Inbound]:
+def inbound(
+    ib: Any,
+    inspect: Callable[[int | None, Any, Any], None],
+    inspect_execution: Callable[[Any, Any], None],
+) -> Iterator[Inbound]:
     decoder = ib.client.decoder
-    tap = Inbound(decoder.wrapper, inspect)
+    tap = Inbound(decoder.wrapper, inspect, inspect_execution)
     decoder.wrapper = tap
     try:
         yield tap
@@ -204,6 +220,8 @@ def readback(
     }:
         raise EntryBlocked("unreconciled", "positions changed during readback")
     fills, fees = executions(rows, ib.fills(), account, package, by_ref, permanent, CLIENT_ID)
+    if tap.execution_ids != {fill.execution for fill in fills}:
+        raise EntryBlocked("incomplete_execution", "decoded and reconciled executions disagree")
     return Snapshot(account, True, positions, tuple(observed), fills, fees)
 
 
