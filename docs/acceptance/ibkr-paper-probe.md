@@ -1,6 +1,6 @@
 # Offline scenario cards for the week-one IBKR paper probe
 
-**All cases are unrun.** Use these synthetic event sequences for desk review or offline replay against the [protection contract](../contracts/ibkr-broker-protection.md). A later, separately authorized paper probe must replace each assumed broker event with captured evidence. No account, connection or order is needed to use the cards.
+**All broker observations are pending.** The [dated offline results](ibkr-paper-probe-results.md) cover the synthetic variants. Use these synthetic event sequences for desk review or offline replay against the [protection contract](../contracts/ibkr-broker-protection.md). A later, separately authorized paper probe must replace each assumed broker event with captured evidence. No account, connection or order is needed to use the cards.
 
 ## Fixture and verdict
 
