@@ -186,6 +186,8 @@ def capture_paper_session(
         finally:
             decoder.wrapper = original
             session.disconnectedEvent.disconnect(disconnected)
+            if stopped_by is None and not verified():
+                stop("identity_lost")
             record(
                 "end",
                 callback_capture_failed=failure is not None or stopped_by == "identity_lost",

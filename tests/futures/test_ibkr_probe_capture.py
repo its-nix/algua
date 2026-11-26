@@ -105,12 +105,14 @@ def test_disconnect_closes_identity_and_does_not_certify_outage(tmp_path):
         pass
 
 
-def test_identity_change_terminates_capture(tmp_path):
+@pytest.mark.parametrize("final_callback", [True, False])
+def test_identity_change_terminates_capture(tmp_path, final_callback):
     path = tmp_path / "capture.jsonl"
     session = Session(["DU123456"])
     with capture(session, path):
         session.accounts = ["U123456"]
-        session.client.decoder.wrapper.error(2, 999, "from another session", None)
+        if final_callback:
+            session.client.decoder.wrapper.error(2, 999, "from another session", None)
     records = [json.loads(line) for line in path.read_text().splitlines()]
     assert [r["kind"] for r in records] == ["start", "identity_lost", "end"]
     assert records[-1]["callback_capture_failed"] is True
