@@ -8,7 +8,7 @@ from decimal import Decimal
 from algua.futures.market import MES_TICK_SIZE, MESContract, MinuteBar
 from algua.futures.proposal import Proposal
 
-VERSION = "mes-minute-fixture-v1"
+VERSION = "mes-minute-fixture-v2"
 _FEE = Decimal("0.60")
 _TICK_VALUE = Decimal("1.25")
 
@@ -119,6 +119,9 @@ def simulate(
 
         opening, high, low = _ticks(bar.open), _ticks(bar.high), _ticks(bar.low)
         held_at_open = entry is not None
+        timed = bar.start >= session.timed_exit
+        if held_at_open and not timed and (opening > target if long else opening < target):
+            return finish("target", bar.end, Fill(bar.start, target))
         if entry is None:
             through = low < limit if long else high > limit
             if not through:
@@ -126,7 +129,6 @@ def simulate(
             entry = Fill(bar.start, limit)
             held_at_open = opening < limit if long else opening > limit
 
-        timed = bar.start >= session.timed_exit
         adverse = opening if timed else (low if long else high)
         stop_hit = adverse <= stop if long else adverse >= stop
         if stop_hit:

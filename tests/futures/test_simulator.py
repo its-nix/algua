@@ -49,13 +49,33 @@ def test_next_bar_ambiguous_bracket_replay(proposal, exit_ticks):
     result = run(proposal, path)
     assert result == run(proposal, iter(path))
     assert result.key == ("row", "signal")
-    assert result.version == "mes-minute-fixture-v1"
+    assert result.version == "mes-minute-fixture-v2"
     assert result.eligible_at == result.entry.minute == result.exit.minute == START
     assert result.outcome == "stop"
     assert (result.entry.ticks, result.exit.ticks) == (400, exit_ticks)
     assert result.gross_dollars == Decimal("-11.25")
     assert result.fees == Decimal("1.20")
     assert result.net_dollars == Decimal("-12.45")
+
+
+@pytest.mark.parametrize(
+    ("proposal", "opening", "outcome", "exit_ticks", "net"),
+    [
+        (LONG, 410, "target", 408, "8.80"),
+        (SHORT, 390, "target", 392, "8.80"),
+        (LONG, 408, "stop", 391, "-12.45"),
+        (SHORT, 392, "stop", 409, "-12.45"),
+    ],
+)
+def test_resting_bracket_open_before_ambiguous_range(proposal, opening, outcome, exit_ticks, net):
+    path = [bar(0, high=401, low=399), bar(1, opening, high=410, low=390)]
+    result = run(proposal, path)
+    assert result.entry.minute == path[0].start
+    assert result.entry.ticks == 400
+    assert result.outcome == outcome
+    assert result.exit.minute == path[1].start
+    assert result.exit.ticks == exit_ticks
+    assert result.net_dollars == Decimal(net)
 
 
 @pytest.mark.parametrize(("proposal", "gap", "ticks"), [(LONG, 380, 379), (SHORT, 420, 421)])
