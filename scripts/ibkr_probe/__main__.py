@@ -4,6 +4,8 @@ import argparse
 import json
 from collections import Counter
 
+from .coverage import discrepancies, required, selected
+from .expectations import assess
 from .replay import replay
 from .scenarios import scenarios
 
@@ -18,27 +20,32 @@ def main() -> int:
         args, unknown = parser.parse_known_args()
         if unknown:
             raise ValueError("unrecognized arguments")
+        filters = (args.case, args.variant, args.side)
+        expected = required(filters)
+        if not expected:
+            raise ValueError("no matching synthetic variant")
         results = []
+        observed = []
         for trace in scenarios():
-            if any(
-                getattr(args, k) and getattr(args, k) != trace[k]
-                for k in ("case", "side", "variant")
-            ):
+            key = (trace["case"], trace["variant"], trace["side"])
+            if not selected(key, filters):
+                continue
+            observed.append(key)
+            if key not in expected:
                 continue
             result = replay(trace)
-            result["expected_verdict"] = trace["expected_verdict"]
-            result["matched_expectation"] = (
-                result["verdict"] == trace["expected_verdict"] and result["response"] != "fail"
+            verdict, errors = assess(trace, result)
+            result.update(
+                expected_verdict=verdict, expectation_errors=errors, matched_expectation=not errors
             )
             if args.include_trace:
                 result["trace"] = trace
             results.append(result)
-        if not results:
-            raise ValueError("no matching synthetic variant")
+        coverage = discrepancies(expected, observed)
     except (ValueError, argparse.ArgumentError) as exc:
         print(json.dumps({"source": "simulated", "error": str(exc)}))
         return 2
-    passed = all(r["matched_expectation"] for r in results)
+    passed = not any(coverage.values()) and all(r["matched_expectation"] for r in results)
     print(
         json.dumps(
             {
@@ -46,6 +53,7 @@ def main() -> int:
                 "paper_capture": "unrun",
                 "harness": "pass" if passed else "fail",
                 "simulated_verdicts": dict(Counter(r["verdict"] for r in results)),
+                "coverage_errors": coverage,
                 "results": results,
             }
         )
