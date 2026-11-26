@@ -243,7 +243,7 @@ crosswalk was established. [Databento licensing guidance](https://databento.com/
 
 ### Missing inputs before producing the private quote CSV
 
-- **Session ledger, May 2019 through November 2026.** Reconcile every date in
+- **Session ledger, May 2019 through November 2026.** The [partial quote calendar](mes-calendar/README.md) records sourced matching intervals, split trade dates and the remaining gaps by partition. Reconcile every date in
   each partition to a CME Globex MES or applicable U.S. equity-index schedule:
   closed, or exchange trade date plus each matching interval, open, halt, reopen
   and final close in Chicago time. Include holiday carryovers, early closes,
