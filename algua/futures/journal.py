@@ -66,7 +66,7 @@ class Journal:
         self.db = db
         self.account = account
         self._last_recovery: Recovery | None = None
-        self._exposed: Leg | None = None
+        self._closeable_stop: Leg | None = None
 
     @property
     def last_recovery(self) -> Recovery | None:
@@ -79,7 +79,7 @@ class Journal:
 
     def _consume_snapshot(self) -> None:
         self._last_recovery = None
-        self._exposed = None
+        self._closeable_stop = None
 
     def change_package(self, package: str) -> None:
         if not (self._last_recovery and self._last_recovery.quiescent) or not package:
@@ -147,7 +147,7 @@ class Journal:
                 role,
                 -side,
                 p.ref,
-                episode + "/G",
+                f"probe-{episode}",
                 price,
                 None,
                 release,
@@ -162,19 +162,24 @@ class Journal:
         self._record(legs)
         return legs
 
+    @property
+    def closeable_episode(self) -> str | None:
+        """Episode whose reconciled resting stop can be joined by one close."""
+        return self._closeable_stop.episode if self._closeable_stop is not None else None
+
     def force_close(self, episode: str) -> Leg:
         """Journal one synthetic late join only after matching open exposure and all exits."""
-        p = self._exposed
-        if p is None or p.episode != episode:
+        stop = self._closeable_stop
+        if stop is None or stop.episode != episode:
             raise ValueError("forced close unresolved or exposure unverified")
         leg = Leg(
             episode + "/F",
             episode,
-            p.contract,
+            stop.contract,
             "F",
-            -p.side,
+            stop.side,
             None,
-            episode + "/G",
+            stop.group,
             None,
             None,
             None,
@@ -189,7 +194,7 @@ class Journal:
             return self._last_recovery
         with self.db:
             result, exposed = self._reconcile(snapshot)
-        self._exposed = exposed
+        self._closeable_stop = exposed
         self._last_recovery = result
         return result
 
@@ -244,11 +249,11 @@ class Journal:
                     problems.add("unverified protection " + episode)
                 close_ref = episode + "/F"
                 if exposed_qty and close_ref not in legs and close_ref not in observed_refs:
-                    exposed = parent
+                    exposed = legs.get(episode + "/S")
             elif parent_state in TERMINAL and "working" in (*children, status.get(episode + "/F")):
                 problems.add("working orphaned exit " + episode)
         reconcile_positions(self.db, snapshot.positions, positions, problems)
-        if problems:
+        if problems or (exposed is not None and self.at_risk_contracts() != 1):
             exposed = None
         problems.update(accounting)
         idle = (

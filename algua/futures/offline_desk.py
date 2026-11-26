@@ -17,7 +17,8 @@ MAX_MARK_AGE = 60
 
 
 class EntryBlocked(ValueError):
-    def __init__(self, code: str, detail: str):
+    def __init__(self, code: str, detail: str, *, incident: dict[str, str] | None = None):
+        self.incident = incident
         self.code = code
         super().__init__(detail)
 
@@ -38,7 +39,14 @@ def context(member: str, cap: int, bar: MinuteBar) -> EntryContext:
     return EntryContext(bar.contract.symbol, f"{member}/{bar.end.isoformat()}", cap)
 
 
-def observe(journal: Journal, session: MarketSession, event: Observation, now: int) -> AccountMark:
+def observe(
+    journal: Journal,
+    session: MarketSession,
+    event: Observation,
+    now: int,
+    *,
+    send_close: Callable[[Leg], None] | None = None,
+) -> AccountMark:
     """Handle account events and deadline checks independently of worker responses."""
     if journal.account != ACCOUNT:
         raise EntryBlocked("wrong_account", "expected the synthetic desk journal")
@@ -61,7 +69,21 @@ def observe(journal: Journal, session: MarketSession, event: Observation, now: i
     if "stale" in result.breaches:
         raise EntryBlocked("stale_mark", "stale synthetic account observation")
     if result.breaches:
-        raise EntryBlocked("account_limit", ", ".join(result.breaches))
+        detail = ", ".join(result.breaches)
+        episode = journal.closeable_episode
+        if "daily" in result.observed and episode is not None and send_close is not None:
+            leg = journal.force_close(episode)
+            incident = {"limit": "daily", "episode": episode, "close_ref": leg.ref}
+            try:
+                send_close(leg)
+            except Exception as exc:
+                raise EntryBlocked(
+                    "close_send_unknown", detail, incident=incident | {"dispatch": "unknown"}
+                ) from exc
+            raise EntryBlocked(
+                "account_limit", detail, incident=incident | {"dispatch": "awaiting_evidence"}
+            )
+        raise EntryBlocked("account_limit", detail)
     if now >= session.flat_check.timestamp() and not recovery.quiescent:
         raise EntryBlocked("flat_deadline", "account not quiescent at the flat check")
     return mark
@@ -79,6 +101,8 @@ async def decide(
     bar: MinuteBar,
     collect: Callable[[], Awaitable[Mapping[str, bytes]]],
     latest: Callable[[], tuple[int, Observation]],
+    *,
+    send_close: Callable[[Leg], None] | None = None,
 ) -> Decision:
     """Consume a single closed-bar decision under B4's account lock, before staging."""
     if journal.account != ACCOUNT:
@@ -99,7 +123,7 @@ async def decide(
             raise EntryBlocked("stale_bar", "decision bar is unclosed or superseded")
         if now >= session.entry_cutoff.timestamp():
             raise EntryBlocked("entry_cutoff", "session entry window closed")
-        mark = observe(journal, session, event, now)
+        mark = observe(journal, session, event, now, send_close=send_close)
         if not (journal.last_recovery and journal.last_recovery.quiescent):
             raise EntryBlocked("exposure", "slot occupied by exposure or working orders")
         return now, mark

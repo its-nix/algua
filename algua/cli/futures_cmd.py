@@ -27,6 +27,13 @@ def synthetic_smoke(
                 "code": exc.code,
                 "error": str(exc),
                 "retryable": False,
+                "broker_connection": "pending",
+                "broker_qualification": "pending",
+                "paper_exit_race_evidence": "pending",
+                "live_commissioning": "pending",
+                "broker_sends": 0,
+                "evidence_admitted": False,
+                **({"incident": exc.incident} if exc.incident else {}),
             }
         )
         raise typer.Exit(1) from exc

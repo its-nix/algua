@@ -22,6 +22,9 @@ temporary journal for the named synthetic account, two fixed-priority B3 wire pr
 an H1 fixture session and H3-generated broker events. The JSON reports decision and fill
 minutes, staged protection, final reconciliation and fee-adjusted cents. Use
 `--scenario gap_stop` for an adverse opening gap or `--session 2025-01-09` for an early close.
+Use `--scenario daily_limit` to exercise a $400 daily-limit breach with resting protection.
+The command exits 1 and reports the episode, committed close reference and synthetic dispatch
+state in its JSON incident. Paper exit races and live commissioning still require venue evidence.
 With `--worker-image sha256:…`, B3 runs the bundled fixture strategies in a reviewed local
 worker image. Each run uses a synthetic clock and explicitly trusted generated bars.
 Broker connection and qualification remain pending. These runs produce no admission evidence.

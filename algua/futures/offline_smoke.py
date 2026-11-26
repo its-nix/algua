@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from typing import Literal
 
 from algua.futures import synthetic_worker
-from algua.futures.journal import Fee, Fill, Order, Snapshot, paper_journal
+from algua.futures.journal import Fee, Fill, Leg, Order, Snapshot, paper_journal
 from algua.futures.market import MES_TICK_SIZE, MarketSession, MinuteBar, fixture_schedule
 from algua.futures.offline_desk import (
     ACCOUNT,
@@ -87,7 +87,7 @@ async def fixture_replies(bar: MinuteBar, folder: Path, image: str | None) -> di
     return replies
 
 
-Scenario = Literal["timed_exit", "gap_stop"]
+Scenario = Literal["timed_exit", "gap_stop", "daily_limit"]
 
 
 def smoke(day: date, image: str | None = None, scenario: Scenario = "timed_exit") -> dict:
@@ -98,6 +98,7 @@ def smoke(day: date, image: str | None = None, scenario: Scenario = "timed_exit"
     with TemporaryDirectory(prefix="algua-b5-") as directory:
         folder = Path(directory)
         with paper_journal(folder / "synthetic.sqlite", ACCOUNT) as journal:
+            sent: list[Leg] = []
             opening = Observation(empty, now, 24000)
             selected = asyncio.run(
                 decide(
@@ -105,6 +106,7 @@ def smoke(day: date, image: str | None = None, scenario: Scenario = "timed_exit"
                     decision,
                     lambda: fixture_replies(decision, folder, image),
                     lambda: (now, opening),
+                    send_close=sent.append,
                 )
             )
             member, proposal, legs = selected.member, selected.proposal, selected.legs
@@ -112,7 +114,7 @@ def smoke(day: date, image: str | None = None, scenario: Scenario = "timed_exit"
                 raise ValueError("expected a fixture entry")
             working = tuple(Order(leg, "working", "synthetic/" + leg.ref) for leg in legs)
             ack = replace(empty, orders=working)
-            observe(journal, session, Observation(ack, now, 24000), now)
+            observe(journal, session, Observation(ack, now, 24000), now, send_close=sent.append)
 
             # Generate broker reports from H3 only AFTER journal intent. The first
             # trade-through is on the next minute. The resting timed child exits unaided.
@@ -153,9 +155,18 @@ def smoke(day: date, image: str | None = None, scenario: Scenario = "timed_exit"
                 (entry,),
                 (Fee(entry.execution, 60),),
             )
+            if scenario == "daily_limit":
+                # Inject an adverse quote while the entry is filled and all exits still rest.
+                stamp = int(following[0].end.timestamp())
+                observe(
+                    journal, session, Observation(held, stamp, 23670), stamp, send_close=sent.append
+                )
+                raise ValueError("daily limit fixture did not block the desk")
             for bar in following[:-1]:
                 stamp = int(bar.end.timestamp())
-                observe(journal, session, Observation(held, stamp, 24000), stamp)
+                observe(
+                    journal, session, Observation(held, stamp, 24000), stamp, send_close=sent.append
+                )
             exit_leg = next(leg for leg in legs if leg.role == exit_role)
             exit_fill = Fill("synthetic-exit", exit_leg.ref, episode.exit.ticks, 2)
             terminal = Snapshot(
@@ -176,7 +187,13 @@ def smoke(day: date, image: str | None = None, scenario: Scenario = "timed_exit"
                 int(episode.terminal_at.timestamp()),
                 int(session.flat_check.timestamp()),
             ):
-                observe(journal, session, Observation(terminal, stamp, 24000), stamp)
+                observe(
+                    journal,
+                    session,
+                    Observation(terminal, stamp, 24000),
+                    stamp,
+                    send_close=sent.append,
+                )
             return {
                 "mode": "synthetic_offline",
                 "account": ACCOUNT,

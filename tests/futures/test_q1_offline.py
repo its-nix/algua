@@ -1,11 +1,13 @@
 """PRD §16.5 cases 1–2 at the B5 decision and observation boundaries.
 
-Orders and fills below are synthetic account evidence. No send or matching engine.
+Orders, fills and the protective-close transport are local synthetic fixtures.
 """
 
 import asyncio
 import multiprocessing
 import signal
+import sqlite3
+from contextlib import closing
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
@@ -35,8 +37,10 @@ def decision(journal, folder, bar=BAR, snapshot=EMPTY):
     )
 
 
-def report(journal, snapshot, stamp, ticks=24000):
-    return observe(journal, SESSION, Observation(snapshot, stamp, ticks), stamp)
+def report(journal, snapshot, stamp, ticks=24000, send_close=None):
+    return observe(
+        journal, SESSION, Observation(snapshot, stamp, ticks), stamp, send_close=send_close
+    )
 
 
 def working(legs):
@@ -261,16 +265,33 @@ def test_adverse_history_blocks_admission_across_restart(tmp_path, fault):
             journal.force_close(orders[0].leg.episode)
 
 
-def test_daily_limit_close_rejected_while_stop_rests(tmp_path):
+@pytest.mark.parametrize("legacy", [False, True])
+def test_daily_limit_close_rejected_while_stop_rests(tmp_path, legacy):
     with paper_journal(tmp_path / "desk", ACCOUNT) as journal:
         legs = decision(journal, tmp_path).legs
+        group = f"probe-{legs[0].episode}"
+        if legacy:
+            # A pre-B1-alignment journal may still own live synthetic protection.
+            group = legs[0].episode + "/G"
+            with journal.db:
+                journal.db.execute("UPDATE legs SET grp=? WHERE role!='P'", (group,))
+            legs = tuple(replace(leg, group=group) if leg.parent else leg for leg in legs)
         orders = working(legs)
         held = execution(replace(EMPTY, orders=orders), orders[0], 1)
+        sent = []
         with pytest.raises(EntryBlocked, match="daily") as limit:
-            report(journal, held, NOW + 1, ticks=23670)
+            report(journal, held, NOW + 1, ticks=23670, send_close=sent.append)
         assert limit.value.code == "account_limit"
-        # B5 reports the breach. Drive B4's close intent explicitly.
-        forced = journal.force_close(legs[0].episode)
+        (forced,) = sent
+        assert limit.value.incident == {
+            "limit": "daily",
+            "episode": forced.episode,
+            "close_ref": forced.ref,
+            "dispatch": "awaiting_evidence",
+        }
+        assert forced.group == legs[1].group == legs[2].group == legs[3].group
+        assert forced.group == group and forced.oca_type == 1
+        assert forced.parent is None and forced.transmit and forced.side == -legs[0].side
         rejected = replace(held, orders=(*held.orders, Order(forced, "rejected", forced.ref)))
         with pytest.raises(EntryBlocked, match="rejected"):
             report(journal, rejected, NOW + 2)
@@ -280,3 +301,77 @@ def test_daily_limit_close_rejected_while_stop_rests(tmp_path):
     with paper_journal(tmp_path / "desk", ACCOUNT) as journal:
         blocked_decision(journal, tmp_path, stop_won, "unreconciled", "rejected")
         assert journal.at_risk_contracts() == 0
+
+
+@pytest.mark.parametrize("unknown", [True, False])
+def test_close_dispatch_reserved_before_send_and_never_retried(tmp_path, unknown):
+    path = tmp_path / "desk"
+    sent = []
+    with paper_journal(path, ACCOUNT) as journal:
+        orders = working(decision(journal, tmp_path).legs)
+        held = execution(replace(EMPTY, orders=orders), orders[0], 1)
+
+        def transport(leg):
+            with closing(sqlite3.connect(path)) as reader:
+                assert reader.execute("SELECT ref FROM legs WHERE role='F'").fetchall() == [
+                    (leg.ref,)
+                ]
+            sent.append(leg)
+            if unknown:
+                raise TimeoutError
+
+        # Stressed-only daily breach blocks entries without requesting an exit.
+        with pytest.raises(EntryBlocked, match="daily"):
+            report(journal, held, NOW + 1, ticks=23700, send_close=transport)
+        assert sent == []
+        with pytest.raises(EntryBlocked) as failure:
+            asyncio.run(
+                decide(
+                    journal,
+                    NEXT,
+                    lambda: fixture_replies(NEXT, tmp_path, None),
+                    lambda: (NOW + 60, Observation(held, NOW + 60, 23670)),
+                    send_close=transport,
+                )
+            )
+        assert failure.value.code == ("close_send_unknown" if unknown else "account_limit")
+        assert failure.value.incident["dispatch"] == ("unknown" if unknown else "awaiting_evidence")
+        (forced,) = sent
+        with pytest.raises(EntryBlocked, match="unresolved leg"):
+            report(journal, held, NOW + 61, ticks=23670, send_close=transport)
+
+    with paper_journal(path, ACCOUNT) as journal:
+        with pytest.raises(EntryBlocked, match="unresolved leg"):
+            report(journal, held, NOW + 62, ticks=23670, send_close=sent.append)
+        joined = replace(held, orders=(*held.orders, *working((forced,))))
+        with pytest.raises(EntryBlocked, match="daily"):
+            report(journal, joined, NOW + 63, ticks=23670, send_close=sent.append)
+        terminal = finish(execution(joined, joined.orders[-1], 2))
+        with pytest.raises(EntryBlocked, match="daily"):
+            report(journal, terminal, NOW + 64, send_close=sent.append)
+        assert journal.last_recovery.quiescent and sent == [forced]
+
+
+@pytest.mark.parametrize("fault", ["missing_fee", "position", "protection", "stale"])
+def test_unverified_daily_breach_cannot_dispatch(tmp_path, fault):
+    with paper_journal(tmp_path / "desk", ACCOUNT) as journal:
+        orders = working(decision(journal, tmp_path).legs)
+        held = execution(replace(EMPTY, orders=orders), orders[0], 1)
+        if fault == "missing_fee":
+            held = replace(held, fees=())
+        elif fault == "position":
+            held = replace(held, positions={})
+        elif fault == "protection":
+            held = replace(held, orders=held.orders[:-1])
+        sent = []
+        stamp = NOW + 1
+        with pytest.raises(EntryBlocked) as failure:
+            observe(
+                journal,
+                SESSION,
+                Observation(held, stamp, 23670),
+                stamp + (61 if fault == "stale" else 0),
+                send_close=sent.append,
+            )
+        assert failure.value.code == ("stale_mark" if fault == "stale" else "unreconciled")
+        assert not sent and not journal.db.execute("SELECT 1 FROM legs WHERE role='F'").fetchall()
