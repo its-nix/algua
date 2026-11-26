@@ -131,6 +131,7 @@ class FakeSession:
             remaining=1,
             filled=0,
             whyHeld="",
+            mktCapPrice=0.0,
             permId=order.permId,
             clientId=order.clientId,
             orderId=order.orderId,
@@ -602,6 +603,29 @@ def test_close_requires_role_specific_status(exposed, role, field, value):
     broker, invoke = exposed
     trade = next(t for t in broker.opens if t.order.orderRef.endswith("/" + role))
     setattr(trade.orderStatus, field, value)
+    invoke("--force-close", error="order_mismatch")
+    assert len(broker.sent) == 4
+
+
+@pytest.mark.parametrize("role", ["S", "L", "T"])
+def test_price_capped_exit_blocks_close_until_neutral_status(exposed, role):
+    broker, invoke = exposed
+    status = next(t.orderStatus for t in broker.opens if t.order.orderRef.endswith("/" + role))
+    status.mktCapPrice = 6000.25
+    invoke("--force-close", error="order_mismatch")
+    assert len(broker.sent) == 4
+    status.mktCapPrice = 0.0
+    assert invoke("--force-close")["observed_legs"] == 5
+
+
+@pytest.mark.parametrize("cap", ["missing", False, None, "0", float("nan"), float("inf"), -0.25])
+def test_invalid_or_missing_exit_cap_blocks_close(exposed, cap):
+    broker, invoke = exposed
+    stop = broker.opens[0].orderStatus
+    if cap == "missing":
+        del stop.mktCapPrice
+    else:
+        stop.mktCapPrice = cap
     invoke("--force-close", error="order_mismatch")
     assert len(broker.sent) == 4
 

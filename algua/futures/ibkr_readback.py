@@ -188,8 +188,12 @@ def identified_conflicts(
 def _exit_eligible(
     leg: Leg, status: Any, state: str, perm_id: int, fields: Fields, now: datetime
 ) -> bool:
+    # ib_async 2.1.0 OrderStatus uses 0.0 for an uncapped order.
+    cap = getattr(status, "mktCapPrice", None)
     if (
-        status.status != state
+        type(cap) not in (int, float)
+        or cap != 0.0
+        or status.status != state
         or status.permId != perm_id
         or status.clientId != CLIENT_ID
         or status.orderId != fields["orderId"]
