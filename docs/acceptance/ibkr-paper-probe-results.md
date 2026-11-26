@@ -40,3 +40,48 @@ uv run --offline --locked python -m scripts.ibkr_probe.intake /path/to/capture.j
 ```
 
 Exit 0 means the supported tap format has a complete start/end envelope and no recorded interruption. Exit 1 covers invalid, unreadable or interrupted captures. Counts cover only the validated prefix and exclude the intended package. The source is the file's declaration. Receipt times describe arrival at the decoder. Account-scoped callbacks can concern other episodes. Status, fee, error and boundary callbacks require correlation, even when an ID matches an intended order. Neither a snapshot-end callback nor a clean end establishes session coverage. The summary omits raw payloads, paths, free text and IDs and always leaves the construction unassessed.
+
+## Attended B1/B5 paper adapter
+
+`algua futures ibkr-paper` opens one session to the local paper Gateway at
+`127.0.0.1:4002` with client ID 71. It requires the operator to independently enroll
+the intended account in `ALGUA_IBKR_PAPER_ACCOUNT`. The Gateway must identify that
+exact DU account as its sole managed account. Use a dedicated paper account and one
+executor. Configure Gateway master-client visibility for ID 71 and confirm account-wide
+execution coverage during paper acceptance. The optional client can be supplied with
+`uv run --locked --with ib_async==2.1.0 algua futures ibkr-paper --help`.
+
+| Invocation | Effect |
+|---|---|
+| No action option | Reconcile account-wide positions, open and completed orders, executions and USD commissions. Return observed leg states and journal quiescence. |
+| `--proposal FILE` | Consume the latest closed minute, validate all member proposals, qualify the dated MES contract, stress the account mark and stage one bracket. Read back after dispatch. |
+| `--force-close` | Reconcile first. A confirmed one-contract position with its three resting exits can issue one journaled market close in their block-mode OCA group. |
+
+The proposal file is trusted executor input. Supply integer `con_id`, canonical MES
+`symbol`, ISO dates for `expiry`, `roll_date` and `trade_date`, and explicitly zoned
+`opens_at`, `closes_at` and `bar_end` from the dated exchange schedule and observed
+minute. Supply cumulative integer `net_transfers_cents` and `outside_costs_cents`.
+The `replies` object maps each desk member (`primary`, `secondary`) to its literal
+version-1 proposal JSON string. Each episode is the member name, a slash and the
+minute end in UTC ISO format with the `+00:00` offset. A fresh USD net liquidation
+read supplies equity. The experiment uses the integrated desk's one-contract stress
+allowances. Deployment still requires qualified margin and continuous account marks.
+
+The journal under `~/.algua/ibkr-paper/` owns one experimental package for the
+enrolled account across invocations. Keep it through recovery. A timeout or failed
+post-send readback can leave orders working. Inspect the readback and the Gateway
+under attendance. There is no automatic resend or independent flatten. Missing
+history, a completed order without a previously matched permanent ID, an ambiguous
+execution sequence or an outstanding commission blocks reconciliation. The command
+exits after each readback. Continuous monitoring and multi-episode operation remain
+future B5 work.
+
+**Actual paper proof remains pending for all P01–P13.** The CLI contract tests use a
+fake session. Separately authorized sessions must capture the real Gateway version,
+presets, identity, dated conId and effective terms. Verify held children and exit
+eligibility before and after the parent fill and establish server-side GAT through
+an outage. Record forced-close races, child rejection, pending cancellation, delayed
+fills and fees, restart and early close through terminal sibling states and a flat
+position. Retain the private broker traces and independent outage timing. A successful
+readback records a snapshot. It cannot establish continuous protection, a clean
+paper session or readiness for live commissioning.

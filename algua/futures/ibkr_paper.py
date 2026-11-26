@@ -1,0 +1,251 @@
+"""Attended one-package MES paper adapter. Each send requires an explicit paper action."""
+
+import json
+import os
+import re
+from dataclasses import asdict
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
+from typing import Any
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, PositiveInt, StrictInt
+
+from algua.futures.account import AccountMark
+from algua.futures.ibkr_orders import Package, build_orders
+from algua.futures.ibkr_readback import CLIENT_ID, check_session, inbound, readback
+from algua.futures.journal import Journal, Leg, paper_journal
+from algua.futures.market import MarketSession, MESContract, closed_minute_cutoff
+from algua.futures.offline_desk import EntryBlocked, reserve_bar, select_proposal, stage_proposal
+
+
+class PaperBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    con_id: PositiveInt
+    symbol: str
+    expiry: date
+    roll_date: date
+    trade_date: date
+    opens_at: AwareDatetime
+    closes_at: AwareDatetime
+    bar_end: AwareDatetime
+    # Preserve each member's literal wire message for the desk's strict validator.
+    replies: dict[str, str]
+    net_transfers_cents: StrictInt
+    outside_costs_cents: StrictInt
+
+    def session(self) -> MarketSession:
+        return MarketSession(
+            self.trade_date,
+            self.opens_at,
+            self.closes_at,
+            MESContract(self.symbol, self.expiry, self.roll_date),
+        )
+
+
+def _library() -> Any:
+    try:
+        if version("ib_async") == "2.1.0":
+            import ib_async
+
+            return ib_async
+    except (ImportError, PackageNotFoundError):
+        pass
+    raise EntryBlocked("paper_dependency", "paper adapter requires ib_async==2.1.0")
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _window(batch: PaperBatch, session: MarketSession) -> None:
+    now = _now()
+    if (
+        not session.allows_entry(now)
+        or batch.bar_end <= session.opens_at
+        or batch.bar_end != closed_minute_cutoff(now)
+    ):
+        raise EntryBlocked("stale_bar", "expected latest closed minute in the dated entry window")
+
+
+def _journal_path(account: str) -> Path:
+    folder = Path.home() / ".algua" / "ibkr-paper"
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return folder / (account + ".sqlite")
+
+
+def _expected(journal: Journal) -> tuple[Package | None, tuple[Leg, ...]]:
+    legs = tuple(Leg(*row) for row in journal.db.execute("SELECT * FROM legs ORDER BY rowid"))
+    saved = journal.db.execute("SELECT package FROM desk").fetchone()[0]
+    if not legs and not saved:
+        return None, ()
+    if not saved or len(legs) not in {4, 5}:
+        raise EntryBlocked("unresolved_intent", "incomplete journaled paper package")
+    values = json.loads(saved)
+    return Package(
+        values["contract"],
+        values["orders"],
+        datetime.fromisoformat(values["deadline"]),
+        datetime.fromisoformat(values["release"]),
+    ), legs
+
+
+def _persist(journal: Journal, package: Package) -> None:
+    with journal.db:
+        journal.db.execute(
+            "UPDATE desk SET package=?",
+            (json.dumps(asdict(package), default=lambda d: d.isoformat()),),
+        )
+
+
+def _run(
+    ib: Any, lib: Any, account: str, journal: Journal, batch: PaperBatch | None, force_close: bool
+) -> dict:
+    with inbound(ib) as tap:
+        package, legs = _expected(journal)
+
+        def reconcile() -> dict:
+            known = dict(journal.db.execute("SELECT ref,broker_id FROM acknowledged"))
+            snapshot = readback(ib, account, tap, package, legs, known)
+            result = journal.reconcile(snapshot)
+            if result.problems:
+                raise EntryBlocked("unreconciled", "incomplete or contradictory package readback")
+            return {
+                "mode": "ibkr_paper",
+                "observed_legs": len(snapshot.orders),
+                "orders": {order.leg.role: order.status for order in snapshot.orders},
+                "quiescent": result.quiescent,
+                "executions": len(snapshot.fills),
+                "commission_cents": sum(fee.cents for fee in snapshot.fees),
+                "evidence_admitted": False,
+            }
+
+        def send(contract: Any, fields: dict) -> None:
+            check_session(ib, account, tap)
+            if fields["account"] != account:
+                raise EntryBlocked("paper_identity", "order account differs from enrolled account")
+            try:
+                ib.placeOrder(contract, lib.Order(**fields))
+            except Exception as exc:
+                raise EntryBlocked(
+                    "send_unknown", "paper submission outcome requires readback"
+                ) from exc
+
+        state = reconcile()
+        if force_close:
+            episode = journal.closeable_episode
+            if package is None or episode is None:
+                raise EntryBlocked("close_blocked", "no verified open episode with resting exits")
+            leg = journal.force_close(episode)
+            legs = (*legs, leg)
+            fields = package.orders["F"]
+            fields["orderId"] = ib.client.getReqId()
+            fields["orderRef"] = leg.ref
+            _persist(journal, package)
+            send(lib.Contract(**package.contract), fields)
+            state = reconcile()
+        if batch is None:
+            return state
+        if legs:
+            raise EntryBlocked("occupied", "attended paper experiment already has an intent")
+        session = batch.session()
+        _window(batch, session)
+        reserve_bar(journal, int(batch.bar_end.timestamp()))
+        selection = select_proposal(
+            {k: v.encode() for k, v in batch.replies.items()},
+            batch.symbol,
+            batch.bar_end.astimezone(UTC),
+        )
+        if selection is None:
+            return {"mode": "ibkr_paper", "submitted": 0, "evidence_admitted": False}
+        member, proposal = selection
+        start = ib.client.getReqId()
+        package = build_orders(
+            proposal.episode,
+            proposal.side,
+            batch.trade_date,
+            batch.closes_at,
+            account=account,
+            con_id=batch.con_id,
+            expiry=batch.expiry,
+            first_order_id=start,
+        )
+        # Reserve every wire ID before issuing additional requests on the same client.
+        ib.client.updateReqId(start + 5)
+        contract = lib.Contract(**package.contract)
+        details = ib.reqContractDetails(contract)
+        if (
+            len(details) != 1
+            or any(getattr(details[0].contract, k) != v for k, v in package.contract.items())
+            or details[0].minTick != 0.25
+        ):
+            raise EntryBlocked("wrong_contract", "dated CME MES contract unconfirmed")
+        at = int(_now().timestamp())
+        equity = [
+            Decimal(row.value) * 100
+            for row in ib.accountSummary(account)
+            if row.account == account and row.tag == "NetLiquidation" and row.currency == "USD"
+        ]
+        if len(equity) != 1 or not equity[0].is_finite() or equity[0] != int(equity[0]):
+            raise EntryBlocked("account_mark", "expected one USD net liquidation mark in cents")
+        reconcile()
+        _window(batch, session)
+        mark = AccountMark(
+            batch.trade_date,
+            at,
+            int(equity[0]),
+            batch.net_transfers_cents,
+            batch.outside_costs_cents,
+        )
+        legs = stage_proposal(
+            journal, proposal, session, batch.con_id, mark, int(_now().timestamp())
+        )
+        for leg in legs:
+            fields = package.orders[leg.role]
+            fields["orderRef"] = leg.ref
+            if leg.price_ticks is not None:
+                fields["auxPrice" if leg.role == "S" else "lmtPrice"] = leg.price_ticks / 4
+        package.orders["P"]["goodTillDate"] = session.entry_expiry.strftime("%Y%m%d %H:%M:%S UTC")
+        _persist(journal, package)
+        for leg in legs:
+            _window(batch, session)
+            send(contract, package.orders[leg.role])
+        return reconcile() | {"member": member}
+
+
+def run_paper(proposal: Path | None, force_close: bool) -> dict:
+    if proposal is not None and force_close:
+        raise EntryBlocked("invalid_request", "choose one paper action")
+    account = os.environ.get("ALGUA_IBKR_PAPER_ACCOUNT", "")
+    if not re.fullmatch(r"DU[0-9]+", account):
+        raise EntryBlocked("paper_identity", "enroll one exact DU paper account")
+    batch = PaperBatch.model_validate_json(proposal.read_bytes()) if proposal else None
+    lib = _library()
+    with paper_journal(_journal_path(account), account) as journal:
+        ib = lib.IB()
+        ib.RequestTimeout = 8
+        ib.RaiseRequestErrors = True
+        try:
+            ib.connect(
+                "127.0.0.1",
+                4002,
+                clientId=CLIENT_ID,
+                readonly=True,
+                timeout=8,
+                raiseSyncErrors=True,
+            )
+            if not ib.isConnected() or ib.managedAccounts() != [account]:
+                raise EntryBlocked(
+                    "paper_identity", "gateway did not identify the enrolled account"
+                )
+            return _run(ib, lib, account, journal, batch, force_close)
+        except (EntryBlocked, ValueError):
+            raise
+        except Exception as exc:
+            raise EntryBlocked(
+                "broker_unavailable", "paper request failed; reconcile intent"
+            ) from exc
+        finally:
+            ib.disconnect()

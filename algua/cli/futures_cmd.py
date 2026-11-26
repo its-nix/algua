@@ -1,4 +1,5 @@
 from datetime import date
+from pathlib import Path
 
 import typer
 
@@ -36,5 +37,19 @@ def synthetic_smoke(
                 **({"incident": exc.incident} if exc.incident else {}),
             }
         )
+        raise typer.Exit(1) from exc
+    emit(ok(result))
+
+
+@futures_app.command("ibkr-paper")
+@json_errors
+def ibkr_paper(proposal: Path | None = None, force_close: bool = False) -> None:
+    """Read back the paper desk. An explicit proposal submits one attended experiment."""
+    from algua.futures.ibkr_paper import run_paper
+
+    try:
+        result = run_paper(proposal, force_close)
+    except EntryBlocked as exc:
+        emit({"ok": False, "code": exc.code, "error": str(exc), "retryable": False})
         raise typer.Exit(1) from exc
     emit(ok(result))

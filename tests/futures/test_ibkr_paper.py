@@ -1,0 +1,347 @@
+"""Exercise the installed command tree with a disconnected transport double."""
+
+import json
+import sqlite3
+from copy import copy
+from datetime import UTC, datetime
+from types import SimpleNamespace as NS
+
+import pytest
+from typer.testing import CliRunner
+
+from algua.cli.main import app
+from algua.futures import ibkr_paper
+from algua.futures.synthetic_worker import fixture_reply
+
+NOW = datetime(2026, 3, 16, 15, 31, 10, tzinfo=UTC)
+ACCOUNT = "DU123456"
+
+
+class FakeSession:
+    def __init__(self, db):
+        self.db = db
+        self.accounts = [ACCOUNT]
+        self.connected = False
+        self.opens = []
+        self.done = []
+        self.executions = []
+        self.position_rows = []
+        self.sent = []
+        self.next_id = 51
+        self.fault = None
+        self.wrapper = NS(
+            openOrder=lambda *args: None, openOrderEnd=lambda: None, error=lambda *args: None
+        )
+        self.client = NS(
+            decoder=NS(wrapper=self.wrapper), getReqId=self.get_id, updateReqId=self.reserve
+        )
+
+    def get_id(self):
+        self.next_id += 1
+        return self.next_id
+
+    def reserve(self, limit):
+        self.next_id = max(limit, self.next_id)
+
+    def connect(self, host, port, **kwargs):
+        assert (host, port, kwargs["clientId"], kwargs["readonly"]) == ("127.0.0.1", 4002, 71, True)
+        self.connected = True
+
+    def disconnect(self):
+        self.connected = False
+
+    def isConnected(self):
+        return self.connected
+
+    def managedAccounts(self):
+        return self.accounts
+
+    def reqContractDetails(self, contract):
+        return [NS(contract=contract, minTick=0.25)]
+
+    def accountSummary(self, account):
+        return [NS(account=account, tag="NetLiquidation", currency="USD", value="20000.00")]
+
+    def reqPositions(self):
+        return self.position_rows
+
+    positions = reqPositions
+
+    def reqExecutions(self):
+        return self.executions
+
+    fills = reqExecutions
+
+    def reqCompletedOrders(self, apiOnly):
+        assert apiOnly is False
+        return self.done
+
+    def openTrades(self):
+        return self.opens
+
+    def reqAllOpenOrders(self):
+        tap = self.client.decoder.wrapper
+        for trade in self.opens:
+            echo = copy(trade.order)
+            if echo.goodAfterTime:
+                echo.goodAfterTime = echo.goodAfterTime.replace(" UTC", "").replace(" ", "-")
+            if self.fault == "oca" and echo.ocaGroup:
+                echo.ocaType = 2  # Local Trade still carries the intended value.
+            tap.openOrder(echo.orderId, trade.contract, echo, trade.orderStatus)
+        if self.fault != "incomplete":
+            tap.openOrderEnd()
+        return self.opens
+
+    def placeOrder(self, contract, order):
+        with sqlite3.connect(self.db) as check:
+            assert check.execute("SELECT ref FROM legs WHERE ref=?", (order.orderRef,)).fetchone()
+            saved = json.loads(check.execute("SELECT package FROM desk").fetchone()[0])
+            assert saved["orders"][order.orderRef[-1]]["orderId"] == order.orderId
+        self.sent.append(order)
+        if self.fault == "partial" and len(self.sent) == 2:
+            raise ConnectionError()
+        if self.fault == "identity_loss":
+            self.accounts.clear()
+        order.clientId = 71
+        order.permId = 100 + order.orderId
+        self.opens.append(NS(contract=contract, order=order, orderStatus=NS(status="Submitted")))
+        return object()  # No evidence is available through the send return.
+
+    def fill_entry(self):
+        parent = self.opens.pop(0)
+        parent.orderStatus.status = "Filled"
+        parent.order.parentPermId = 0
+        self.done.append(parent)
+        self.position_rows = [NS(account=ACCOUNT, contract=parent.contract, position=1)]
+        self.executions = [
+            NS(
+                contract=parent.contract,
+                execution=NS(
+                    execId="entry",
+                    orderRef=parent.order.orderRef,
+                    acctNumber=ACCOUNT,
+                    clientId=71,
+                    orderId=parent.order.orderId,
+                    permId=parent.order.permId,
+                    side="BOT",
+                    shares=1,
+                    cumQty=1,
+                    time=NOW,
+                    price=6001.25,
+                ),
+                commissionReport=NS(execId="entry", currency="USD", commission=0.6),
+            )
+        ]
+
+
+@pytest.fixture
+def desk(tmp_path, monkeypatch):
+    path = tmp_path / "desk.sqlite"
+    broker = FakeSession(path)
+
+    def order(**fields):
+        return NS(
+            **(
+                {"goodAfterTime": "", "goodTillDate": "", "conditions": [], "algoStrategy": ""}
+                | fields
+            )
+        )
+
+    lib = NS(IB=lambda: broker, Contract=NS, Order=order)
+    monkeypatch.setattr(ibkr_paper, "_library", lambda: lib)
+    monkeypatch.setattr(ibkr_paper, "_journal_path", lambda account: path)
+    monkeypatch.setattr(ibkr_paper, "_now", lambda: NOW)
+    monkeypatch.setenv("ALGUA_IBKR_PAPER_ACCOUNT", ACCOUNT)
+    end = NOW.replace(second=0).isoformat()
+    batch = dict(
+        con_id=998877,
+        symbol="MESM2026",
+        expiry="2026-06-18",
+        roll_date="2026-06-15",
+        trade_date="2026-03-16",
+        opens_at="2026-03-15T22:00:00Z",
+        closes_at="2026-03-16T21:00:00Z",
+        bar_end=end,
+        net_transfers_cents=0,
+        outside_costs_cents=0,
+        replies={
+            m: json.dumps(fixture_reply(m, m + "/" + end, "MESM2026", 24005))
+            for m in ("primary", "secondary")
+        },
+    )
+    proposal = tmp_path / "proposal.json"
+    proposal.write_text(json.dumps(batch))
+
+    def invoke(*flags, error=None):
+        result = CliRunner().invoke(app, ["futures", "ibkr-paper", *flags])
+        parsed = json.loads(result.stdout)
+        assert result.exit_code == int(bool(error)), parsed
+        if error:
+            assert parsed["code"] == error and parsed["retryable"] is False
+        assert not broker.connected and broker.client.decoder.wrapper is broker.wrapper
+        return parsed
+
+    return broker, invoke, ["--proposal", str(proposal)]
+
+
+def test_submit_readback_and_reconcile(desk):
+    broker, invoke, submit = desk
+    assert invoke()["observed_legs"] == 0
+    assert invoke(*submit)["member"] == "primary"
+    parent, stop, target, timer = broker.sent
+    assert [o.transmit for o in broker.sent] == [False, False, False, True]
+    assert [o.orderType for o in broker.sent] == ["LMT", "STP", "LMT", "MKT"]
+    assert (parent.lmtPrice, stop.auxPrice, target.lmtPrice) == (6001.25, 5997.25, 6005.25)
+    assert parent.goodTillDate == "20260316 19:50:00 UTC"
+    assert timer.goodAfterTime == "20260316 19:55:00 UTC"
+    assert all(o.account == ACCOUNT and o.totalQuantity == 1 for o in broker.sent)
+    assert parent.ocaGroup == "" and all(
+        o.parentId == parent.orderId and o.ocaType == 1 for o in (stop, target, timer)
+    )
+    assert invoke()["observed_legs"] == 4
+    invoke(*submit, error="occupied")
+    invoke("--force-close", error="close_blocked")
+    broker.fill_entry()
+    assert invoke("--force-close")["observed_legs"] == 5
+    f = broker.sent[-1]
+    assert (f.orderType, f.parentId, f.ocaGroup, f.ocaType, f.action, f.transmit) == (
+        "MKT",
+        0,
+        stop.ocaGroup,
+        1,
+        "SELL",
+        True,
+    )
+    invoke("--force-close", error="close_blocked")
+    assert len(broker.sent) == 5
+    with sqlite3.connect(broker.db) as check:
+        assert check.execute("SELECT execution,cents FROM fees").fetchall() == [("entry", 60)]
+
+
+@pytest.mark.parametrize("accounts", [[], ["U123456"], ["DU9"], [ACCOUNT, "U1"]])
+def test_identity_before_any_send(desk, accounts):
+    broker, invoke, submit = desk
+    broker.accounts = accounts
+    invoke(*submit, error="paper_identity")
+    assert broker.sent == []
+
+
+@pytest.mark.parametrize(
+    ("fault", "expected", "sent"),
+    [
+        ("identity_loss", "paper_identity", 1),
+        ("oca", "order_mismatch", 4),
+        ("incomplete", "incomplete_readback", 0),
+        ("partial", "send_unknown", 2),
+    ],
+)
+def test_fault_blocks_and_uncertain_send_never_retries(desk, fault, expected, sent):
+    broker, invoke, submit = desk
+    broker.fault = fault
+    invoke(*submit, error=expected)
+    assert len(broker.sent) == sent
+    if fault == "partial":
+        broker.fault = None
+        invoke(*submit, error="unreconciled")
+        assert len(broker.sent) == sent
+
+
+@pytest.mark.parametrize(
+    ("fault", "code"),
+    [
+        ("pending", "order_mismatch"),
+        ("missing", "unreconciled"),
+        ("fee", "incomplete_commission"),
+        ("execution", "unexpected_execution"),
+        ("position", "unreconciled"),
+    ],
+)
+def test_force_close_requires_complete_account_wide_evidence(desk, fault, code):
+    broker, invoke, submit = desk
+    invoke(*submit)
+    broker.fill_entry()
+    if fault == "pending":
+        broker.opens[0].orderStatus.status = "PendingCancel"
+    if fault == "missing":
+        broker.opens.pop()
+    if fault == "fee":
+        broker.executions[0].commissionReport.execId = ""
+    if fault == "execution":
+        broker.executions[0].execution.permId += 1
+    if fault == "position":
+        broker.position_rows.append(NS(account=ACCOUNT, contract=NS(conId=42), position=1))
+    invoke("--force-close", error=code)
+    assert len(broker.sent) == 4
+
+
+def test_uncorrelated_terminal_leg_blocks_close(desk):
+    broker, invoke, submit = desk
+    invoke(*submit)
+    broker.fill_entry()
+    broker.done[0].order.permId += 1
+    invoke("--force-close", error="order_mismatch")
+    assert len(broker.sent) == 4
+
+
+def test_real_order_and_contract_types_with_fake_gateway(desk, monkeypatch):
+    lib = pytest.importorskip("ib_async")
+    broker, invoke, submit = desk
+    monkeypatch.setattr(lib, "IB", lambda: broker)
+    monkeypatch.setattr(ibkr_paper, "_library", lambda: lib)
+    assert invoke(*submit)["orders"] == dict.fromkeys("PSLT", "working")
+    assert all(isinstance(row.contract, lib.Contract) for row in broker.opens)
+    assert all(isinstance(order, lib.Order) for order in broker.sent)
+
+
+def test_terminal_history_and_fees_survive_restart(desk):
+    broker, invoke, submit = desk
+    invoke(*submit)
+    broker.fill_entry()
+    invoke()  # Journal the entry fill and its fee.
+    parent = broker.done[0]
+    for item in broker.opens:
+        stop = item.order.orderType == "STP"
+        item.orderStatus.status = "Filled" if stop else "Cancelled"
+        item.order.parentPermId = parent.order.permId
+        broker.done.append(item)
+        if stop:
+            ex = copy(broker.executions[0].execution)
+            ex.execId, ex.orderRef, ex.permId = "stop", item.order.orderRef, item.order.permId
+            ex.orderId, ex.side, ex.time = item.order.orderId, "SLD", NOW.replace(second=20)
+            broker.executions.append(
+                NS(
+                    contract=item.contract,
+                    execution=ex,
+                    commissionReport=NS(execId="stop", currency="USD", commission=0.65),
+                )
+            )
+    broker.opens.clear()
+    broker.position_rows.clear()
+    for _ in range(2):
+        state = invoke()
+        assert state["orders"] == {"P": "filled", "S": "filled", "L": "cancelled", "T": "cancelled"}
+        assert state["quiescent"] and state["executions"] == 2 and state["commission_cents"] == 125
+    invoke("--force-close", error="close_blocked")
+    assert len(broker.sent) == 4
+
+
+def test_contract_mismatch_and_consumed_minute(desk):
+    broker, invoke, submit = desk
+    broker.reqContractDetails = lambda contract: [NS(contract=contract, minTick=1)]
+    invoke(*submit, error="wrong_contract")
+    invoke(*submit, error="replayed_bar")
+    assert not broker.sent
+
+
+def test_rejection_before_final_transmit(desk):
+    broker, invoke, submit = desk
+    place = broker.placeOrder
+
+    def reject_stop(contract, order):
+        place(contract, order)
+        if order.orderType == "STP":
+            broker.client.decoder.wrapper.error(order.orderId, 201, "rejected", "")
+
+    broker.placeOrder = reject_stop
+    invoke(*submit, error="broker_error")
+    assert len(broker.sent) == 2 and all(not order.transmit for order in broker.sent)

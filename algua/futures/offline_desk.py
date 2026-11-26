@@ -96,6 +96,71 @@ class Decision:
     legs: tuple[Leg, ...]
 
 
+def select_proposal(
+    replies: Mapping[str, bytes], contract: str, end: datetime
+) -> tuple[str, Proposal] | None:
+    """Validate every member before selecting by the fixed desk priority."""
+    if set(replies) != {member for member, _ in MEMBERS}:
+        raise EntryBlocked("missing_proposal", "expected a response from every desk member")
+    winner = None
+    for member, cap in MEMBERS:
+        try:
+            proposal = validate(
+                replies[member], EntryContext(contract, f"{member}/{end.isoformat()}", cap)
+            )
+        except (ValueError, RecursionError) as exc:
+            raise EntryBlocked("invalid_proposal", f"{member}: {exc}") from exc
+        if winner is None and proposal.side != "flat":
+            winner = member, proposal
+    return winner
+
+
+def reserve_bar(journal: Journal, close: int) -> None:
+    # Reserve the entire decision, including flat, busy and failed attempts. A crash
+    # may skip a signal but cannot promote a losing member on replay after restart.
+    with journal.db:
+        journal.db.execute("CREATE TABLE IF NOT EXISTS b5_cursor (id INTEGER PRIMARY KEY, bar INT)")
+        changed = journal.db.execute(
+            "INSERT INTO b5_cursor VALUES (1,?) ON CONFLICT(id) DO UPDATE SET bar=excluded.bar "
+            "WHERE excluded.bar > bar",
+            (close,),
+        ).rowcount
+    if not changed:
+        raise EntryBlocked("replayed_bar", "decision already consumed or out of order")
+
+
+def stage_proposal(
+    journal: Journal,
+    proposal: Proposal,
+    session: MarketSession,
+    contract: int,
+    mark: AccountMark,
+    now: int,
+) -> tuple[Leg, ...]:
+    """Apply the common one-slot stress and dated deadlines to a validated proposal."""
+    entry, stop, target = proposal.entry_ticks, proposal.stop_ticks, proposal.target_ticks
+    assert entry is not None and stop is not None and target is not None
+    try:
+        return journal.stage(
+            proposal.episode,
+            contract,
+            1 if proposal.side == "long" else -1,
+            mark,
+            Stress(1, abs(entry - stop) * 125, 1000, 120, 200_000),
+            bracket=Bracket(
+                entry,
+                stop,
+                target,
+                int(session.entry_expiry.timestamp()),
+                int(session.timed_exit.timestamp()),
+            ),
+            now=now,
+            max_age=MAX_MARK_AGE,
+        )
+    except ValueError as exc:
+        raise EntryBlocked("stage_blocked", str(exc)) from exc
+
+
 async def decide(
     journal: Journal,
     bar: MinuteBar,
@@ -131,54 +196,15 @@ async def decide(
     now, _ = latest()
     if closed_minute_cutoff(datetime.fromtimestamp(now, UTC)) < bar.end:
         raise EntryBlocked("stale_bar", "decision minute has not closed")
-    # Reserve the entire decision, including flat, busy and failed attempts. A crash
-    # may skip a signal but cannot promote a losing member on replay after restart.
-    with journal.db:
-        journal.db.execute("CREATE TABLE IF NOT EXISTS b5_cursor (id INTEGER PRIMARY KEY, bar INT)")
-        changed = journal.db.execute(
-            "INSERT INTO b5_cursor VALUES (1,?) ON CONFLICT(id) DO UPDATE SET bar=excluded.bar "
-            "WHERE excluded.bar > bar",
-            (close,),
-        ).rowcount
-    if not changed:
-        raise EntryBlocked("replayed_bar", "decision already consumed or out of order")
+    reserve_bar(journal, close)
     ready()
     replies = await collect()
     now, mark = ready()
     if journal.db.execute("SELECT bar FROM b5_cursor WHERE id=1").fetchone() != (close,):
         raise EntryBlocked("replayed_bar", "decision superseded during proposal collection")
-    if set(replies) != {member for member, _ in MEMBERS}:
-        raise EntryBlocked("missing_proposal", "expected a response from every desk member")
-    winner = None
-    for member, cap in MEMBERS:
-        try:
-            proposal = validate(replies[member], context(member, cap, bar))
-        except (ValueError, RecursionError) as exc:
-            raise EntryBlocked("invalid_proposal", f"{member}: {exc}") from exc
-        if winner is None and proposal.side != "flat":
-            winner = member, proposal
+    winner = select_proposal(replies, bar.contract.symbol, bar.end)
     if winner is None:
         return Decision(None, None, ())
     member, proposal = winner
-    entry, stop, target = proposal.entry_ticks, proposal.stop_ticks, proposal.target_ticks
-    assert entry is not None and stop is not None and target is not None
-    try:
-        legs = journal.stage(
-            proposal.episode,
-            contract_id(session),
-            1 if proposal.side == "long" else -1,
-            mark,
-            Stress(1, abs(entry - stop) * 125, 1000, 120, 200_000),
-            bracket=Bracket(
-                entry,
-                stop,
-                target,
-                int(session.entry_expiry.timestamp()),
-                int(session.timed_exit.timestamp()),
-            ),
-            now=now,
-            max_age=MAX_MARK_AGE,
-        )
-    except ValueError as exc:
-        raise EntryBlocked("stage_blocked", str(exc)) from exc
+    legs = stage_proposal(journal, proposal, session, contract_id(session), mark, now)
     return Decision(member, proposal, legs)

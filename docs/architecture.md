@@ -14,6 +14,11 @@ and the owner signs desk packages. See [the seven rules](PRD.md#6-the-seven-rule
 **Implemented futures history.** The [offline MES importer](mes-history.md) archives a local
 Databento CSV and binds its identity to a dated one-minute bars snapshot.
 
+**Attended futures paper experiment.** The explicit `futures ibkr-paper` command stages and
+reconciles one journaled MES package on an identified IBKR paper account. The
+[adapter contract and outstanding paper proof](acceptance/ibkr-paper-probe-results.md#attended-b1b5-paper-adapter)
+describe its scope. The continuous paper executor remains pending.
+
 **Stock implementation baseline.** The package map below describes the frozen daily-stock lane.
 Its acceptance targets and operational evidence are historical. Through the November 15 review
 (`3d28f07`), the source included Sharadar ingestion, the [capped live route](agent/capped-live.md)
