@@ -162,6 +162,22 @@ def _ingest(db: sqlite3.Connection, snapshot: Snapshot, legs: dict[str, Leg]) ->
             _incident(db, "conflicting fee " + fee.execution)
 
 
+def execution_evidence(
+    db: sqlite3.Connection, snapshot: Snapshot, problems: set[str], accounting: set[str]
+) -> set[Fill]:
+    fills = {Fill(*row) for row in db.execute("SELECT * FROM fills")}
+    fees = {Fee(*row) for row in db.execute("SELECT * FROM fees")}
+    executions = {f.execution for f in fills}
+    fee_ids = {fee.execution for fee in fees}
+    if fills != set(snapshot.fills) or fee_ids - executions:
+        problems.add("incomplete execution history")
+    if fees != set(snapshot.fees) or executions - fee_ids:
+        accounting.add("incomplete commission history")
+    if len({f.sequence for f in fills}) != len(fills):
+        problems.add("ambiguous execution ordering")
+    return fills
+
+
 def order_evidence(
     db: sqlite3.Connection,
     snapshot: Snapshot,

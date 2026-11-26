@@ -25,6 +25,7 @@ from algua.futures._journal_evidence import (
     Order,
     Recovery,
     Snapshot,
+    execution_evidence,
     order_evidence,
 )
 from algua.futures._journal_positions import reconcile_positions
@@ -212,16 +213,7 @@ class Journal:
 
         if not snapshot.complete:
             problems.add("incomplete account history")
-        fills = {Fill(*row) for row in self.db.execute("SELECT * FROM fills")}
-        fees = {Fee(*row) for row in self.db.execute("SELECT * FROM fees")}
-        executions = {f.execution for f in fills}
-        fee_ids = {fee.execution for fee in fees}
-        if fills != set(snapshot.fills) or fee_ids - executions:
-            problems.add("incomplete execution history")
-        if fees != set(snapshot.fees) or executions - fee_ids:
-            accounting.add("incomplete commission history")
-        if len({f.sequence for f in fills}) != len(fills):
-            problems.add("ambiguous execution ordering")
+        fills = execution_evidence(self.db, snapshot, problems, accounting)
         position_path: Counter[str] = Counter()
         closed: set[str] = set()
         for fill in sorted(fills, key=lambda f: f.sequence):
