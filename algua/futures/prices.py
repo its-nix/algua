@@ -8,8 +8,8 @@ into CSV rows. Its date field is a UTC epoch-second minute start (formatDate=2).
 import csv
 import re
 import shutil
-from dataclasses import astuple, dataclass
-from datetime import UTC, date, datetime, timedelta
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -22,31 +22,11 @@ from algua.data.mes_history import _normalize, _read_csv
 from algua.data.models import Dataset, SnapshotRecord
 from algua.data.store import DataStore
 from algua.futures.market import MarketSession, MESContract, MinuteBar, closed_minute_cutoff
+from algua.futures.price_partitions import PartitionDates as PartitionDates
 
 _MINUTE = timedelta(minutes=1)
 _OHLC = ("open", "high", "low", "close")
 _VALUES = (*_OHLC, "volume")
-
-
-@dataclass(frozen=True)
-class PartitionDates:
-    """Frozen half-open exchange-date ranges, supplied by the fixture owner."""
-
-    train_start: date
-    validation_start: date
-    sealed_start: date
-    end: date
-
-    def __post_init__(self) -> None:
-        if not self.train_start < self.validation_start < self.sealed_start < self.end:
-            raise ValueError("partition dates must be strictly increasing")
-
-    def partition(self, day: date) -> str:
-        if not self.train_start <= day < self.end:
-            raise ValueError("trade date outside declared partitions")
-        if day >= self.sealed_start:
-            return "sealed"
-        return "validation" if day >= self.validation_start else "train"
 
 
 @dataclass(frozen=True)
@@ -171,11 +151,12 @@ def import_fixture(
         if bars[-1].end > as_of:
             raise ValueError("source availability precedes completed minute")
 
+        partition_dates = partitions.bind(root)
         metadata = {
             "evidence": "synthetic_fixture",
             "normalization": "mes-minute-fixture/v1",
             "partition": partition,
-            "partition_dates": "/".join(d.isoformat() for d in astuple(partitions)),
+            "partition_dates": partition_dates,
             "trade_date": session.trade_date.isoformat(),
             "opens_at": session.opens_at.isoformat(),
             "closes_at": session.closes_at.isoformat(),

@@ -136,7 +136,7 @@ def test_partition_by_exchange_date_including_overnight_open(tmp_path, plan, lab
     path.write_text(IB_HEADER + IB)
     root = tmp_path / "store"
     fixture = import_fixture(root, path, "ibkr", SESSION, SESSION.contract, AS_OF, plan)
-    assert {child.name for child in root.iterdir()} == {label}
+    assert {child.name for child in root.iterdir() if child.is_dir()} == {label}
     records = DataStore(root / label).list_snapshots()
     assert len(records) == 2
     assert all(rec.metadata.source_metadata["partition"] == label for rec in records)
