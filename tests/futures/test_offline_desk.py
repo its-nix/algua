@@ -1,7 +1,7 @@
 import asyncio
 import json
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -81,6 +81,27 @@ def test_untrusted_inputs_fail_closed(tmp_path, bar, event, now, code):
             run(journal, tmp_path, bar, event, now=now)
         assert failure.value.code == code
         assert journal.at_risk_contracts() == 0
+
+
+def test_workers_first_receive_the_1530_bar_at_1531(tmp_path):
+    bar = fixture_bar(SESSION, datetime.fromisoformat("2026-03-16T15:30:00Z"))
+    now = int(bar.start.timestamp()) + 1
+    calls = []
+
+    async def collect():
+        calls.append(now)
+        return await fixture_replies(bar, tmp_path, None)
+
+    def latest():
+        return now, replace(OPEN, at=now)
+
+    with paper_journal(tmp_path / "desk", ACCOUNT) as journal:
+        with pytest.raises(EntryBlocked, match="has not closed"):
+            asyncio.run(decide(journal, bar, collect, latest))
+        assert calls == []
+        now = int(bar.end.timestamp())
+        assert asyncio.run(decide(journal, bar, collect, latest)).member == "primary"
+        assert calls == [now]
 
 
 @pytest.mark.parametrize("filled", [False, True])

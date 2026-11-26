@@ -2,11 +2,11 @@
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime
 
 from algua.futures.account import AccountMark, Stress, assess
 from algua.futures.journal import Bracket, Journal, Leg, Snapshot
-from algua.futures.market import MarketSession, MinuteBar
+from algua.futures.market import MarketSession, MinuteBar, closed_minute_cutoff
 from algua.futures.proposal import EntryContext, Proposal, validate
 
 ACCOUNT = "synthetic-mes-b5"
@@ -119,7 +119,7 @@ async def decide(
 
     def ready() -> tuple[int, AccountMark]:
         now, event = latest()
-        if not close <= now < (bar.end + timedelta(minutes=1)).timestamp():
+        if closed_minute_cutoff(datetime.fromtimestamp(now, UTC)) != bar.end:
             raise EntryBlocked("stale_bar", "decision bar is unclosed or superseded")
         if now >= session.entry_cutoff.timestamp():
             raise EntryBlocked("entry_cutoff", "session entry window closed")
@@ -129,7 +129,7 @@ async def decide(
         return now, mark
 
     now, _ = latest()
-    if now < close:
+    if closed_minute_cutoff(datetime.fromtimestamp(now, UTC)) < bar.end:
         raise EntryBlocked("stale_bar", "decision minute has not closed")
     # Reserve the entire decision, including flat, busy and failed attempts. A crash
     # may skip a signal but cannot promote a losing member on replay after restart.

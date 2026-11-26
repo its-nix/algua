@@ -23,8 +23,9 @@ The importer checks record type, publisher, a single instrument ID and the dated
 against the supplied delivery month. The stored symbol includes the four-digit delivery
 year (here `MESZ2026`). Bar labels are UTC minute starts. Gaps remain absent. Prices are
 raw index points in quarter-point increments, volume counts contracts, and `adj_close`
-equals `close`. Read with a pinned `StoreBackedProvider`, the dated symbol, timeframe
-`1m` and a half-open UTC window. A bar's values become available after its minute closes.
+equals `close`. For raw range reads, use a pinned `StoreBackedProvider`, the dated symbol, timeframe
+`1m` and a half-open UTC window. For decisions, pass the pinned provider, dated contract, start and timezone-aware decision time
+to `algua.futures.prices.read_decision_bars`. The 15:30 UTC bar first becomes eligible at 15:31 UTC.
 See the [vendor field definitions](https://databento.com/docs/schemas/ohlcv).
 
 The JSON result identifies the bars snapshot. Its source metadata records the input

@@ -4,9 +4,16 @@ from datetime import date, datetime
 
 import pytest
 
+from algua.data.schema import validate_bars
+from algua.data.serve import StoreBackedProvider
 from algua.data.store import DataStore
 from algua.futures.market import fixture_schedule
-from algua.futures.prices import PartitionDates, compare_fixtures, import_fixture
+from algua.futures.prices import (
+    PartitionDates,
+    compare_fixtures,
+    import_fixture,
+    read_decision_bars,
+)
 
 DAY = date(2026, 11, 25)
 SESSION = fixture_schedule().on(DAY)
@@ -25,6 +32,30 @@ def ingest(tmp_path, source, body, contract=SESSION.contract):
     path = tmp_path / "export.csv"
     path.write_text((DB_HEADER if source == "databento" else IB_HEADER) + body)
     return import_fixture(tmp_path / "prices", path, source, SESSION, contract, AS_OF, SPLIT)
+
+
+def test_decision_read_only_serves_completed_mes_minutes(tmp_path):
+    rows = "".join(DB.replace("2026-11-24T17:00", f"2026-11-25T09:{m}") for m in (29, 30, 31))
+    fixture = ingest(tmp_path, "databento", rows)
+    store = DataStore(tmp_path / "prices" / "validation")
+    provider = StoreBackedProvider(store, fixture.snapshot.snapshot_id)
+    earlier, current, following = (bar.start for bar in fixture.bars)
+    partial = datetime.fromisoformat("2026-11-25T15:30:01Z")
+
+    raw = provider.get_bars([SESSION.contract.symbol], earlier, partial, "1m")
+    assert raw.index.tolist() == [earlier, current]
+    for decision_time, expected in (
+        (earlier, []),
+        (current, [earlier]),
+        (partial, [earlier]),
+        (datetime.fromisoformat("2026-11-25T09:30:59.999999-06:00"), [earlier]),
+        (following, [earlier, current]),
+    ):
+        bars = read_decision_bars(provider, SESSION.contract, earlier, decision_time)
+        validate_bars(bars, timeframe="1m")
+        assert bars.index.tolist() == expected
+    with pytest.raises(ValueError, match="timezone"):
+        read_decision_bars(provider, SESSION.contract, earlier, partial.replace(tzinfo=None))
 
 
 def test_matched_source_fixtures_and_snapshot_lineage(tmp_path):

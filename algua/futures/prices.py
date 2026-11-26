@@ -17,10 +17,11 @@ from typing import Any
 
 import pandas as pd
 
+from algua.contracts.types import DataProvider
 from algua.data.mes_history import _normalize, _read_csv
 from algua.data.models import Dataset, SnapshotRecord
 from algua.data.store import DataStore
-from algua.futures.market import MarketSession, MESContract, MinuteBar
+from algua.futures.market import MarketSession, MESContract, MinuteBar, closed_minute_cutoff
 
 _MINUTE = timedelta(minutes=1)
 _OHLC = ("open", "high", "low", "close")
@@ -52,6 +53,14 @@ class PartitionDates:
 class PriceFixture:
     snapshot: SnapshotRecord
     bars: tuple[MinuteBar, ...]
+
+
+def read_decision_bars(
+    provider: DataProvider, contract: MESContract, start: datetime, decision_time: datetime
+) -> pd.DataFrame:
+    """Read completed MES minutes from a pinned, UTC minute-start-labeled snapshot."""
+    cutoff = closed_minute_cutoff(decision_time)
+    return provider.get_bars([contract.symbol], start, cutoff, "1m")
 
 
 def _databento(

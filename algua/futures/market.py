@@ -19,6 +19,11 @@ def _utc(stamp: datetime) -> datetime:
     return stamp.astimezone(UTC)
 
 
+def closed_minute_cutoff(decision_time: datetime) -> datetime:
+    """Latest UTC minute end eligible for a decision on aligned MES bars."""
+    return _utc(decision_time).replace(second=0, microsecond=0)
+
+
 def _minute(stamp: datetime) -> datetime:
     stamp = _utc(stamp)
     if stamp.second or stamp.microsecond:
