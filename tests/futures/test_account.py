@@ -4,7 +4,7 @@ from datetime import date
 import pytest
 
 from algua.futures.account import AccountMark, Stress, assess
-from algua.futures.journal import paper_journal
+from algua.futures.journal import Bracket, Fee, Fill, Order, Snapshot, paper_journal
 
 DAY = date(2026, 11, 23)
 START = AccountMark(DAY, 1000, 1_000_000, 0, 0)
@@ -47,3 +47,97 @@ def test_floor_stress_fees_and_session_latch(tmp_path):
         assert "incubation" in check(replace(tomorrow, at=2002, outside_costs=1_500_000)).breaches
         with pytest.raises(ValueError):
             check(START)
+
+
+@pytest.mark.parametrize("split", [1, 2, 3])
+def test_interrupted_historical_replay_matches_on_time_marks(tmp_path, split):
+    tomorrow = date(2026, 11, 24)
+    marks = [
+        START,
+        replace(START, at=1001, equity=1_402_000, net_transfers=200_000, outside_costs=2000),
+        replace(START, at=1002, equity=1_162_000, net_transfers=200_000, outside_costs=2000),
+        replace(START, at=1010, session=tomorrow, equity=1_180_000, outside_costs=2000),
+    ]
+
+    def state(journal):
+        return journal.db.execute("SELECT * FROM risk").fetchone()
+
+    with paper_journal(tmp_path / "continuous.db", "paper") as j:
+        for mark in marks:
+            expected = assess(j, mark, ZERO, now=mark.at, max_age=2)
+        assert expected.observed == ("peak",)
+        assert expected.peak == 1_200_000
+        expected_state = state(j)
+
+    path = tmp_path / "interrupted.db"
+    for batch in (marks[:split], marks[split - 1 :]):  # redeliver the last committed mark
+        with paper_journal(path, "paper") as j:
+            for mark in batch:
+                result = assess(j, mark, ZERO, now=2000, max_age=2)
+                assert "stale" in result.breaches
+                if mark == marks[2]:
+                    assert result.observed == ("daily", "peak")
+    with paper_journal(path, "paper") as j:
+        assert state(j) == expected_state
+        recovered = assess(j, replace(marks[-1], at=2001), ZERO, now=2001, max_age=2)
+        assert recovered.breaches == ("peak",)
+
+
+def test_future_observation_cannot_move_peak_or_advance_checkpoint(tmp_path):
+    with paper_journal(tmp_path / "paper.db", "paper") as j:
+        assess(j, START, ZERO, now=1000, max_age=1)
+        future = replace(START, at=3000, equity=2_000_000)
+        assert assess(j, future, ZERO, now=2000, max_age=1).breaches == ("stale",)
+        assert assess(j, replace(START, at=2000), ZERO, now=2000, max_age=1).peak == START.equity
+
+
+@pytest.mark.parametrize("missing", ["fills", "fees", "positions"])
+def test_partial_journal_evidence_cannot_produce_durable_mark(tmp_path, missing):
+    empty = Snapshot("paper", True, {}, (), (), ())
+    stress = Stress(1, 2500, 1000, 125, 200_000)
+    path = tmp_path / "paper.db"
+    with paper_journal(path, "paper") as j:
+        assert j.reconcile(empty).quiescent
+        legs = j.stage(
+            "entry",
+            123,
+            1,
+            START,
+            stress,
+            bracket=Bracket(24000, 23980, 24040, 1800, 1900),
+            now=1000,
+            max_age=5,
+        )
+        complete = replace(
+            empty,
+            orders=tuple(
+                Order(leg, "filled" if leg.role == "P" else "working", leg.ref) for leg in legs
+            ),
+            fills=(Fill("buy", legs[0].ref, 24000, 1),),
+            fees=(Fee("buy", 100),),
+            positions={123: 1},
+        )
+        partial = replace(complete, **{missing: {} if missing == "positions" else ()})
+        initial = j.db.execute("SELECT * FROM risk").fetchone()
+
+        def marked(snapshot):
+            return AccountMark.from_fills(
+                j,
+                snapshot=snapshot,
+                session=DAY,
+                at=1001,
+                opening_cash=START.equity,
+                net_transfers=0,
+                outside_costs=0,
+                marks={123: 23680},
+            )
+
+        with pytest.raises(ValueError, match="unreconciled account mark"):
+            marked(partial)
+        assert j.db.execute("SELECT * FROM risk").fetchone() == initial
+        # A fully reconciled open contract qualifies, including its final commission.
+        result = assess(j, marked(complete), stress, now=2000, max_age=5)
+        assert result.adjusted == 959_900 and result.observed == ("daily",)
+    with paper_journal(path, "paper") as j:
+        result = assess(j, replace(START, at=2001), stress, now=2001, max_age=5)
+        assert "daily" in result.observed

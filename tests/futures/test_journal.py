@@ -242,6 +242,7 @@ def test_commissions_and_cash_transfer_at_daily_floor(tmp_path):
     with paper_journal(path, "paper") as j:
         mark = AccountMark.from_fills(
             j,
+            snapshot=snapshot,
             session=MARK.session,
             at=1001,
             opening_cash=MARK.equity,

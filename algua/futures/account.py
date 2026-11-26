@@ -1,6 +1,6 @@
 """Synthetic paper account limits. USD amounts are integer cents, times UTC epoch seconds.
 
-Feed every fresh intraday mark in chronological order, starting at the opening of the
+Feed every trusted intraday mark in chronological order, starting at the opening of the
 pilot. Equity is total account net liquidation (including open P&L and accrued trading
 fees). Transfers and expenses paid outside the account are cumulative since inception;
 never include a cost both in equity and in outside_costs.
@@ -13,7 +13,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from algua.futures.journal import Journal
+    from algua.futures.journal import Journal, Snapshot
 
 
 @dataclass(frozen=True)
@@ -29,6 +29,7 @@ class AccountMark:
         cls,
         journal: Journal,
         *,
+        snapshot: Snapshot,
         session: date,
         at: int,
         opening_cash: int,
@@ -38,8 +39,12 @@ class AccountMark:
     ) -> AccountMark:
         """Build synthetic net liquidation from an initially flat MES account.
 
-        at is the oldest contributing current quote/account observation time.
+        Supply complete account-wide evidence as of the mark under the journal lock.
+        at is the oldest contributing quote/account observation time.
         """
+        recovery = journal.reconcile(snapshot)
+        if recovery.problems:
+            raise ValueError("unreconciled account mark: " + ", ".join(recovery.problems))
         equity = opening_cash + net_transfers + journal.marked_pnl(marks)
         return cls(session, at, equity, net_transfers, outside_costs)
 
@@ -124,7 +129,7 @@ def assess(
         pilot_start = opening = peak = adjusted
         prior_session = session
         daily = drawdown = pilot = incubation = False
-    if not 0 <= now - mark.at <= max_age:
+    if mark.at > now:
         observed = tuple(
             name
             for name, hit in zip(
@@ -167,6 +172,8 @@ def assess(
         )
         if halt or stressed <= floor
     ]
+    if now - mark.at > max_age:
+        breaches.append("stale")
     if contracts and mark.equity - loss < contracts * stress.margin_each + 200_000:
         breaches.append("margin")
     observed = tuple(
