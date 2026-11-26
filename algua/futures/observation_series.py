@@ -38,20 +38,38 @@ def replay_series(manifest: Path) -> dict:
             raise ValueError(f"capture trade date differs from declared {item.trade_date}")
         records.append(record)
 
-    replay = desk_replay.replay(tuple(b.frame() for record in records for b in record.batches))
+    frames = tuple(b.frame() for record in records for b in record.batches)
+    replay = desk_replay.replay(frames, stop_at_unresolved=True)
+    last = replay.attempts[-1]
+    unresolved = last if last.unresolved_proposals else None
+    certain = iter(replay.attempts)
     sessions = []
-    start = 0
     for record in records:
         batches = record.batches
-        attempts = replay.attempts[start : start + len(batches)]
-        start += len(batches)
-        ledger = session_accounting(batches, attempts)
+        attempts = []
+        for batch in batches:
+            bar = batch.bar
+            if unresolved is None or bar.end < unresolved.close:
+                attempt = next(certain)
+            else:
+                # Price and cutoff gates precede every account-dependent decision.
+                outcome = "unknown"
+                if not bar.volume:
+                    outcome = "invalid_bar"
+                elif not bar.session.allows_entry(bar.end):
+                    outcome = "entry_cutoff"
+                attempt = desk_replay.Attempt(bar.end, None, (), outcome)
+            attempts.append(attempt)
+        desk_complete = unresolved is None or batches[-1].bar.end < unresolved.close
+        ledger = session_accounting(batches, tuple(attempts), desk_complete=desk_complete)
         sessions.append(
             {
                 **ledger,
-                "signals_observed": bool(ledger["modeled_member_episodes"])
-                if ledger["complete"]
-                else None,
+                "observation_complete": ledger["complete"],
+                "desk_complete": desk_complete,
+                "signals_observed": True
+                if ledger["modeled_member_episodes"]
+                else (False if ledger["complete"] else None),
                 "capture_sha256": record.digest,
                 "window_start": batches[0].bar.start.isoformat(),
                 "window_end": batches[-1].bar.end.isoformat(),
@@ -68,7 +86,15 @@ def replay_series(manifest: Path) -> dict:
             }
         )
     complete = all(s["complete"] for s in sessions)
+    desk_complete = unresolved is None
     return {
+        "first_unresolved_decision": (
+            {"close": unresolved.close.isoformat(), "reason": unresolved.outcome}
+            if unresolved
+            else None
+        ),
+        "fills_complete": desk_complete,
+        "desk_complete": desk_complete,
         "mode": "synthetic_offline",
         "coverage": "declared_nine_minute_fixture_windows",
         "evidence_admitted": False,
@@ -77,9 +103,10 @@ def replay_series(manifest: Path) -> dict:
         "scoring_policy": policy.model_dump(mode="json"),
         "sessions": sessions,
         "fills": [asdict(fill) for fill in replay.fills],
-        "complete": complete,
+        "observation_complete": complete,
+        "complete": complete and desk_complete,
         "scheduled_desk_overhead_cents": sum(s["scheduled_desk_overhead_cents"] for s in sessions),
         "executable_desk_net_cents": (
-            sum(s["executable_desk_net_cents"] for s in sessions) if complete else None
+            sum(s["executable_desk_net_cents"] for s in sessions) if desk_complete else None
         ),
     }

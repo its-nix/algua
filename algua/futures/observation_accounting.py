@@ -14,7 +14,9 @@ SCHEDULED_OVERHEAD_CENTS = 750
 SCHEDULED_OVERHEAD_POLICY = "once_per_scheduled_desk_session_including_idle"
 
 
-def session_accounting(batches: tuple[Batch, ...], attempts: tuple[Attempt, ...]) -> dict:
+def session_accounting(
+    batches: tuple[Batch, ...], attempts: tuple[Attempt, ...], *, desk_complete: bool | None = None
+) -> dict:
     """Score each timely member signal, including proposals the healthy desk skipped."""
     bars = tuple(batch.bar for batch in batches)
     caps = dict(offline_desk.MEMBERS)
@@ -73,13 +75,15 @@ def session_accounting(batches: tuple[Batch, ...], attempts: tuple[Attempt, ...]
                     "net_cents": int(episode.net_dollars * 100) if episode else None,
                 }
             )
+    if desk_complete is None:
+        desk_complete = complete
     return {
         "trade_date": bars[0].session.trade_date.isoformat(),
         "complete": complete,
         "modeled_member_episodes": episodes,
-        "desk_before_overhead_cents": desk_before_overhead if complete else None,
+        "desk_before_overhead_cents": desk_before_overhead if desk_complete else None,
         "scheduled_desk_overhead_cents": SCHEDULED_OVERHEAD_CENTS,
         "executable_desk_net_cents": (
-            desk_before_overhead - SCHEDULED_OVERHEAD_CENTS if complete else None
+            desk_before_overhead - SCHEDULED_OVERHEAD_CENTS if desk_complete else None
         ),
     }

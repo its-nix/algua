@@ -58,6 +58,10 @@ class Attempt:
     outcome: str
     episode: Episode | None = None
 
+    @property
+    def unresolved_proposals(self) -> bool:
+        return self.outcome in {"missing_proposal", "invalid_proposal"}
+
 
 @dataclass(frozen=True)
 class Replay:
@@ -196,7 +200,7 @@ class _Account:
         )
 
 
-def replay(frames: tuple[Frame, ...]) -> Replay:
+def replay(frames: tuple[Frame, ...], *, stop_at_unresolved: bool = False) -> Replay:
     """Start flat and replay every captured decision, including failed and busy attempts."""
     bars = tuple(frame.bar for frame in frames)
     if any(a.end >= b.end for a, b in pairwise(bars)):
@@ -218,14 +222,17 @@ def replay(frames: tuple[Frame, ...]) -> Replay:
     with closing(sqlite3.connect(":memory:")) as db:
         db.executescript(SCHEMA)
         account = _Account(Journal(db, offline_desk.ACCOUNT))
-        attempts = _decisions(account, frames, bars)
+        attempts = _decisions(account, frames, bars, stop_at_unresolved)
     return Replay(
         hashlib.sha256(wire).hexdigest(), simulator.VERSION, tuple(attempts), account.snapshot.fills
     )
 
 
 def _decisions(
-    account: _Account, frames: tuple[Frame, ...], bars: tuple[MinuteBar, ...]
+    account: _Account,
+    frames: tuple[Frame, ...],
+    bars: tuple[MinuteBar, ...],
+    stop_at_unresolved: bool,
 ) -> list[Attempt]:
     attempts = []
     for i, frame in enumerate(frames):
@@ -262,6 +269,9 @@ def _decisions(
             )
         except EntryBlocked as exc:
             attempts.append(Attempt(bar.end, None, (), exc.code))
+            # Only reached proposal collection after all state and clock gates passed.
+            if stop_at_unresolved and attempts[-1].unresolved_proposals:
+                break
             continue
         if winner is None:
             attempts.append(Attempt(bar.end, None, (), "flat"))
