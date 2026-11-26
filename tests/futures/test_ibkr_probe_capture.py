@@ -1,4 +1,5 @@
 import json
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
@@ -110,13 +111,13 @@ def test_identity_change_terminates_capture(tmp_path):
     with capture(session, path):
         session.accounts = ["U123456"]
         session.client.decoder.wrapper.error(2, 999, "from another session", None)
-    assert "identity_lost" in path.read_text()
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    assert [r["kind"] for r in records] == ["start", "identity_lost", "end"]
+    assert records[-1]["callback_capture_failed"] is True
     assert "another session" not in path.read_text()
 
 
 def test_records_inbound_echo_before_library_merges_trade(tmp_path):
-    from dataclasses import dataclass
-
     @dataclass
     class Order:
         account: str = "DU123456"
@@ -139,11 +140,100 @@ def test_records_inbound_echo_before_library_merges_trade(tmp_path):
     assert session.client.decoder.wrapper is original
 
 
-def test_foreign_account_callback_is_excluded(tmp_path):
-    path = tmp_path / "positions.jsonl"
+@dataclass
+class Order:
+    account: str | None
+
+
+@dataclass
+class Execution:
+    acctNumber: str | None
+
+
+@pytest.mark.parametrize("identity", ["DU123456", "", " ", None, "OTHER", "missing"])
+@pytest.mark.parametrize("name", ["openOrder", "completedOrder", "execDetails", "position"])
+def test_required_identity_and_passive_forwarding(tmp_path, name, identity):
+    # Empty decoded objects model a missing nested field. Omit the direct account
+    # argument altogether to exercise a wrapper with a defaulted position account.
+    order = {} if identity == "missing" else Order(identity)
+    execution = {} if identity == "missing" else Execution(identity)
+    seen = []
+    cases = {
+        "openOrder": (
+            lambda orderId, contract, order, orderState: seen.append(order),
+            {"orderId": 7, "contract": {}, "order": order, "orderState": {}},
+            order,
+        ),
+        "completedOrder": (
+            lambda contract, order, orderState: seen.append(order),
+            {"contract": {}, "order": order, "orderState": {}},
+            order,
+        ),
+        "execDetails": (
+            lambda reqId, contract, execution: seen.append(execution),
+            {"reqId": 7, "contract": {}, "execution": execution},
+            execution,
+        ),
+        "position": (
+            lambda account=None: seen.append(account),
+            {} if identity == "missing" else {"account": identity},
+            None if identity == "missing" else identity,
+        ),
+    }
+    callback, kwargs, forwarded = cases[name]
     session = Session(["DU123456"])
-    session.client.decoder.wrapper.position = lambda account, contract, posSize, avgCost: None
+    original = session.client.decoder.wrapper
+    setattr(original, name, callback)
+    original.error = lambda reqId, errorCode, errorString, extra: seen.append(errorString)
+    path = tmp_path / "capture.jsonl"
     with capture(session, path):
-        session.client.decoder.wrapper.position("OTHER", {}, 1, 5)
-    assert "identity_lost" in path.read_text()
+        wrapper = session.client.decoder.wrapper
+        getattr(wrapper, name)(**kwargs)
+        wrapper.error(7, 1, "later", None)
+        session.disconnectedEvent.emit()
+    assert seen == [forwarded, "later"]
+    assert session.client.decoder.wrapper is original
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    valid = identity == "DU123456"
+    expected = [name, "error", "disconnectedEvent"] if valid else ["identity_lost"]
+    assert [r["kind"] for r in records] == ["start", *expected, "end"]
+    assert records[-1]["callback_capture_failed"] is (not valid)
     assert "OTHER" not in path.read_text()
+
+
+@pytest.mark.parametrize(
+    ("name", "args", "payload"),
+    [
+        ("orderStatus", (7, "Filled"), {"orderId": 7, "status": "Filled"}),
+        ("orderBound", (31, 2, 7), {"reqId": 31, "apiClientId": 2, "apiOrderId": 7}),
+        ("commissionReport", ({"execId": "e7"},), {"commissionReport": {"execId": "e7"}}),
+        (
+            "error",
+            (7, 338, "disabled", None),
+            {"reqId": 7, "errorCode": 338, "errorString": "disabled", "extra": None},
+        ),
+        ("openOrderEnd", (), {}),
+        ("completedOrdersEnd", (), {}),
+        ("execDetailsEnd", (5,), {"reqId": 5}),
+        ("positionEnd", (), {}),
+    ],
+)
+def test_accountless_callbacks_keep_correlation_fields(tmp_path, name, args, payload):
+    session = Session(["DU123456"])
+    original = session.client.decoder.wrapper
+    handlers = {
+        "orderStatus": lambda orderId, status: 1,
+        "orderBound": lambda reqId, apiClientId, apiOrderId: 1,
+        "commissionReport": lambda commissionReport: 1,
+        "error": lambda reqId, errorCode, errorString, extra: 1,
+        "execDetailsEnd": lambda reqId: 1,
+    }
+    setattr(original, name, handlers.get(name, lambda: 1))
+    path = tmp_path / "capture.jsonl"
+    with capture(session, path):
+        assert getattr(session.client.decoder.wrapper, name)(*args) == 1
+    start, event, end = map(json.loads, path.read_text().splitlines())
+    assert start["kind"] == "start"
+    assert (event["kind"], event["payload"]) == (name, payload)
+    assert end["kind"] == "end"
+    assert end["callback_capture_failed"] is False

@@ -110,7 +110,7 @@ def capture_paper_session(
         raise ValueError("capture already active")
 
     with open(path, "x", opener=lambda p, flags: os.open(p, flags, 0o600)) as stream:
-        active = True
+        stopped_by: str | None = None
         failure: Exception | None = None
 
         def record(kind: str, payload: Any = None, **fields: Any) -> None:
@@ -129,34 +129,39 @@ def capture_paper_session(
             os.fsync(stream.fileno())
 
         def stop(kind: str) -> None:
-            nonlocal active
-            if active:
-                active = False
+            nonlocal stopped_by
+            if stopped_by is None and failure is None:
+                stopped_by = kind
                 record(kind)
 
         def disconnected() -> None:
             stop("disconnectedEvent")
 
         def observe(name: str, callback: Any, args: tuple, kwargs: dict) -> None:
-            nonlocal active, failure
-            if not active:
+            nonlocal failure
+            if stopped_by is not None or failure is not None:
                 return
             try:
                 if not verified():
                     stop("identity_lost")
                     return
                 values = inspect.signature(callback).bind(*args, **kwargs).arguments
-                accounts = (
-                    values.get("account"),
-                    getattr(values.get("order"), "account", None),
-                    getattr(values.get("execution"), "acctNumber", None),
-                )
-                if any(account and account != expected_paper_account for account in accounts):
+                if name in {"openOrder", "completedOrder"}:
+                    account = getattr(values.get("order"), "account", None)
+                elif name == "execDetails":
+                    account = getattr(values.get("execution"), "acctNumber", None)
+                elif name == "position":
+                    account = values.get("account")
+                else:
+                    # Status, commission, error and boundary events are correlated later.
+                    record(name, values)
+                    return
+                if account != expected_paper_account:
                     stop("identity_lost")
                     return
                 record(name, values)
             except Exception as exc:
-                active, failure = False, exc
+                failure = exc
 
         record(
             "start",
@@ -183,6 +188,6 @@ def capture_paper_session(
             session.disconnectedEvent.disconnect(disconnected)
             record(
                 "end",
-                callback_capture_failed=failure is not None,
+                callback_capture_failed=failure is not None or stopped_by == "identity_lost",
                 construction_verdict="unassessed",
             )
