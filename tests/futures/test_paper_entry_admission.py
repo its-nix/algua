@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -25,7 +26,7 @@ def test_margin_exceeding_stressed_collateral_blocks_entry(desk):
         equityWithLoanAfter="20000",
     )
     invoke(*submit, error="stage_blocked")
-    with sqlite3.connect(broker.db) as check:
+    with closing(sqlite3.connect(broker.db)) as check:
         assert check.execute("SELECT count(*) FROM legs").fetchone() == (0,)
     assert not broker.sent
 
@@ -46,6 +47,6 @@ def test_missing_recorder_blocks_before_preview_or_intent(desk, monkeypatch):
     monkeypatch.setattr(paper_qualification, "account_history", installed_history)
     broker.whatIfOrder = lambda *args: pytest.fail("unexpected margin preview")
     invoke(*submit, error="account_history")
-    with sqlite3.connect(broker.db) as check:
+    with closing(sqlite3.connect(broker.db)) as check:
         assert check.execute("SELECT count(*) FROM legs").fetchone() == (0,)
     assert not broker.sent

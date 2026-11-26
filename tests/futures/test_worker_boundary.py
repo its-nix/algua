@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -115,7 +116,7 @@ print('synthetic submission')
         db = tmp_path / "mail.sqlite"
         for _ in range(2):
             asyncio.run(submit_research(image, program, inputs[role], db, timeout=10))
-        with sqlite3.connect(db) as conn:
+        with closing(sqlite3.connect(db)) as conn:
             assert conn.execute("SELECT payload FROM submissions").fetchall() == [(out,)]
 
 

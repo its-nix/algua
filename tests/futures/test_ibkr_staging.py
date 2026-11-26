@@ -1,6 +1,7 @@
 """Pre-release callback and restart cases. All calls use the fake paper transport."""
 
 import sqlite3
+from contextlib import closing
 from copy import copy
 
 import pytest
@@ -78,7 +79,7 @@ def test_staging_never_releases_or_retries(desk, event, code, sent):
     invoke(*submit, error=code)
     assert [order.orderRef[-1] for order in broker.sent] == list("PSL"[:sent])
     assert all(order.transmit is False for order in broker.sent)
-    with sqlite3.connect(broker.db) as db:
+    with closing(sqlite3.connect(broker.db)) as db:
         [(reason,)] = db.execute("SELECT reason FROM incidents")
         assert "ambiguous staging" in reason and code in reason
         assert db.execute("SELECT count(*) FROM legs").fetchone() == (4,)
@@ -121,7 +122,7 @@ def test_destination_status_survives_benign_echo_and_restart(desk, prefix, sourc
                     "",
                     0,
                 )
-        with sqlite3.connect(broker.db) as db:
+        with closing(sqlite3.connect(broker.db)) as db:
             [(reason,)] = db.execute("SELECT reason FROM incidents")
             assert order.orderRef in reason and "Submitted" in reason
 
@@ -161,7 +162,7 @@ def test_interruption_after_status_preserves_incident(desk):
     broker.sleep = lambda _: setattr(broker, "reqAllOpenOrders", interrupted_read)
     with pytest.raises(Interrupted):
         invoke(*submit)
-    with sqlite3.connect(broker.db) as db:
+    with closing(sqlite3.connect(broker.db)) as db:
         [(reason,)] = db.execute("SELECT reason FROM incidents")
         assert "staging_submitted" in reason and broker.sent[0].orderRef in reason
     broker.reqAllOpenOrders = original_read

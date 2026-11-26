@@ -3,6 +3,7 @@
 import asyncio
 import json
 import sqlite3
+from contextlib import closing
 from copy import copy, deepcopy
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -122,7 +123,7 @@ class FakeSession:
         return self.opens
 
     def placeOrder(self, contract, order):
-        with sqlite3.connect(self.db) as check:
+        with closing(sqlite3.connect(self.db)) as check:
             assert check.execute("SELECT ref FROM legs WHERE ref=?", (order.orderRef,)).fetchone()
             saved = json.loads(check.execute("SELECT package FROM desk").fetchone()[0])
             assert saved["orders"][order.orderRef[-1]]["orderId"] == order.orderId
@@ -331,7 +332,7 @@ def test_released_package_readback_and_reconcile(desk, monkeypatch):
     )
     invoke("--force-close", error="close_blocked")
     assert len(broker.sent) == 5
-    with sqlite3.connect(broker.db) as check:
+    with closing(sqlite3.connect(broker.db)) as check:
         assert check.execute("SELECT execution,cents FROM fees").fetchall() == [("entry", 60)]
 
 
@@ -518,7 +519,7 @@ def test_limit_blocks_worse_price_and_accepts_improvement(desk, monkeypatch, sho
     row.execution.price = 7000 if buy else 5000
     invoke("--force-close", error="unexpected_execution")
     assert len(broker.sent) == 4
-    with sqlite3.connect(broker.db) as db:
+    with closing(sqlite3.connect(broker.db)) as db:
         assert db.execute("SELECT count(*) FROM fills").fetchone() == (int(target),)
     row.execution.price = order.lmtPrice + (-0.25 if buy else 0.25)
     assert invoke()["executions"] == 1 + int(target)
@@ -677,7 +678,7 @@ def test_identified_term_conflict_survives_ordinary_echo_and_restart(exposed, ro
     invoke("--force-close", error="order_mismatch")
     setattr(order, field, original)
     invoke("--force-close", error="unreconciled")
-    with sqlite3.connect(broker.db) as db:
+    with closing(sqlite3.connect(broker.db)) as db:
         assert (
             field
             in db.execute("SELECT reason FROM disputed WHERE ref=?", (order.orderRef,)).fetchone()[
@@ -730,7 +731,7 @@ def test_first_broker_echo_dispute_precedes_acknowledgement(desk):
     broker, invoke, submit = desk
     broker.fault = "oca"
     invoke(*submit, error="order_mismatch")
-    with sqlite3.connect(broker.db) as db:
+    with closing(sqlite3.connect(broker.db)) as db:
         assert db.execute("SELECT count(*) FROM acknowledged").fetchone() == (0,)
         assert db.execute("SELECT ref FROM disputed").fetchall() == [(broker.sent[1].orderRef,)]
     broker.fault = None
@@ -785,7 +786,7 @@ def test_raw_exec_details_before_wrapper_substitution(desk, monkeypatch, at_conn
         assert invoke("--force-close")["observed_legs"] == 5
     else:
         invoke("--force-close", error="execution_mismatch")
-        with sqlite3.connect(broker.db) as db:
+        with closing(sqlite3.connect(broker.db)) as db:
             ref, reason = db.execute("SELECT ref,reason FROM disputed").fetchone()
             assert ref == ex.orderRef and ex.execId in reason and "multiplier='50'" in reason
             assert db.execute("SELECT count(*) FROM legs WHERE role='F'").fetchone() == (0,)
@@ -826,7 +827,7 @@ def test_unknown_decoded_evidence_blocks_close_without_attributing_dispute(
         patch.setattr(broker, "reqExecutions", request)
         invoke("--force-close", error="incomplete_execution")
     assert forwarded == ([] if fault == "missing_callback" else [(75, raw, execution)])
-    with sqlite3.connect(broker.db) as db:
+    with closing(sqlite3.connect(broker.db)) as db:
         assert db.execute("SELECT * FROM disputed").fetchall() == []
         assert db.execute("SELECT count(*) FROM legs WHERE role='F'").fetchone() == (0,)
     assert len(broker.sent) == 4
@@ -848,7 +849,7 @@ def test_unverified_reconnect_cannot_persist_decoded_dispute(desk, monkeypatch):
     with monkeypatch.context() as patch:
         patch.setattr(broker, "connect", reconnect)
         invoke("--force-close", error="paper_identity")
-    with sqlite3.connect(broker.db) as db:
+    with closing(sqlite3.connect(broker.db)) as db:
         assert db.execute("SELECT * FROM disputed").fetchall() == []
     assert len(broker.sent) == 4
     broker.accounts = [ACCOUNT]
