@@ -10,11 +10,13 @@
 
 The initial milestone review used the clean local roadmap tree `722cda5`. At review, local `main` was `cc202af` and local `origin/main` was `c8fe993`; the roadmap was respectively 71 and 55 commits ahead. This snapshot establishes what is available locally. Deployment and broker acceptance require their own receipts. Existing stock operating controls still govern the installation.
 
-**Current local checkpoint: `2f44fef`.** H1, H3, context and board remain complete at their stated scope. The Linux result below closed the offline suite checkpoint. H2 can now cost supplied intervals, B4 can replay signed observations, and B5 has an attended single-package adapter. None supplies real feed, installation or broker acceptance.
+**Verified implementation checkpoint at `61a14fc`.** H1, H3, context and board remain complete at their stated scope. The Linux result below closed the offline suite checkpoint. H2 can now cost supplied intervals, B4 can replay signed observations, and B5 has an attended single-package adapter. None supplies real feed, installation or broker acceptance.
 
 The next evidence decision is whether the proposed statistics can justify scaling. In parallel, qualify the data inputs, broker protection and worker installation. The offline desk can already replay a decision and recover its journal. The baseline records zero observed B1 paper cases and provides no qualifying futures paper sessions, admitted desk, live attempts or realized net-profit evidence.
 
 At `f30a97a`, the uninterrupted offline Linux suite passed with 10,008 passes, 50 prerequisite skips and 26 warnings in 26 minutes. The unprivileged runner used `ALGUA_SWEEP_CPU_BUDGET=1` and recorded zero OOM kills. All 135 paper-adapter module tests passed with the pinned IBKR client and a fake Gateway. The next broker check is the [attended parent-only staging observation](../../acceptance/ibkr-paper-probe-results.md).
+
+At `61a14fc`, the uninterrupted offline Linux suite passed 10,088 tests with 50 prerequisite skips and 26 warnings. The saved-replay CLI reproduced the daily halt (−$509.95 after overhead), retained known fees on incomplete member episodes, withheld desk net for incomplete cutoff coverage, and required explicit diagnostic rescoring when the original economics could not be verified or differed. All five attended-adapter crash fixtures and all 50 signing and package tests passed offline.
 
 Open tasks identify **local engineering**, **external evidence** (vendor, account, deployment or forward observations), and **owner decision** where applicable. Work on the calendar gaps, risk recorder and service integration can proceed while statistics are under review. E1 adoption, paper qualification and live authority retain their separate gates.
 
