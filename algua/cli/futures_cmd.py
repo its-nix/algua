@@ -97,3 +97,14 @@ def synthetic_replay_series(manifest: Path) -> None:
     from algua.futures.observation_series import replay_series
 
     emit(ok(replay_series(manifest)))
+
+
+@futures_app.command("synthetic-loop")
+@json_errors
+def synthetic_loop(session: str = "2026-03-16", worker_image: str | None = None) -> None:
+    """Run three synthetic desk episodes with a working bracket across journal restart."""
+    import asyncio
+
+    from algua.futures.synthetic_service import synthetic_loop as run
+
+    emit(ok(asyncio.run(run(date.fromisoformat(session), worker_image))))

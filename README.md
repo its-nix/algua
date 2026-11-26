@@ -30,6 +30,13 @@ the result after fees. It runs locally without broker credentials or orders.
 | An early close | `--session 2025-01-09` |
 | A $400 daily-limit breach | `--scenario daily_limit` (expected exit code 1 with a JSON incident) |
 
+Run `uv run algua futures synthetic-loop` to exercise the event service for one fixture session.
+It stages three unfilled brackets on an in-memory Gateway. After reopening the temporary journal
+with the first bracket working, the desk rejects its replayed minute and a new occupied minute.
+Scripted cancellations free the slot for the next two episodes. Account callbacks and a periodic
+readback run independently of proposal collection. The default uses the trusted fixture replies.
+`--worker-image sha256:…` runs the same fixed strategy through B3 using a pinned local image.
+
 To save a synthetic observation, run `uv run algua futures synthetic-observe --save FILE`.
 Recompute its accounting in a fresh process with `uv run algua futures synthetic-replay FILE`.
 New captures bind the simulator version, tick value, per-fill fee, slippage and scheduled
