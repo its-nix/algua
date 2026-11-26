@@ -87,6 +87,9 @@ def test_staging_never_releases_or_retries(desk, event, code, sent):
     broker.client.clientId = 71
     broker.accounts = [broker.sent[0].account]
     broker.reqAllOpenOrders = original_read
+    if event == "changed_perm_id":
+        invoke(*submit, error="order_mismatch")
+        broker.opens[0].order.permId -= 1000
     invoke(*submit, error="unreconciled")
     assert len(broker.sent) == sent
 

@@ -120,10 +120,16 @@ def stage_nontransmitting(
             # with the entire intended prefix before staging another child.
             if staging_failure:
                 raise staging_failure
-            known.update(observe_staging(ib, account, tap, package, legs[:count], known, clock))
+            observed = observe_staging(ib, account, tap, package, legs[:count], known, clock)
             if staging_failure:
                 raise staging_failure
             check_terms()
+            # Bind the new leg's verified identity before another send. A later
+            # reconnect can compare echoes even when the Gateway lost its orders.
+            ref = legs[count - 1].ref
+            with journal.db:
+                journal.db.execute("INSERT INTO acknowledged VALUES (?,?)", (ref, observed[ref]))
+            known.update(observed)
         # Even a complete PreSubmitted prefix cannot prove local retention.
         raise EntryBlocked("staging_unqualified", "broker echoes cannot prove held staging")
     except Exception as exc:

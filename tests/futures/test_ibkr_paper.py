@@ -183,6 +183,10 @@ class FakeSession:
 
 @pytest.fixture
 def desk(tmp_path, monkeypatch):
+    return fake_desk(tmp_path, monkeypatch)
+
+
+def fake_desk(tmp_path, monkeypatch):
     path = tmp_path / "desk.sqlite"
     broker = FakeSession(path)
 
@@ -732,7 +736,7 @@ def test_first_broker_echo_dispute_precedes_acknowledgement(desk):
     broker.fault = "oca"
     invoke(*submit, error="order_mismatch")
     with closing(sqlite3.connect(broker.db)) as db:
-        assert db.execute("SELECT count(*) FROM acknowledged").fetchone() == (0,)
+        assert db.execute("SELECT ref FROM acknowledged").fetchall() == [(broker.sent[0].orderRef,)]
         assert db.execute("SELECT ref FROM disputed").fetchall() == [(broker.sent[1].orderRef,)]
     broker.fault = None
     invoke(error="unreconciled")
