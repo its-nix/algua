@@ -35,3 +35,19 @@ uv run pytest -q -n0 tests/futures/test_worker_boundary.py
 Without the image setting, pytest skips the container cases. Skips cannot qualify an installation. Repeat under deployment identities with the installed image, immutable staging permissions, actual daemon security settings and private host layout before evaluating any authored strategy or sealed data. Verify that the dispatcher cannot be directed by a worker, and that research cannot access trading-side outcomes through services outside this boundary. After dispatcher or daemon interruption, reconcile orphaned workers before resuming.
 
 H1 and H2 supply dated contracts and authorized partition inputs. B2 supplies the reviewed package and cap. B4 and B5 must allocate and consume fresh episodes durably, enforce account limits, check freshness again at admission, block the whole decision on a failed member, and retain independent exit authority across failures. Actual broker timed exits require B1 and paper qualification. This component has no broker connection or installed operator service.
+
+## Local §20 research workspace
+
+The trusted caller supplies a source directory, a fresh destination under a private parent
+outside all repositories, and two reviewed `AllowedInput(relative, sha256)` values to
+`algua.futures.research_workspace.stage_research_workspace`. Each selected file must be
+nonempty and at most 64 MiB. Approve the bytes independently, including any idea text or
+generated partition. Computing a digest from whatever happens to occupy a path at dispatch
+time defeats this check. Staging copies just those bytes into `worker.py` and `input`.
+Pass the returned pair to B3's `submit_research` only after staging succeeds. A failed
+write can leave an incomplete private directory. Use a fresh destination for a retry.
+
+This directory has no Git history or checkout metadata. On deployment, verify the installed
+worker identity can read only its approved mounts and image, with no access to the source,
+sibling worktrees, agent state, result stores, archive credentials or result-bearing services.
+The operator must separately verify the migration inventory and private archive readback.
