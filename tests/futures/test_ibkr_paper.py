@@ -387,7 +387,7 @@ def test_rejection_before_final_transmit(desk):
     assert len(broker.sent) == 2 and all(not order.transmit for order in broker.sent)
 
 
-def _fill_parent(desk, short=False):
+def _fill_parent(desk, monkeypatch, short=False):
     broker, invoke, submit = desk
     if short:
         path = Path(submit[1])
@@ -397,16 +397,16 @@ def _fill_parent(desk, short=False):
             {k: primary[k] for k in ("version", "episode", "contract")} | {"side": "flat"}
         )
         path.write_text(json.dumps(batch))
-    invoke(*submit)
+    released_package(desk, monkeypatch)
     broker.fill_entry()
     return broker.executions[0]
 
 
 @pytest.mark.parametrize("short", [False, True], ids=["buy", "sell"])
 @pytest.mark.parametrize("target", [False, True], ids=["entry", "target"])
-def test_limit_blocks_worse_price_and_accepts_improvement(desk, short, target):
+def test_limit_blocks_worse_price_and_accepts_improvement(desk, monkeypatch, short, target):
     broker, invoke, _ = desk
-    row = _fill_parent(desk, short)
+    row = _fill_parent(desk, monkeypatch, short)
     order = broker.sent[0]
     if target:
         invoke()
@@ -454,9 +454,9 @@ def test_limit_blocks_worse_price_and_accepts_improvement(desk, short, target):
         ("symbol", "ES"),
     ],
 )
-def test_same_execution_id_requires_agreement_between_views(desk, short, field, value):
+def test_same_execution_id_requires_agreement_between_views(desk, monkeypatch, short, field, value):
     broker, invoke, _ = desk
-    row = _fill_parent(desk, short)
+    row = _fill_parent(desk, monkeypatch, short)
     cached = deepcopy(row)
     broker.cached = [cached]
     # Both prices are individually possible, so the limit check alone cannot catch this.
@@ -468,9 +468,9 @@ def test_same_execution_id_requires_agreement_between_views(desk, short, field, 
 
 
 @pytest.mark.parametrize("source", ["requested", "cached"])
-def test_duplicate_execution_requires_consistent_terms(desk, source):
+def test_duplicate_execution_requires_consistent_terms(desk, monkeypatch, source):
     broker, invoke, _ = desk
-    row = _fill_parent(desk)
+    row = _fill_parent(desk, monkeypatch)
     broker.cached = [deepcopy(row)]
     duplicate = deepcopy(row)
     (broker.executions if source == "requested" else broker.cached).append(duplicate)
@@ -485,9 +485,9 @@ def test_duplicate_execution_requires_consistent_terms(desk, source):
     assert len(broker.sent) == 4
 
 
-def test_pending_revision_and_multiple_ids_for_one_contract_leg_block(desk):
+def test_pending_revision_and_multiple_ids_for_one_contract_leg_block(desk, monkeypatch):
     broker, invoke, _ = desk
-    row = _fill_parent(desk)
+    row = _fill_parent(desk, monkeypatch)
     row.execution.pendingPriceRevision = True
     invoke("--force-close", error="unexpected_execution")
     row.execution.pendingPriceRevision = False
