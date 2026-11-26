@@ -1,0 +1,177 @@
+"""Synthetic paper account limits. USD amounts are integer cents, times UTC epoch seconds.
+
+Feed every fresh intraday mark in chronological order, starting at the opening of the
+pilot. Equity is total account net liquidation (including open P&L and accrued trading
+fees). Transfers and expenses paid outside the account are cumulative since inception;
+never include a cost both in equity and in outside_costs.
+"""
+
+from __future__ import annotations
+
+from dataclasses import astuple, dataclass
+from datetime import date
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from algua.futures.journal import Journal
+
+
+@dataclass(frozen=True)
+class AccountMark:
+    session: date
+    at: int
+    equity: int
+    net_transfers: int
+    outside_costs: int
+
+    @classmethod
+    def from_fills(
+        cls,
+        journal: Journal,
+        *,
+        session: date,
+        at: int,
+        opening_cash: int,
+        net_transfers: int,
+        outside_costs: int,
+        marks: dict[int, int],
+    ) -> AccountMark:
+        """Build synthetic net liquidation from an initially flat MES account.
+
+        at is the oldest contributing current quote/account observation time.
+        """
+        equity = opening_cash + net_transfers + journal.marked_pnl(marks)
+        return cls(session, at, equity, net_transfers, outside_costs)
+
+
+@dataclass(frozen=True)
+class Stress:
+    """Proposed additional quantity. The journal adds open and unresolved entries.
+
+    Additional downside per contract from the current mark (or pending entry price) to
+    stop, plus a finite adverse gap and unaccrued execution/closing costs. Margin is
+    the synthetic account's requirement per contract.
+    """
+
+    proposed: int
+    stop_loss_each: int
+    gap_each: int
+    costs_each: int
+    margin_each: int
+
+
+@dataclass(frozen=True)
+class Assessment:
+    adjusted: int
+    peak: int
+    stressed: int
+    breaches: tuple[str, ...]
+    observed: tuple[str, ...] = ()
+
+
+def assess(
+    journal: Journal, mark: AccountMark, stress: Stress, *, now: int, max_age: int
+) -> Assessment:
+    """Latch observed breaches only. Restart and package replacement preserve the anchors."""
+    if any(type(x) is not int for x in (*astuple(mark)[1:], *astuple(stress), now, max_age)):
+        raise ValueError("expected integer cents, quantities and epoch seconds")
+    if min(*astuple(stress), max_age, mark.outside_costs) < 0:
+        raise ValueError("negative stress, age or external cost")
+    contracts = stress.proposed + journal.at_risk_contracts()
+    if contracts and min(stress.margin_each, stress.gap_each, stress.costs_each) == 0:
+        raise ValueError("exposure requires margin, gap and cost allowances")
+    session = mark.session.isoformat()
+    adjusted = mark.equity - mark.net_transfers - mark.outside_costs
+    loss = contracts * (stress.stop_loss_each + stress.gap_each + stress.costs_each)
+    stressed = adjusted - loss
+    db = journal.db
+    db.execute("""CREATE TABLE IF NOT EXISTS risk (
+        id INTEGER PRIMARY KEY CHECK(id=1), session TEXT, stamp INTEGER, equity INTEGER,
+        transfers INTEGER, expenses INTEGER, inception INTEGER, pilot_start INTEGER,
+        opening INTEGER, peak INTEGER,
+        daily INTEGER, drawdown INTEGER, pilot INTEGER, incubation INTEGER)""")
+    row = db.execute("SELECT * FROM risk").fetchone()
+    if row:
+        (
+            _,
+            prior_session,
+            stamp,
+            equity,
+            transfers,
+            expenses,
+            inception,
+            pilot_start,
+            opening,
+            peak,
+            daily,
+            drawdown,
+            pilot,
+            incubation,
+        ) = row
+        if (
+            mark.at < stamp
+            or session < prior_session
+            or mark.outside_costs < expenses
+            or (
+                mark.at == stamp
+                and (session, mark.equity, mark.net_transfers, mark.outside_costs)
+                != (prior_session, equity, transfers, expenses)
+            )
+        ):
+            raise ValueError("out-of-order or conflicting account mark")
+    else:
+        inception = mark.equity - mark.net_transfers
+        pilot_start = opening = peak = adjusted
+        prior_session = session
+        daily = drawdown = pilot = incubation = False
+    if not 0 <= now - mark.at <= max_age:
+        observed = tuple(
+            name
+            for name, hit in zip(
+                ("daily", "peak", "pilot", "incubation"),
+                (daily, drawdown, pilot, incubation),
+                strict=True,
+            )
+            if hit
+        )
+        return Assessment(adjusted, peak, stressed, (*observed, "stale"), observed)
+    if session != prior_session:
+        opening = adjusted
+        daily = False
+    peak = max(peak, adjusted)
+    floors = (opening - 40_000, peak - 150_000, pilot_start - 60_000, inception - 1_500_000)
+    latched = tuple(
+        bool(prior or adjusted <= floor)
+        for prior, floor in zip((daily, drawdown, pilot, incubation), floors, strict=True)
+    )
+    with db:
+        db.execute(
+            "INSERT OR REPLACE INTO risk VALUES (1,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                session,
+                mark.at,
+                mark.equity,
+                mark.net_transfers,
+                mark.outside_costs,
+                inception,
+                pilot_start,
+                opening,
+                peak,
+                *latched,
+            ),
+        )
+    breaches = [
+        name
+        for name, floor, halt in zip(
+            ("daily", "peak", "pilot", "incubation"), floors, latched, strict=True
+        )
+        if halt or stressed <= floor
+    ]
+    if contracts and mark.equity - loss < contracts * stress.margin_each + 200_000:
+        breaches.append("margin")
+    observed = tuple(
+        name
+        for name, hit in zip(("daily", "peak", "pilot", "incubation"), latched, strict=True)
+        if hit
+    )
+    return Assessment(adjusted, peak, stressed, tuple(breaches), observed)
