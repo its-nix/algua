@@ -30,6 +30,7 @@ class FakeSession:
         self.cached = None
         self.position_rows = []
         self.sent = []
+        self.expected_action = "BUY"
         self.next_id = 51
         self.fault = None
         self.wrapper = NS(
@@ -70,7 +71,7 @@ class FakeSession:
 
     def whatIfOrder(self, contract, order):
         assert contract.conId == 998877 and order.account == ACCOUNT
-        assert (order.lmtPrice, order.action, order.totalQuantity) == (6001.25, "BUY", 1)
+        assert (order.lmtPrice, order.action, order.totalQuantity) == (6001.25, self.expected_action, 1)
         return NS(
             warningText="",
             initMarginAfter="3100",
@@ -412,6 +413,7 @@ def test_rejection_before_final_transmit(desk):
 def _fill_parent(desk, monkeypatch, short=False):
     broker, invoke, submit = desk
     if short:
+        broker.expected_action = "SELL"
         path = Path(submit[1])
         batch = json.loads(path.read_text())
         primary = json.loads(batch["replies"]["primary"])
