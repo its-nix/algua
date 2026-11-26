@@ -1,0 +1,27 @@
+{
+  "account": "DEMO-A",
+  "family": "MES",
+  "roll_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "executable_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "dependencies_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "settings_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "simulator_version": "fixture-v1",
+  "members": [
+    {
+      "row_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "cap_cents": 2000
+    },
+    {
+      "row_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "cap_cents": 5000
+    }
+  ],
+  "limits": {
+    "slots": 1,
+    "contracts": 1,
+    "daily_loss_cents": 40000,
+    "peak_loss_cents": 150000,
+    "pilot_loss_cents": 60000,
+    "incubation_floor_cents": 900000
+  }
+}
