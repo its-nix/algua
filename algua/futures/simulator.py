@@ -13,6 +13,10 @@ _FEE = Decimal("0.60")
 _TICK_VALUE = Decimal("1.25")
 
 
+class IncompleteEpisode(ValueError):
+    """Price coverage cannot establish a terminal modeled outcome."""
+
+
 @dataclass(frozen=True)
 class Fill:
     minute: datetime
@@ -111,7 +115,7 @@ def simulate(
             return finish("expired", session.entry_expiry)
         bar = next(minutes, None)
         if bar is None or bar.start != cursor:
-            raise ValueError(f"missing or out-of-order episode minute at {cursor}")
+            raise IncompleteEpisode(f"missing or out-of-order episode minute at {cursor}")
         if bar.session != session or bar.contract != session.contract:
             raise ValueError("episode minute changed session or contract")
         cursor = bar.end
@@ -143,4 +147,4 @@ def simulate(
         if target_crossed:
             return finish("target", bar.end, Fill(bar.start, target))
 
-    raise ValueError("unable to establish flat by the session deadline")
+    raise IncompleteEpisode("unable to establish flat by the session deadline")

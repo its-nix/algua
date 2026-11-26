@@ -30,6 +30,17 @@ the result after fees. It runs locally without broker credentials or orders.
 | An early close | `--session 2025-01-09` |
 | A $400 daily-limit breach | `--scenario daily_limit` (expected exit code 1 with a JSON incident) |
 
+To save a synthetic observation, run `uv run algua futures synthetic-observe --save FILE`.
+Recompute its accounting in a fresh process with `uv run algua futures synthetic-replay FILE`.
+One scheduled session here means the fixture’s nine-minute window on a healthy account.
+Each timely, valid non-flat member signal on an eligible close gets an independent H3 episode,
+including signals the desk skips for priority or an occupied slot. Episode amounts are cents
+at modeled fill prices after slippage, with 60 cents per filled side. Expired unfilled limits
+cost zero. The executable desk takes only selected episodes and deducts the pipeline fixture’s
+750 cents once per scheduled session, including a fully observed idle session. An incomplete
+worker observation, stale decision batch or unresolved member path leaves the reported session
+net unknown. A missing price required by the selected desk path aborts replay.
+
 To sign one trusted timed-exit fixture, put a disposable public key in a fresh scratch
 directory's `allowed_signers` file under principal `b2-owner`. Run
 `uv run algua futures synthetic-smoke --signed-fixture-dir "$scratch"`. The command holds

@@ -11,6 +11,7 @@ from algua.futures import desk_replay, observation_record
 from algua.futures.journal import Journal, Order, Snapshot, paper_journal
 from algua.futures.market import fixture_schedule
 from algua.futures.member_observation import Batch, capture
+from algua.futures.observation_accounting import session_accounting
 from algua.futures.offline_desk import ACCOUNT, EntryBlocked, Observation, decide
 from algua.futures.offline_smoke import fixture_bar
 
@@ -95,6 +96,7 @@ def _report(
         "broker_sends": 0,
         "replay_input_sha256": replay.input_sha256,
         "simulator_version": replay.simulator_version,
+        "accounting": session_accounting(batches, replay),
         "minutes": [
             {
                 "close": batch.bar.end.isoformat(),
