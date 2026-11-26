@@ -18,6 +18,12 @@ from algua.futures.simulator import VERSION, Episode, simulate
 
 SEED = 74031
 SLOTS = (30, 120, 240)  # elapsed cash-session minutes; regular sessions only
+EXPECTED_SESSIONS = tuple(
+    (date(year, month, day), partition)
+    for year, partition in ((2023, "train"), (2024, "validation"))
+    for month in (1, 4, 7, 10)
+    for day in (10, 11)
+)
 CT = ZoneInfo("America/Chicago")
 
 
@@ -208,10 +214,8 @@ def session_result(
 def evaluate(fixtures: Sequence[PriceFixture], split: PartitionDates) -> list[dict[str, Any]]:
     """Trusted synthetic smoke with direct outputs from H2 (no store discovery)."""
     inventory = sorted(((*inspect_fixture(f, split), f) for f in fixtures), key=lambda x: x[0])
-    if len({d for d, _, _ in inventory}) != len(inventory):
-        raise ValueError("duplicate session")
-    if {part for _, part, _ in inventory} != {"train", "validation"}:
-        raise ValueError("both research partitions required")
+    if tuple((d, part) for d, part, _ in inventory) != EXPECTED_SESSIONS:
+        raise ValueError("batch must contain each declared H4 session once in its partition")
     # A seeded cycle gives each day a different control day without oversampling any day.
     peers = {}
     for part in ("train", "validation"):
@@ -253,6 +257,7 @@ def evaluate(fixtures: Sequence[PriceFixture], split: PartitionDates) -> list[di
             slots=SLOTS,
             signal="cash-open to closed-minute continuation; limit at decision close",
             exit="fixed bracket then H3 timed exit",
+            expected_sessions=[(d.isoformat(), part) for d, part in EXPECTED_SESSIONS],
             data=lineage,
             partitions=[d.isoformat() for d in asdict(split).values()],
         )

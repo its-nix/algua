@@ -10,13 +10,13 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from algua.futures.continuation import CT, SEED, evaluate, wire
+from algua.futures.continuation import CT, EXPECTED_SESSIONS, SEED, evaluate, wire
 from algua.futures.market import MarketSession, MESContract
 from algua.futures.prices import PartitionDates, PriceFixture, import_fixture
 from algua.futures.workers import submit_research
 
 SPLIT = PartitionDates(date(2023, 1, 1), date(2024, 1, 1), date(2025, 1, 1), date(2027, 1, 1))
-DAYS = tuple(date(y, m, d) for y in (2023, 2024) for m in (1, 4, 7, 10) for d in (10, 11))
+DAYS = tuple(day for day, _ in EXPECTED_SESSIONS)
 
 
 def fixture(root: Path, day: date) -> PriceFixture:
