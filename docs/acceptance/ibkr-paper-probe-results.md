@@ -67,12 +67,25 @@ leg on the originating paper Gateway session.
 The proposal file is trusted executor input. Supply integer `con_id`, canonical MES
 `symbol`, ISO dates for `expiry`, `roll_date` and `trade_date`, and explicitly zoned
 `opens_at`, `closes_at` and `bar_end` from the dated exchange schedule and observed
-minute. Supply cumulative integer `net_transfers_cents` and `outside_costs_cents`.
+minute. The proposal schema rejects account balances, transfers, expenses and margin.
 The `replies` object maps each desk member (`primary`, `secondary`) to its literal
 version-1 proposal JSON string. Each episode is the member name, a slash and the
-minute end in UTC ISO format with the `+00:00` offset. A fresh USD net liquidation
-read supplies equity. The experiment uses the integrated desk's one-contract stress
-allowances. Deployment still requires qualified margin and continuous account marks.
+minute end in UTC ISO format with the `+00:00` offset. Paper entry requires a separate trusted source for the enrolled USD-base account.
+It must supply every source-timestamped net liquidation mark from pilot inception,
+each dated session opening, and reconciled cumulative deposits, withdrawals and outside
+expenses through each mark. The recorder must detect outages and certify coverage and
+record counts. The adapter replays this history through B4 before applying entry stress.
+The recorder and cash/expense ledger are external prerequisites. With either unavailable,
+the installed command blocks new entries. A cached account summary cannot establish
+intraday peaks or cash-flow history. [IBKR account summary](https://interactivebrokers.github.io/tws-api/account_summary.html)
+
+The margin preview uses the actual one-contract parent side, limit and qualified conId.
+IBKR's what-if response supplies account-wide `initMarginAfter`, `maintMarginAfter`
+and `equityWithLoanAfter`. Admission stresses the smaller of eligible collateral and
+marked equity against the larger requirement plus the B4 reserve. A qualified USD
+account response with usable fields for the dated MES contract still needs paper
+verification. [IBKR margin preview](https://interactivebrokers.github.io/tws-api/margin.html)
+· [IBKR OrderState fields](https://interactivebrokers.github.io/tws-api/classIBApi_1_1OrderState.html)
 
 The journal under `~/.algua/ibkr-paper/` owns one experimental package for the
 enrolled account across invocations. Keep it through recovery. A timeout or failed
