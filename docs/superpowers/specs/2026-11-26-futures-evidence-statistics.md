@@ -2,6 +2,8 @@
 
 **Status: research draft.** The first selection model fails the correlated-null experiment below. Evidence implementation depends on independent review and an accepted replacement. All interfaces below are proposed offline interfaces. The [PRD](../../PRD.md) §§9.1–9.6 and 17 supply the economic and statistical requirements.
 
+The [within-stream follow-up](2026-11-26-futures-block-selection.md) derives a conditional replacement, measures its power and tests the effect of underpricing rare losses. Its real-market downside assumption remains open.
+
 ## Data and units
 
 Freeze the row recipe, desk policy (including priority, slots, size and limits), simulator, exchange calendar, cost schedule, perturbations, evidence partitions and sequence of looks before collecting confirmation. Count each simulated signal once, including signals also traded at the broker. The desk observation is the change in its marked equity over an exchange session from whole-policy replay, net of simulated execution costs and a single overhead charge. Keep the intraday equity path for halt estimation. Charge the frozen monthly running-cost estimate divided by that month's scheduled session count on every session. A row's standalone trade expectancy equals its total modeled trade P&L divided by its trade count. Its standalone economic hurdle charges the full overhead against its own total P&L. Adding rows cannot lower either hurdle. Keep no-trade sessions with zero trade P&L. Missing observations are unknown and invalidate the affected window.
