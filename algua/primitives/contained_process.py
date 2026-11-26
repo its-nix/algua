@@ -19,7 +19,7 @@ import selectors
 import signal
 import subprocess
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO
@@ -89,13 +89,19 @@ def _signal_group(pgid: int, sig: int) -> None:
         pass
 
 
-def _has_exited(pid: int) -> bool:
-    return os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT | os.WNOHANG) is not None
+def _observe_exit(pid: int, *, block: bool) -> bool:
+    if not hasattr(os, "waitid"):
+        raise OSError(errno.ENOTSUP, "contained execution requires os.waitid")
+    waitid: Callable[[int, int, int], object | None] = os.waitid
+    options = os.WEXITED | os.WNOWAIT
+    if not block:
+        options |= os.WNOHANG
+    return waitid(os.P_PID, pid, options) is not None
 
 
 def _contain_and_reap(process: subprocess.Popen[bytes]) -> None:
     """Observe the exit without reaping, SIGKILL the group while the PGID is held, then reap."""
-    os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOWAIT)
+    _observe_exit(process.pid, block=True)
     _signal_group(process.pid, signal.SIGKILL)
     process.wait()
 
@@ -104,7 +110,7 @@ def _terminate(process: subprocess.Popen[bytes], capture: _Capture, grace: float
     """SIGTERM the group, keep draining for up to ``grace`` seconds, then SIGKILL it."""
     _signal_group(process.pid, signal.SIGTERM)
     grace_deadline = time.monotonic() + grace
-    while not _has_exited(process.pid):
+    while not _observe_exit(process.pid, block=False):
         remaining = grace_deadline - time.monotonic()
         if remaining <= 0:
             _signal_group(process.pid, signal.SIGKILL)
@@ -123,7 +129,7 @@ def _supervise(
     """
     while True:
         if process.returncode is None:
-            if _has_exited(process.pid):
+            if _observe_exit(process.pid, block=False):
                 _contain_and_reap(process)
             elif capture.stdout_exceeded:
                 _terminate(process, capture, grace)
