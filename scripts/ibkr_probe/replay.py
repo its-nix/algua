@@ -17,17 +17,22 @@ def _instant(value: str) -> datetime:
     return dt.astimezone(UTC)
 
 
-def _snapshot_matches(event: Event, trace: Event) -> bool:
+def _account_contract_matches(event: Event, trace: Event) -> bool:
     account = trace["intended"].get("P", {}).get("account")
     contract = trace.get("contract")
     con_id = (contract or {}).get("conId")
     return (
         account is not None
         and event.get("account") == account
+        and event.get("acctNumber", account) == account
+        and event.get("acct_number", account) == account
         and contract is not None
         and event.get("contract") == contract
-        and event.get("con_id", con_id) == con_id
-        and event.get("conId", con_id) == con_id
+        and all(
+            type(event[name]) is int and event[name] == con_id
+            for name in ("con_id", "conId")
+            if name in event
+        )
     )
 
 
@@ -249,6 +254,8 @@ def replay(trace: Event) -> Event:
     external_fill_seen = False
     entry_closed = False
     unsafe_response = False
+    status_times: dict[str, datetime] = {}
+    unattributed_roles: set[str] = set()
     arrival_states: dict[str, str] = {}
     last_arrival: datetime | None = None
     close_requested = False
@@ -258,6 +265,8 @@ def replay(trace: Event) -> Event:
             raise ValueError("invalid callback chronology")
         last_arrival = arrival
         kind, role = e["kind"], e.get("role", "")
+        effective = _instant(e["time"])
+        ownership_change = kind in {"send", "unknown_order"}
         if (
             kind in {"fault", "unknown_order", "unknown_send", "down", "history_gap", "halt"}
             or kind == "status"
@@ -285,6 +294,7 @@ def replay(trace: Event) -> Event:
                 or snapshot.get("position") != sign
                 or not final_snapshot
                 or unresolved
+                or unattributed_roles
                 or not set("PSLT") <= acks.keys()
                 or arrival_states.get("S") != "working"
                 or arrival_states.get("L") != "working"
@@ -314,6 +324,7 @@ def replay(trace: Event) -> Event:
                 role in acks and acks[role].get("perm_id") != perm
             ):
                 missing.append(f"conflicting permanent identity for {role}")
+            ownership_change = role not in acks or role in unresolved
             acks[role] = e
             if (
                 role in unresolved
@@ -325,12 +336,26 @@ def replay(trace: Event) -> Event:
             ):
                 final_snapshot = False
                 unresolved.remove(role)
+        elif kind == "unknown_order":
+            if e.get("status") not in TERMINAL:
+                missing.append("account-wide working order unresolved")
         elif kind == "unknown_send":
             unresolved.add(role)
         elif kind == "execution":
             key = e["exec_id"]
             if not isinstance(key, str) or not key:
                 raise ValueError("empty execution identity")
+            if not _account_contract_matches(e, trace):
+                errors.append("unexpected execution account or contract")
+                unattributed_roles.add(role)
+                missing.append(f"unattributed execution for {role}")
+                continue
+            if role != "external" and not _execution_matches(
+                e, intended.get(role, {}), acks.get(role, {})
+            ):
+                missing.append(f"conflicting execution identity for {role}")
+                unattributed_roles.add(role)
+                continue
             fields = ("role", "signed_qty", "time", "account", "contract")
             if key in executions:
                 if any(e.get(f) != executions[key].get(f) for f in fields):
@@ -342,10 +367,6 @@ def replay(trace: Event) -> Event:
                 external_fill_seen = True
                 incident = True
                 first_incident = min(first_incident, i)
-            if e.get("contract") != trace.get("contract") or e.get("account") != intended.get(
-                "P", {}
-            ).get("account"):
-                errors.append("unexpected execution account or contract")
             qty = e["signed_qty"]
             if type(qty) is not int or qty != (sign if role == "P" else -sign):
                 errors.append(f"invalid signed execution size on {role}")
@@ -358,16 +379,18 @@ def replay(trace: Event) -> Event:
                 first_incident = min(first_incident, i)
             known_position += qty
             executions[key] = e
+            ownership_change = True
             final_snapshot = False
         elif kind == "cancel_request" and role in {"S", "L", "T", "F"} and external_fill_seen:
             if not final_snapshot or snapshot.get("position") != 0:
                 errors.append("cancelled orphan before reconciling external flatten")
                 unsafe_response = True
         elif kind == "fee":
+            ownership_change = e["exec_id"] not in fees
             fees.add(e["exec_id"])
         elif kind == "snapshot":
             snapshot = e
-            in_scope = _snapshot_matches(e, trace)
+            in_scope = _account_contract_matches(e, trace)
             final_snapshot = (
                 e.get("complete") is True
                 and in_scope
@@ -376,12 +399,14 @@ def replay(trace: Event) -> Event:
             if not in_scope:
                 missing.append("snapshot account or contract differs from episode")
         elif kind == "status":
-            if arrival_states.get(role) not in TERMINAL:
-                arrival_states[role] = e["status"]
+            previous = arrival_states.get(role)
+            if role not in status_times or effective >= status_times[role]:
+                ownership_change = previous != e["status"]
+                if previous not in TERMINAL:
+                    arrival_states[role] = e["status"]
+                status_times[role] = effective
             if e["status"] not in STATES or role not in sent:
                 errors.append(f"unrecognized order state for {role}")
-            if e["status"] in TERMINAL:
-                final_snapshot = False
             if e["status"] == "rejected":
                 errors.append(f"broker rejected {role}")
                 incident = True
@@ -400,7 +425,6 @@ def replay(trace: Event) -> Event:
         elif kind not in {
             "down",
             "up",
-            "unknown_order",
             "price_cross",
             "cancel_request",
             "close_request",
@@ -409,6 +433,10 @@ def replay(trace: Event) -> Event:
             "resume",
         }:
             raise ValueError(f"unknown event kind {kind}")
+        if ownership_change:
+            reconcile_after = max(reconcile_after or effective, effective)
+            if not snapshot or _instant(snapshot["time"]) < reconcile_after:
+                final_snapshot = False
 
     parent_fill = min(
         (_instant(e["time"]) for e in executions.values() if e["role"] == "P"), default=None
@@ -418,7 +446,9 @@ def replay(trace: Event) -> Event:
     flat_time = None
     halt = released = False
     states: dict[str, str] = {}
+    terminal_arrivals: dict[str, datetime] = {}
     seen: set[str] = set()
+    position_uncertain = False
     exits: list[Event] = []
     echoed: set[str] = set()
     # Compare fills and effective order states at the broker, even on delayed delivery.
@@ -433,21 +463,26 @@ def replay(trace: Event) -> Event:
             if (
                 role in {"S", "L", "T"}
                 and status in {"working", "time_held"}
+                and "P" not in unattributed_roles
                 and (parent_fill is None or _instant(e["time"]) < parent_fill)
             ):
                 errors.append(f"child {role} activated before parent fill")
             if states.get(role) in TERMINAL and status in TERMINAL and status != states[role]:
                 missing.append(f"conflicting terminal order state for {role}")
+            if states.get(role) in TERMINAL and status not in TERMINAL:
+                # An in-flight cancellation report may precede delivery of the final outcome.
+                if status != "pending_cancel" or _instant(e["arrival"]) >= terminal_arrivals[role]:
+                    missing.append(f"nonterminal state after terminal outcome for {role}")
             if states.get(role) not in TERMINAL:
                 states[role] = status
+                if status in TERMINAL:
+                    terminal_arrivals[role] = _instant(e["arrival"])
             if role == "P" and status == "working" and not released:
                 errors.append("parent routed before transmitting timed child")
         elif kind == "execution":
-            if role != "external" and not _execution_matches(
-                e, intended.get(role, {}), acks.get(role, {})
-            ):
-                missing.append(f"conflicting execution order identity for {role}")
-            if e["exec_id"] in seen:
+            if e["exec_id"] in seen or executions.get(e["exec_id"]) is not e:
+                if e["exec_id"] not in executions:
+                    position_uncertain = True
                 continue
             seen.add(e["exec_id"])
             if role != "external" and role not in echoed:
@@ -465,18 +500,19 @@ def replay(trace: Event) -> Event:
                 errors.append("timed market executed before GAT")
             position += e["signed_qty"]
             path.append(position)
-            if position not in {0, sign} or flat_time:
+            if not position_uncertain and (position not in {0, sign} or flat_time):
                 errors.append("execution reversed, doubled or reopened episode")
             if role != "P":
                 exits.append(e)
-            if position == 0:
+            if position == 0 and not position_uncertain:
                 flat_time = e["time"]
             if _instant(e["time"]) > deadline:
                 errors.append("execution after deadline")
         elif (
             kind == "snapshot"
             and e.get("complete")
-            and _snapshot_matches(e, trace)
+            and _account_contract_matches(e, trace)
+            and not position_uncertain
             and position != e["position"]
         ):
             errors.append("reconciled account snapshot disagrees with executions")
@@ -494,9 +530,11 @@ def replay(trace: Event) -> Event:
             halt = True
         elif kind == "resume":
             halt = False
-        elif kind == "deadline" and (position or states.get("P") not in TERMINAL):
+        elif kind == "deadline" and (
+            (position and not position_uncertain) or states.get("P") not in TERMINAL
+        ):
             errors.append("exposure or outstanding entry at deadline")
-        if position:
+        if position and not position_uncertain:
             for r, allowed in (
                 ("S", {"working"}),
                 ("L", {"working"}),
@@ -570,6 +608,7 @@ def replay(trace: Event) -> Event:
             unresolved
             or position
             or not final_snapshot
+            or snapshot.get("position") != 0
             or any(states.get(r) not in TERMINAL for r in sent)
             or set(executions) != fees
             or missing
