@@ -41,12 +41,18 @@ def _read_csv(path: Path) -> pd.DataFrame:
     return frame
 
 
-def _normalize(frame: pd.DataFrame, month: str, as_of: datetime) -> pd.DataFrame:
+def dated_symbols(month: str) -> tuple[str, str, str]:
+    """Accepted Databento aliases, with the stored four-digit symbol last."""
     if not re.fullmatch(r"[0-9]{4}-(03|06|09|12)", month):
         raise ValueError("contract month must be a quarterly YYYY-MM")
     year = month[:4]
     prefix = "MES" + _MONTH_CODES[month[5:]]
-    if not frame["symbol"].isin([prefix + year[-1:], prefix + year[-2:], prefix + year]).all():
+    return prefix + year[-1:], prefix + year[-2:], prefix + year
+
+
+def _normalize(frame: pd.DataFrame, month: str, as_of: datetime) -> pd.DataFrame:
+    symbols = dated_symbols(month)
+    if not frame["symbol"].isin(symbols).all():
         raise ValueError("expected dated MES symbols matching the declared contract month")
 
     labels = frame["ts_event"]
@@ -85,7 +91,7 @@ def _normalize(frame: pd.DataFrame, month: str, as_of: datetime) -> pd.DataFrame
     volume = frame["volume"].astype("int64")
     if (volume > 2**53).any():
         raise ValueError("volume exceeds the exact integer range of the frozen bar schema")
-    return prices.assign(ts=ts, symbol=prefix + year, volume=volume, adj_close=prices["close"])
+    return prices.assign(ts=ts, symbol=symbols[-1], volume=volume, adj_close=prices["close"])
 
 
 def import_mes_history(

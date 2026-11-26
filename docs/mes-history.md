@@ -37,3 +37,46 @@ idempotent. A byte-level export revision creates a distinct pin even if prices a
 This ingestion slice validates file contents. Real-export acceptance, exchange session
 and roll selection, exact expiry and IBKR conId mapping, and an overlapping-day
 Databento/IBKR comparison remain separate gates before paper operation.
+
+## Pre-purchase coverage and cost
+
+The Stage 0 command prices a private CSV with one row per required exchange session.
+PRD §§8–9 specify dated MES minute bars, a $200 history ceiling, train and validation
+history, and the latest two years sealed. The baseline leaves the first research date,
+validation split and fixed holdout endpoints to be supplied. Freeze those exchange-date
+boundaries and reconcile the file against the intended CME session and roll calendar
+before interpreting its total as the desk's quote. The command prices exactly the rows
+supplied. An omitted session adds nothing to the total.
+
+Use this header. The sample is one documented fixture session for a smoke check.
+
+```csv
+trade_date,opens_at,closes_at,symbol,expiry,roll_date,raw_symbol
+2026-03-16,2026-03-15T17:00:00-05:00,2026-03-16T16:00:00-05:00,MESM2026,2026-06-18,2026-06-15,MESM6
+```
+
+Supply the account's historical API key through the private environment variable
+`DATABENTO_API_KEY`. Run from the repository with the complete private session CSV.
+
+```sh
+uv run algua data quote-mes-history --sessions "$MES_SESSIONS_CSV"
+```
+
+On macOS use the same quote function through its standalone entry point. The installed
+operator CLI requires Linux process-containment primitives.
+
+```sh
+uv run python -m algua.futures.history_quote "$MES_SESSIONS_CSV"
+```
+
+Each session queries the raw outright in GLBX.MDP3 for `ohlcv-1m` over its exact
+half-open UTC interval. The response records the exchange date, importer delivery month,
+vendor parameters, estimated records and estimated USD. A vendor warning, zero count or failed request
+prevents a total. A successful run reports the timestamp, summed estimate and comparison
+with $200. Keep the output privately. Payment requires separate owner approval.
+
+Positive counts show vendor-reported activity. Minute-level gaps and cross-feed agreement
+require subsequent data checks. Both counts and prices may be overstated for endpoints
+off ten-minute boundaries. The price reflects the account plan and billing depends on
+bytes delivered. [Databento record counts](https://databento.com/docs/api-historical/metadata/metadata-get-record-count)
+and [cost estimates](https://databento.com/docs/api-historical/metadata/metadata-get-cost).
