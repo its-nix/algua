@@ -32,3 +32,11 @@ The command above uses fixtures exclusively. The separate passive `capture_paper
 Supply the case, variant, side, Gateway/TWS version, sanitized presets and dated order package. Use a new file in private trading-side storage. The tap records UTC receipt times, decoded order fields before the library merges them into its local cache, order and execution identities, commissions, positions, errors and snapshot-end callbacks. It forwards inbound messages to the existing handlers. It never establishes a connection, makes a broker request, transmits an order or assigns a construction pass. The project lockfile and stock runtime do not depend on ib_async.
 
 The paper decision still needs separately authorized observations for every variant. Correlate these records with the execution journal, independent outage evidence, complete account-wide reconciliation and the dated exchange schedule before assigning any paper verdict. Production commissioning remains a separate owner gate.
+
+Inspect a subsequent private capture offline from the repository root:
+
+```sh
+uv run --offline --locked python -m scripts.ibkr_probe.intake /path/to/capture.jsonl
+```
+
+Exit 0 means the supported tap format has a complete start/end envelope and no recorded interruption. Exit 1 covers invalid, unreadable or interrupted captures. Counts cover only the validated prefix and exclude the intended package. The source is the file's declaration. Receipt times describe arrival at the decoder. Account-scoped callbacks can concern other episodes. Status, fee, error and boundary callbacks require correlation, even when an ID matches an intended order. Neither a snapshot-end callback nor a clean end establishes session coverage. The summary omits raw payloads, paths, free text and IDs and always leaves the construction unassessed.

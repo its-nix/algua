@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
@@ -6,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from scripts.ibkr_probe.capture import capture_paper_session
+from scripts.ibkr_probe.intake import read_capture
 from scripts.ibkr_probe.orders import build_orders
 
 
@@ -239,3 +242,112 @@ def test_accountless_callbacks_keep_correlation_fields(tmp_path, name, args, pay
     assert (event["kind"], event["payload"]) == (name, payload)
     assert end["kind"] == "end"
     assert end["callback_capture_failed"] is False
+    summary = read_capture(path)
+    assert summary["callbacks_requiring_correlation"] == 1
+    assert summary["account_scoped_callbacks"] == 0
+    assert summary["episode_attribution"] == "unverified"
+
+
+@pytest.fixture
+def captured(tmp_path):
+    path = tmp_path / "private-fixture-name.jsonl"
+    session = Session(["DU123456"])
+    wrapper = session.client.decoder.wrapper
+    wrapper.position = lambda account: None
+    wrapper.openOrderEnd = lambda: None
+    with capture(session, path):
+        inbound = session.client.decoder.wrapper
+        inbound.position("DU123456")
+        inbound.error(1, 338, "sensitive fixture detail", None)
+        inbound.openOrderEnd()
+    return path
+
+
+def test_offline_summary_keeps_provenance_and_correlation_limits(captured):
+    result = subprocess.run(
+        [sys.executable, "-m", "scripts.ibkr_probe.intake", str(captured)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    summary = json.loads(result.stdout)
+    assert summary["capture_status"] == "complete"
+    assert summary["declared_source"] == "paper_session_callbacks"
+    assert summary["callback_counts"] == {"position": 1, "error": 1, "openOrderEnd": 1}
+    assert summary["account_scoped_callbacks"] == 1
+    assert summary["callbacks_requiring_correlation"] == 2
+    assert summary["episode_attribution"] == "unverified"
+    assert summary["construction_verdict"] == "unassessed"
+    assert set(summary["missing_evidence"]) == {
+        "pre_send_execution_journal",
+        "independent_outage_interval",
+        "dated_exchange_session_schedule",
+        "complete_account_wide_reconciliation",
+    }
+    assert not result.stderr
+    assert all(
+        s not in result.stdout for s in ("fixture", "DU123456", "paper-account", "gateway-down")
+    )
+
+
+@pytest.mark.parametrize(
+    ("mutation", "reason"),
+    [
+        ("partial", "truncated_record"),
+        ("missing_end", "missing_end"),
+        ("unsupported", "unsupported_decoder_version"),
+        ("source", "invalid_start"),
+        ("account", "invalid_callback_account"),
+        ("after_end", "record_after_stop"),
+        ("local_event", "unexpected_record"),
+        ("forged_verdict", "invalid_end"),
+        ("after_disconnect", "record_after_stop"),
+        ("too_large", "record_too_large"),
+    ],
+)
+def test_reject_invalid_capture(captured, mutation, reason):
+    records = list(map(json.loads, captured.read_text().splitlines()))
+    if mutation == "partial":
+        captured.write_bytes(captured.read_bytes()[:-5])
+    elif mutation == "too_large":
+        captured.write_bytes(b"a" * (1024 * 1024 + 1))
+    else:
+        if mutation == "missing_end":
+            records.pop()
+        elif mutation == "unsupported":
+            records[0]["payload"]["ib_async"] = "private-version"
+        elif mutation == "source":
+            records[0]["source"] = "simulated"
+        elif mutation == "account":
+            records[1]["payload"]["account"] = "[account]"
+        elif mutation == "after_end":
+            records.append(records[1])
+        elif mutation == "forged_verdict":
+            records[-1]["construction_verdict"] = "pass"
+        elif mutation == "after_disconnect":
+            records.insert(1, dict(records[1], kind="disconnectedEvent", payload=None))
+        elif mutation == "local_event":
+            records[1]["kind"] = "submit"
+        captured.write_text("".join(json.dumps(r) + "\n" for r in records))
+    summary = read_capture(captured)
+    assert summary["error"] == reason
+    assert summary["capture_status"] == "invalid"
+    assert summary["construction_verdict"] == "unassessed"
+
+
+@pytest.mark.parametrize("stop", ["disconnectedEvent", "identity_lost", "callback_capture_failed"])
+def test_interrupted_files_never_report_completion(tmp_path, stop):
+    path = tmp_path / "capture.jsonl"
+    session = Session(["DU123456"])
+    if stop == "callback_capture_failed":
+        with pytest.raises(RuntimeError, match="incomplete"), capture(session, path):
+            session.client.decoder.wrapper.error(1, 1, object(), None)
+    else:
+        with capture(session, path):
+            if stop == "identity_lost":
+                session.accounts = []
+            else:
+                session.disconnectedEvent.emit()
+    summary = read_capture(path)
+    assert summary["capture_status"] == stop
+    assert summary["construction_verdict"] == "unassessed"

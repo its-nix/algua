@@ -15,6 +15,17 @@ from typing import Any
 
 from .orders import Package
 
+DECODER_VERSION = "2.1.0"
+CAPTURE_SOURCE = "paper_session_callbacks"
+PAPER_ACCOUNT_ALIAS = "[paper-account]"
+# Only these decoded callbacks carry an identity verified by the tap.
+ACCOUNT_FIELDS = {
+    "openOrder": ("order", "account"),
+    "completedOrder": ("order", "account"),
+    "execDetails": ("execution", "acctNumber"),
+    "position": (None, "account"),
+}
+
 # Inspect inbound callbacks before ib_async merges openOrder into its cached Trade.
 CALLBACKS = frozenset(
     {
@@ -102,7 +113,7 @@ def capture_paper_session(
     if path.resolve().is_relative_to(Path(__file__).resolve().parents[2]):
         raise ValueError("paper evidence belongs outside the source checkout")
     library_version = version("ib_async")
-    if library_version != "2.1.0":
+    if library_version != DECODER_VERSION:
         raise ValueError("capture requires ib_async 2.1.0 decoder callbacks")
     decoder = session.client.decoder
     original = decoder.wrapper
@@ -122,7 +133,7 @@ def capture_paper_session(
             line = re.sub(
                 r"(?<![A-Za-z0-9])(?:DU|U|DF|F)[0-9]+(?![A-Za-z0-9])",
                 "[account]",
-                line.replace(expected_paper_account, "[paper-account]"),
+                line.replace(expected_paper_account, PAPER_ACCOUNT_ALIAS),
             )
             stream.write(line + "\n")
             stream.flush()
@@ -146,16 +157,14 @@ def capture_paper_session(
                     stop("identity_lost")
                     return
                 values = inspect.signature(callback).bind(*args, **kwargs).arguments
-                if name in {"openOrder", "completedOrder"}:
-                    account = getattr(values.get("order"), "account", None)
-                elif name == "execDetails":
-                    account = getattr(values.get("execution"), "acctNumber", None)
-                elif name == "position":
-                    account = values.get("account")
-                else:
+                if name not in ACCOUNT_FIELDS:
                     # Status, commission, error and boundary events are correlated later.
                     record(name, values)
                     return
+                container, field = ACCOUNT_FIELDS[name]
+                account = (
+                    getattr(values.get(container), field, None) if container else values.get(field)
+                )
                 if account != expected_paper_account:
                     stop("identity_lost")
                     return
@@ -175,7 +184,7 @@ def capture_paper_session(
                 "server_version": session.client.serverVersion(),
                 "intended": package,
             },
-            source="paper_session_callbacks",
+            source=CAPTURE_SOURCE,
         )
         session.disconnectedEvent.connect(disconnected)
         try:
