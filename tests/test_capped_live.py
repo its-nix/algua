@@ -426,14 +426,15 @@ def test_live_exit_revokes_exact_authority_in_the_stage_transaction(ready):
 
 
 def test_corrupt_bundle_refuses_live_verification_and_never_imports_checkout(ready):
-    from tests._frozen_harness import unseal
-
-    _, conn, sign, anchor = ready
+    world, conn, sign, anchor = ready
     token, _ = _activate(conn, sign)
-    world = ready[0]
-    unseal(world.bundle_root)
     path = world.bundle_root / "algua" / "__init__.py"
-    path.write_bytes(path.read_bytes() + b"\n# changed\n")
+    sealed_mode = path.stat().st_mode
+    path.chmod(sealed_mode | 0o200)
+    try:
+        path.write_bytes(path.read_bytes() + b"\n# changed\n")
+    finally:
+        path.chmod(sealed_mode)
     with pytest.raises(live_gate.LiveAuthorizationError):
         verify_live_authorization(conn, SqliteStrategyRepository(conn), TENANT, anchor)
     assert not world.launches and not world.broker.effects
