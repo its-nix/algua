@@ -358,7 +358,9 @@ def test_unregistered_strategy_full_cycle_registers_produces_evidence_and_promot
 
     result = _invoke_with_context("--sweep-param", "lookback=20,60")
     assert result.exit_code == 0, result.output
-    payload = json.loads(result.output)
+    # A fresh MLflow store reports its migrations on stderr during this command.
+    assert "warning: kb doc sync" not in result.stderr, result.stderr
+    payload = json.loads(result.stdout)
     assert payload["status"] == "promoted_allocated"
 
     with closing(connect(get_settings().db_path)) as conn:

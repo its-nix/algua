@@ -58,6 +58,7 @@ def test_alpaca_data_url_rejects_userinfo_host(monkeypatch):
 
 def test_mlflow_tracking_uri_default_and_override(monkeypatch):
     from algua.config.settings import get_settings
+    monkeypatch.delenv("ALGUA_MLFLOW_TRACKING_URI", raising=False)
     assert get_settings().mlflow_tracking_uri == "mlruns"
     monkeypatch.setenv("ALGUA_MLFLOW_TRACKING_URI", "/tmp/x/mlruns")
     assert get_settings().mlflow_tracking_uri == "/tmp/x/mlruns"
