@@ -74,8 +74,7 @@ Supply the account's historical API key through the private environment variable
 uv run algua data quote-mes-history --sessions "$MES_SESSIONS_CSV"
 ```
 
-On macOS use the same quote function through its standalone entry point. The installed
-operator CLI requires Linux process-containment primitives.
+The quote also has a standalone entry point.
 
 ```sh
 uv run python -m algua.futures.history_quote "$MES_SESSIONS_CSV"
@@ -247,7 +246,7 @@ uv run algua data intake-mes-crosswalk \
   --sessions docs/mes-calendar/intervals.csv --output "$PRIVATE/crosswalk.json"
 ```
 
-On macOS the equivalent command is
+The equivalent standalone command is
 `uv run python -m algua.futures.history_crosswalk "$PRIVATE/front.json" "$PRIVATE/raw.json" docs/mes-calendar/intervals.csv "$PRIVATE/crosswalk.json"`.
 
 The private output records the exact raw spelling, instrument ID, canonical symbol,

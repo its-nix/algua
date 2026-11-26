@@ -188,7 +188,6 @@ def test_roll_session_uses_incoming_raw_before_front_changes(tmp_path, responses
         intake.intake_crosswalk(front, raw, schedule, output)
 
 
-@pytest.mark.skipif(sys.platform != "linux", reason="operator CLI requires Linux")
 def test_data_command(tmp_path, responses):
     from typer.testing import CliRunner
 
