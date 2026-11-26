@@ -1,7 +1,7 @@
 import asyncio
 import json
 from dataclasses import FrozenInstanceError, replace
-from datetime import date, timedelta
+from datetime import date, timedelta, timezone
 
 import pytest
 
@@ -26,7 +26,7 @@ def decision(bar, *, flat=()):
             for field in ("stop_ticks", "target_ticks", "entry_ticks"):
                 del obj[field]
         wires.append((member, json.dumps(obj).encode()))
-    return Frame(bar, tuple(wires))
+    return Frame(bar, tuple(wires), available_at=bar.end)
 
 
 def tape():
@@ -48,6 +48,20 @@ def tape():
     return tuple(frames)
 
 
+async def execute_decision(frame, snapshot, journal):
+    assert frame.available_at is not None
+    now = int(min(frame.bar.end, frame.available_at).timestamp())
+
+    async def collect():
+        nonlocal now
+        now = int(frame.available_at.timestamp())
+        return dict(frame.replies)
+
+    return await decide(
+        journal, frame.bar, collect, lambda: (now, Observation(snapshot, now, 24000))
+    )
+
+
 def execute(frames, journal):
     # Independent synthetic venue script: untouched limits work until dated expiry.
     orders = ()
@@ -60,16 +74,9 @@ def execute(frames, journal):
             expiry = None
         if frame.replies is None:
             continue
-        now = int(bar.end.timestamp())
-        event = Observation(Snapshot(ACCOUNT, True, {}, orders, (), ()), now, 24000)
-
-        async def collect(replies=frame.replies):
-            return dict(replies)
-
+        snapshot = Snapshot(ACCOUNT, True, {}, orders, (), ())
         try:
-            result = asyncio.run(
-                decide(journal, bar, collect, lambda now=now, event=event: (now, event))
-            )
+            result = asyncio.run(execute_decision(frame, snapshot, journal))
         except EntryBlocked as exc:
             trace.append((bar.end, None, None, (), exc.code))
             continue
@@ -206,3 +213,93 @@ def test_selected_bracket_on_price_gap_uses_following_minute(tmp_path):
     assert episode.outcome == "stop"
     assert episode.entry == simulator.Fill(frame.bar.end, staged.legs[0].price_ticks)
     assert episode.exit == simulator.Fill(frame.bar.end, 23969)
+
+
+@pytest.mark.parametrize(
+    ("seconds_to_cutoff", "delay", "outcome"),
+    [
+        (120, -1, "stale_bar"),
+        (120, 59, "flat"),
+        (120, 60, "stale_bar"),
+        (60, 60, "stale_bar"),
+        (0, 0, "entry_cutoff"),
+    ],
+)
+def test_decision_clock_matches_executor(tmp_path, seconds_to_cutoff, delay, outcome):
+    session = fixture_schedule().on(date(2025, 1, 9))  # exceptional early close
+    bar = fixture_bar(session, session.entry_cutoff - timedelta(seconds=seconds_to_cutoff) - MINUTE)
+    frame = replace(
+        decision(bar, flat=("primary", "secondary")),
+        available_at=bar.end + timedelta(seconds=delay),
+    )
+    with paper_journal(tmp_path / "desk", ACCOUNT) as journal:
+        assert execute((frame,), journal)[0][-1] == outcome
+    assert replay((frame,)).attempts[0].outcome == outcome
+
+
+@pytest.mark.parametrize("defect", ["source", "source_timestamp", "contract"])
+def test_invalid_decision_continues_but_invalid_episode_evidence_aborts(tmp_path, defect):
+    session = fixture_schedule().on(date(2026, 3, 6))
+    first = decision(fixture_bar(session, session.entry_cutoff - 5 * MINUTE))
+    bar = fixture_bar(session, first.bar.end)
+    mutations = {
+        "source": "other-fixture",
+        "source_timestamp": bar.end - MINUTE,
+        "contract": fixture_schedule().on(date(2026, 3, 16)).contract,
+    }
+    bad = replace(bar, **{defect: mutations[defect]})
+    following = decision(fixture_bar(bar.session, bar.end), flat=("primary", "secondary"))
+    frames = (decision(bad), following)
+    with paper_journal(tmp_path / "desk", ACCOUNT) as journal:
+        assert [row[-1] for row in execute(frames, journal)] == ["invalid_bar", "flat"]
+    assert [a.outcome for a in replay(frames).attempts] == ["invalid_bar", "flat"]
+    for evidence in (decision(bad), Frame(bad)):
+        with pytest.raises(ValueError, match="trusted synthetic"):
+            replay((first, evidence))
+
+
+def test_hash_binds_observation_time_and_canonical_exact_wires():
+    frame = tape()[1]
+
+    def digest(item):
+        return replay((item,)).input_sha256
+
+    assert digest(frame) == digest(replace(frame, replies=frame.replies[::-1]))
+    # Original fixtures captured all members instantaneously at the close.
+    assert digest(frame) == digest(Frame(frame.bar, frame.replies))
+    later = replace(frame, available_at=frame.bar.end + timedelta(microseconds=1))
+    assert digest(frame) != digest(later)
+    offset = timezone(timedelta(hours=3))
+    assert digest(later) == digest(
+        replace(later, available_at=later.available_at.astimezone(offset))
+    )
+    with pytest.raises(ValueError, match="timezone"):
+        replace(frame, available_at=frame.bar.end.replace(tzinfo=None))
+    extra = (("unknown-b", b"\xff"), ("unknown-a", b""))
+    unknown = replace(frame, replies=extra + frame.replies)
+    assert replay((unknown,)).attempts[0].outcome == "missing_proposal"
+    assert digest(unknown) == digest(replace(unknown, replies=unknown.replies[::-1]))
+    assert digest(unknown) != digest(replace(unknown, replies=extra[1:] + frame.replies))
+    assert digest(unknown) != digest(
+        replace(unknown, replies=(("unknown-b", b""),) + unknown.replies[1:])
+    )
+
+
+@pytest.mark.parametrize("outcome", ["missing_proposal", "invalid_proposal", "stale_bar"])
+def test_refusal_leaves_next_decision_free(tmp_path, outcome):
+    frames = tape()
+    frame = frames[1]
+    if outcome == "missing_proposal":
+        frame = replace(frame, replies=frame.replies[:1])
+    elif outcome == "invalid_proposal":
+        frame = replace(frame, replies=(("secondary", b"bad"), frame.replies[1]))
+    else:
+        frame = replace(frame, available_at=frame.bar.end + MINUTE)
+    # The independent observer may finish late even when the desk refuses
+    # exposure before collection. That batch is retained for rule-change replay.
+    busy = replace(frames[3], available_at=frames[3].bar.end + MINUTE)
+    frames = (frame, frames[2], busy, *frames[4:])
+    with paper_journal(tmp_path / "desk", ACCOUNT) as journal:
+        executor = execute(frames, journal)
+    assert [row[-1] for row in executor[:3]] == [outcome, "staged", "exposure"]
+    assert [a.outcome for a in replay(frames).attempts[:3]] == [outcome, "expired", "exposure"]
