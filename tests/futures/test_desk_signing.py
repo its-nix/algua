@@ -146,3 +146,38 @@ def test_canonical_phone_interop_vector(ceremony, monkeypatch):
     assert hashlib.sha256(package).hexdigest() == (
         "04ca4a59871e01ad1237667261db47b7f8e650edb711f6c4b37344ec35e53e0c"
     )
+
+
+def test_second_installation_cannot_consume_copied_packages(ceremony, tmp_path):
+    original, policy, sign, anchor = ceremony
+    used = original.issue(policy, expires_at=100)
+    used_signature = sign(used)
+    original.consume(used, used_signature, policy)
+    outstanding = original.issue(policy, expires_at=100)
+    outstanding_signature = sign(outstanding)
+
+    # Provision the test public anchor independently. Only package bytes and
+    # detached signatures move from the original verifier to the second one.
+    second_anchor = tmp_path / "allowed_signers"
+    second_anchor.write_bytes(anchor.read_bytes())
+    second = DeskVerifier(second_anchor)
+    for index, (package, signature) in enumerate(
+        ((used, used_signature), (outstanding, outstanding_signature))
+    ):
+        copied = tmp_path / f"package-{index}.json"
+        copied.write_bytes(package)
+        detached = copied.with_suffix(".sig")
+        detached.write_bytes(signature.read_bytes())
+        with pytest.raises(ValueError, match="pending"):
+            second.consume(copied.read_bytes(), detached, policy)
+
+    for edit in ({"limits": policy["limits"] | {"slots": 2}}, {"members": policy["members"][:1]}):
+        changed = policy | edit
+        request = second.issue(changed, expires_at=100)
+        with pytest.raises(ValueError, match="signature verification failed"):
+            second.consume(request, outstanding_signature, changed)
+        with pytest.raises(ValueError, match="signature verification failed"):
+            second.consume(request, tmp_path / "missing.sig", changed)
+
+    # A second verifier has no effect on the original outstanding request.
+    original.consume(outstanding, outstanding_signature, policy)
