@@ -226,21 +226,7 @@ def test_prepare_manifest_and_quote_scope(tmp_path, responses, monkeypatch):
     ]
     front, raw, fixture, crosswalk = _paths(tmp_path, responses)
     ledger = tmp_path / "ledger.csv"
-    with fixture.open() as stream, ledger.open("w", newline="") as out:
-        reader = csv.DictReader(stream)
-        writer = csv.DictWriter(out, fieldnames=reader.fieldnames)
-        writer.writeheader()
-        writer.writerows(reader)
-        writer.writerow(
-            dict(
-                trade_date="2026-03-16",
-                opens_at="2026-03-15T22:00Z",
-                closes_at="2026-03-16T21:00Z",
-                opens_utc="2026-03-15T22:00Z",
-                closes_utc="2026-03-16T21:00Z",
-                source_id="synthetic roll",
-            )
-        )
+    ledger.write_bytes(fixture.read_bytes())
 
     pin = intake.intake_crosswalk(front, raw, ledger, crosswalk)["crosswalk_sha256"]
     output = tmp_path / "quote.csv"
