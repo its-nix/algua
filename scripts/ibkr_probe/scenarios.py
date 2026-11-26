@@ -61,6 +61,18 @@ class Episode:
         self.snapshot()
 
     def event(self, kind: str, *, effective: datetime | None = None, **fields: Any) -> Event:
+        if kind == "snapshot":
+            fields.update(
+                account=self.package.orders["P"]["account"], contract=self.package.contract
+            )
+        if kind == "execution" and fields["role"] in self.package.orders:
+            role = fields["role"]
+            order = self.package.orders[role]
+            fields.update(
+                order_id=order["orderId"],
+                order_ref=order["orderRef"],
+                perm_id=1000 + "PSLTF".index(role),
+            )
         event = {
             "kind": kind,
             "arrival": self.now.isoformat(),

@@ -18,13 +18,14 @@ def _instant(value: str) -> datetime:
 
 
 def _snapshot_matches(event: Event, trace: Event) -> bool:
-    # Legacy simulated snapshots inherit their episode scope. Explicit scope must agree.
     account = trace["intended"].get("P", {}).get("account")
     contract = trace.get("contract")
     con_id = (contract or {}).get("conId")
     return (
-        event.get("account", account) == account
-        and event.get("contract", contract) == contract
+        account is not None
+        and event.get("account") == account
+        and contract is not None
+        and event.get("contract") == contract
         and event.get("con_id", con_id) == con_id
         and event.get("conId", con_id) == con_id
     )
@@ -36,6 +37,8 @@ def _execution_matches(event: Event, order: Event, echo: Event) -> bool:
         (("order_ref", "orderRef"), order.get("orderRef")),
         (("perm_id", "permId"), echo.get("perm_id")),
     ):
+        if not any(name in event for name in names):
+            return False
         for name in names:
             if name in event and (
                 expected is None

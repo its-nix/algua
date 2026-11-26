@@ -84,3 +84,20 @@ def test_explicit_matching_identities_reconcile():
     result = replay(trace)
     assert result["verdict"] == "pass", result
     assert not result["slot_occupied"]
+
+
+@pytest.mark.parametrize(
+    ("kind", "field"),
+    [
+        ("snapshot", "account"),
+        ("snapshot", "contract"),
+        ("execution", "perm_id"),
+        ("execution", "order_id"),
+        ("execution", "order_ref"),
+    ],
+)
+def test_missing_identity_retains_slot(kind, field):
+    trace = episode("P10", "winter")
+    event = next(e for e in reversed(trace["events"]) if e["kind"] == kind)
+    del event[field]
+    assert_unresolved(trace)
