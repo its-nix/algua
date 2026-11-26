@@ -12,6 +12,7 @@ descendant still in it dies and a recycled PGID can never be signalled; the chil
 """
 from __future__ import annotations
 
+import errno
 import math
 import os
 import selectors
@@ -26,8 +27,6 @@ from typing import IO
 _CHUNK = 64 * 1024
 _POLL = 0.05  # longest quiet interval between checks for the child's exit
 _read = os.read
-_killpg = os.killpg
-_waitid = os.waitid
 
 
 @dataclass(frozen=True)
@@ -85,18 +84,18 @@ class _Capture:
 
 def _signal_group(pgid: int, sig: int) -> None:
     try:
-        _killpg(pgid, sig)
+        os.killpg(pgid, sig)
     except ProcessLookupError:
         pass
 
 
 def _has_exited(pid: int) -> bool:
-    return _waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT | os.WNOHANG) is not None
+    return os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT | os.WNOHANG) is not None
 
 
 def _contain_and_reap(process: subprocess.Popen[bytes]) -> None:
     """Observe the exit without reaping, SIGKILL the group while the PGID is held, then reap."""
-    _waitid(os.P_PID, process.pid, os.WEXITED | os.WNOWAIT)
+    os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOWAIT)
     _signal_group(process.pid, signal.SIGKILL)
     process.wait()
 
@@ -158,6 +157,9 @@ def run_contained(
         raise ValueError("grace must be a finite non-negative number of seconds")
     if max_stdout <= 0 or stderr_capture <= 0:
         raise ValueError("max_stdout and stderr_capture must be positive byte counts")
+    for capability in ("waitid", "P_PID", "WEXITED", "WNOWAIT", "WNOHANG", "killpg"):
+        if not hasattr(os, capability):
+            raise OSError(errno.ENOTSUP, f"contained execution requires os.{capability}")
     deadline = time.monotonic() + timeout
     process = subprocess.Popen(
         list(argv), cwd=cwd, env=dict(env), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,

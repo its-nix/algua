@@ -13,6 +13,8 @@ import pytest
 from algua.primitives import contained_process
 from algua.primitives.contained_process import ContainedResult, run_contained
 
+pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux process-group integration")
+
 # The frozen-child environment shape (contract §5); LC_ALL also stops PEP 538 locale coercion from
 # adding LC_CTYPE to the child's environment, so the env the child sees is exactly this mapping.
 _ENV = {
@@ -195,7 +197,7 @@ def test_the_post_exit_group_kill_happens_while_the_zombie_holds_the_pgid(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     events: list[tuple[str, int]] = []
-    real_waitid, real_killpg = contained_process._waitid, contained_process._killpg
+    real_waitid, real_killpg = os.waitid, os.killpg
 
     def waitid(idtype: int, ident: int, options: int) -> Any:
         outcome = real_waitid(idtype, ident, options)
@@ -211,8 +213,8 @@ def test_the_post_exit_group_kill_happens_while_the_zombie_holds_the_pgid(
             events.append(("kill-reaped", sig))
         real_killpg(pgid, sig)
 
-    monkeypatch.setattr(contained_process, "_waitid", waitid)
-    monkeypatch.setattr(contained_process, "_killpg", killpg)
+    monkeypatch.setattr(os, "waitid", waitid)
+    monkeypatch.setattr(os, "killpg", killpg)
 
     result = _run("import sys; sys.exit(0)", tmp_path)
 
@@ -229,13 +231,13 @@ def test_a_timeout_signals_the_group_term_then_kill_before_the_post_exit_kill(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     signals: list[int] = []
-    real_killpg = contained_process._killpg
+    real_killpg = os.killpg
 
     def killpg(pgid: int, sig: int) -> None:
         signals.append(sig)
         real_killpg(pgid, sig)
 
-    monkeypatch.setattr(contained_process, "_killpg", killpg)
+    monkeypatch.setattr(os, "killpg", killpg)
     code = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)"
 
     _run(code, tmp_path, timeout=0.3, grace=0.2)
