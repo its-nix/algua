@@ -1,5 +1,6 @@
 """Exercise the installed command tree with a disconnected transport double."""
 
+import asyncio
 import json
 import sqlite3
 from copy import copy, deepcopy
@@ -769,7 +770,8 @@ def test_raw_exec_details_before_wrapper_substitution(desk, monkeypatch, at_conn
 
     broker.connect = reconnect
 
-    def request():
+    async def request():
+        # The real wrapper creates a Future on the gateway event loop.
         rows = []
         wrapper.startReq(75, container=rows)
         receive(75, row.contract if at_connect else raw)
@@ -777,7 +779,7 @@ def test_raw_exec_details_before_wrapper_substitution(desk, monkeypatch, at_conn
         assert rows[0].contract is trade.contract
         return rows
 
-    broker.reqExecutions = request
+    broker.reqExecutions = lambda: asyncio.run(request())
     broker.fills = source.fills
     if multiplier == "5":
         assert invoke("--force-close")["observed_legs"] == 5
