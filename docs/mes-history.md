@@ -80,3 +80,104 @@ require subsequent data checks. Both counts and prices may be overstated for end
 off ten-minute boundaries. The price reflects the account plan and billing depends on
 bytes delivered. [Databento record counts](https://databento.com/docs/api-historical/metadata/metadata-get-record-count)
 and [cost estimates](https://databento.com/docs/api-historical/metadata/metadata-get-cost).
+
+## Proposed acquisition freeze of 2026-11-26
+
+For the H2 quote at roadmap revision `82781dc`, request GLBX.MDP3 OHLCV-1m for one
+dated outright per CME Globex trade date. Use the entire scheduled session. The
+15:00 CT desk deadline is an execution control. The following proposed boundaries
+were fixed from the calendar before inspecting prices, returns, volumes or test results.
+As-of is 2026-11-26 00:00 America/Chicago (06:00 UTC). Assign by exchange trade
+date even when trading opens on the preceding civil day.
+
+| Partition | First eligible date (inclusive) | End date (exclusive) |
+| --- | --- | --- |
+| Train | 2019-05-06 | 2023-11-26 |
+| Validation | 2023-11-26 | 2024-11-26 |
+| Sealed | 2024-11-26 | 2026-11-26 |
+
+Three proposal assumptions fill the PRD's open choices. Start at MES inception,
+reserve the final pre-seal calendar year for validation, and exclude the as-of
+civil day in full. The Sunday validation boundary creates no Sunday trade-date row.
+The sealed interval spans exactly two calendar years (730 civil dates). Its last
+eligible label is November 25. Keep both endpoints fixed even if references are
+missing or the $200 ceiling is exceeded. These intervals specify eligibility;
+session counts require the reconciled exchange calendar. CME confirms trading
+began Sunday May 5 for Monday May 6, 2019, with June 2019 the nearest listed MES
+outright. Reject earlier dates, including any ES proxy.
+[CME launch notice](https://www.cmegroup.com/notices/ser/2019/04/SER-8360.html) ·
+[CME initial maturities and hours](https://www.cmegroup.com/notices/clearing/2019/04/Chadv19-118R.pdf)
+
+### Reference dates established for this proposal
+
+Adopt CME's customary lead month at session open, as in the desk fixture. Each
+switch date below is the **first ineligible trade date of the outgoing contract**.
+Use the incoming contract's own expiry and next roll date on its CSV row. Selection
+uses a dated convention independent of volume. CME explicitly changed MES from the
+older Thursday procedure to Monday starting with MESM2022 → MESU2022 on June 13,
+2022 (June 9 was the superseded date). March 2022 was the final old-procedure roll.
+[CME MES procedure change](https://www.cmegroup.com/notices/electronic-trading/2022/03/20220328.html)
+
+| Outgoing → incoming canonical outright | Switch trade date | Outgoing expiry |
+| --- | --- | --- |
+| MESH2025 → MESM2025 | 2025-03-17 | 2025-03-21 |
+| MESM2025 → MESU2025 | 2025-06-16 | 2025-06-20 |
+| MESU2025 → MESZ2025 | 2025-09-15 | 2025-09-19 |
+| MESZ2025 → MESH2026 | 2025-12-15 | 2025-12-19 |
+| MESH2026 → MESM2026 | 2026-03-16 | 2026-03-20 |
+| MESM2026 → MESU2026 | 2026-06-15 | 2026-06-18 |
+| MESU2026 → MESZ2026 | 2026-09-14 | 2026-09-18 |
+| MESZ2026 → MESH2027 | 2026-12-14 | 2026-12-18 |
+
+The dates come from the U.S. indexes columns. The final line supplies the selected
+November contract's reference fields only. Its switch is outside acquisition.
+[CME expiration and roll table](https://www.cmegroup.com/trading/equity-index/rolldates.html)
+
+At launch the regular Globex envelope ran from 17:00 CT to 16:00 CT with a
+15:15–15:30 halt. CME removed that halt effective trade date June 28, 2021.
+On January 9, 2025, the U.S. equity session closed at **08:30 CT (14:30 UTC)**,
+then reopened that evening for January 10. In 2026 the Thanksgiving schedule
+assigns orders following Wednesday November 25 pre-open to **Friday November 27**.
+Exclude that session even though its first evening precedes the as-of instant.
+[CME launch hours](https://www.cmegroup.com/notices/clearing/2019/04/Chadv19-118R.pdf) ·
+[CME halt removal](https://www.cmegroup.com/notices/electronic-trading/2021/06/20210621.html) ·
+[CME special close](https://www.cmegroup.com/trading-hours/files/day-of-mourning-january-9-2024.pdf) ·
+[CME Globex holiday notes](https://www.cmegroup.com/trading-hours.html)
+
+### Missing inputs before producing the private quote CSV
+
+- **Session ledger, May 2019 through November 2026.** Reconcile every date in
+  each partition to a CME Globex MES or applicable U.S. equity-index schedule:
+  closed, or exchange trade date plus each matching interval, open, halt, reopen
+  and final close in Chicago time. Include holiday carryovers, early closes,
+  one-off notices and effective rule changes. Convert each endpoint to UTC with
+  its dated offset. The public hours page and individual notices checked here do
+  not establish exhaustive historical exceptions. A settlement-time calendar or
+  a weekday expansion cannot fill a gap. CME also changed Friday holiday trade-date
+  assignment effective June 19, 2026.
+  [CME hours](https://www.cmegroup.com/trading-hours.html) ·
+  [CME trade-date change](https://www.cmegroup.com/notices/electronic-trading/2026/06/20260608.html)
+- **Roll and expiry ledger.** Complete the dated outgoing→incoming switches and
+  adjusted last-trade dates from MESM2019 through MESZ2024 inclusive. The cited
+  table begins in 2025. The 2022 notice resolves one switch, and the launch
+  notice establishes the starting maturity. In particular MESZ2024's December
+  switch and expiry are needed for the beginning of the seal. Require a dated
+  exchange reference or contemporaneous effective rule plus verified exceptions.
+- **Raw identity crosswalk.** For each quarterly delivery MESM2019 through
+  MESZ2026, establish effective dates and the exact GLBX.MDP3 raw outright from
+  public instrument definitions or equivalent dated reference. Databento sources
+  this field from tag 55 and documents both year-suffix widths. Its published
+  August 15, 2023 definition identifies MESU3, instrument 2922, expiring September
+  15. One observed definition cannot establish the series. Preserve the source
+  URL, applicable date and table row for each mapping and calendar exception.
+  [Databento feed specification](https://databento.com/docs/datasets/glbx-mdp3) ·
+  [Published definition example](https://databento.com/docs/examples/futures/futures-introduction?lang=python)
+- **Holiday representation.** Reconcile any split or extended exchange trade date
+  before export. The current quote reader permits one envelope of at most 24 hours
+  per trade date, with its close on that Chicago date. If the sourced intervals
+  violate that shape, withhold the manifest and flag those dates for a quote-reader
+  decision. Inventing a civil-date label or dropping a segment changes coverage.
+
+No complete session CSV or dollar estimate accompanies this freeze. Emit a private
+CSV only after the dated sources cover all three partitions, exactly one eligible
+contract is assigned per trade date, and every required interval is representable.
