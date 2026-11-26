@@ -11,7 +11,8 @@ import pytest
 from typer.testing import CliRunner
 
 from algua.cli.main import app
-from algua.futures import ibkr_paper
+from algua.futures import ibkr_paper, paper_qualification
+from algua.futures.account import AccountMark
 from algua.futures.synthetic_worker import fixture_reply
 
 NOW = datetime(2026, 3, 16, 15, 31, 10, tzinfo=UTC)
@@ -67,8 +68,15 @@ class FakeSession:
     def reqContractDetails(self, contract):
         return [NS(contract=contract, minTick=0.25)]
 
-    def accountSummary(self, account):
-        return [NS(account=account, tag="NetLiquidation", currency="USD", value="20000.00")]
+    def whatIfOrder(self, contract, order):
+        assert contract.conId == 998877 and order.account == ACCOUNT
+        assert (order.lmtPrice, order.action, order.totalQuantity) == (6001.25, "BUY", 1)
+        return NS(
+            warningText="",
+            initMarginAfter="3100",
+            maintMarginAfter="2900",
+            equityWithLoanAfter="20000",
+        )
 
     def reqPositions(self):
         return self.position_rows
@@ -165,6 +173,22 @@ def desk(tmp_path, monkeypatch):
     monkeypatch.setattr(ibkr_paper, "_journal_path", lambda account: path)
     monkeypatch.setattr(ibkr_paper, "_now", lambda: NOW)
     monkeypatch.setenv("ALGUA_IBKR_PAPER_ACCOUNT", ACCOUNT)
+    at = int(NOW.timestamp())
+    opening = int(datetime.fromisoformat("2026-03-15T22:00:00Z").timestamp())
+    history = paper_qualification.AccountHistory(
+        ACCOUNT,
+        "USD",
+        opening,
+        at,
+        at,
+        2,
+        ((NOW.date(), opening),),
+        (
+            AccountMark(NOW.date(), opening, 2_000_000, 0, 0),
+            AccountMark(NOW.date(), at, 2_000_000, 0, 0),
+        ),
+    )
+    monkeypatch.setattr(paper_qualification, "account_history", lambda account: history)
     end = NOW.replace(second=0).isoformat()
     batch = dict(
         con_id=998877,
@@ -175,8 +199,6 @@ def desk(tmp_path, monkeypatch):
         opens_at="2026-03-15T22:00:00Z",
         closes_at="2026-03-16T21:00:00Z",
         bar_end=end,
-        net_transfers_cents=0,
-        outside_costs_cents=0,
         replies={
             m: json.dumps(fixture_reply(m, m + "/" + end, "MESM2026", 24005))
             for m in ("primary", "secondary")

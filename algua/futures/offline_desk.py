@@ -136,6 +136,8 @@ def stage_proposal(
     contract: int,
     mark: AccountMark,
     now: int,
+    *,
+    margin_cents: int,
 ) -> tuple[Leg, ...]:
     """Apply the common one-slot stress and dated deadlines to a validated proposal."""
     entry, stop, target = proposal.entry_ticks, proposal.stop_ticks, proposal.target_ticks
@@ -146,7 +148,7 @@ def stage_proposal(
             contract,
             1 if proposal.side == "long" else -1,
             mark,
-            Stress(1, abs(entry - stop) * 125, 1000, 120, 200_000),
+            Stress(1, abs(entry - stop) * 125, 1000, 120, margin_cents),
             bracket=Bracket(
                 entry,
                 stop,
@@ -206,5 +208,7 @@ async def decide(
     if winner is None:
         return Decision(None, None, ())
     member, proposal = winner
-    legs = stage_proposal(journal, proposal, session, contract_id(session), mark, now)
+    legs = stage_proposal(
+        journal, proposal, session, contract_id(session), mark, now, margin_cents=200_000
+    )
     return Decision(member, proposal, legs)

@@ -5,19 +5,24 @@ import os
 import re
 from dataclasses import asdict
 from datetime import UTC, date, datetime
-from decimal import Decimal
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, PositiveInt, StrictInt
+from pydantic import AwareDatetime, BaseModel, ConfigDict, PositiveInt
 
-from algua.futures.account import AccountMark
+from algua.futures import paper_qualification
 from algua.futures.ibkr_orders import Package, build_orders
 from algua.futures.ibkr_readback import CLIENT_ID, check_session, inbound, observe_staging, readback
 from algua.futures.journal import Journal, Leg, paper_journal
 from algua.futures.market import MarketSession, MESContract, closed_minute_cutoff
-from algua.futures.offline_desk import EntryBlocked, reserve_bar, select_proposal, stage_proposal
+from algua.futures.offline_desk import (
+    MAX_MARK_AGE,
+    EntryBlocked,
+    reserve_bar,
+    select_proposal,
+    stage_proposal,
+)
 
 
 class PaperBatch(BaseModel):
@@ -33,8 +38,6 @@ class PaperBatch(BaseModel):
     bar_end: AwareDatetime
     # Preserve each member's literal wire message for the desk's strict validator.
     replies: dict[str, str]
-    net_transfers_cents: StrictInt
-    outside_costs_cents: StrictInt
 
     def session(self) -> MarketSession:
         return MarketSession(
@@ -182,32 +185,38 @@ def _run(
             or details[0].minTick != 0.25
         ):
             raise EntryBlocked("wrong_contract", "dated CME MES contract unconfirmed")
-        at = int(_now().timestamp())
-        equity = [
-            Decimal(row.value) * 100
-            for row in ib.accountSummary(account)
-            if row.account == account and row.tag == "NetLiquidation" and row.currency == "USD"
-        ]
-        if len(equity) != 1 or not equity[0].is_finite() or equity[0] != int(equity[0]):
-            raise EntryBlocked("account_mark", "expected one USD net liquidation mark in cents")
+        reconcile()
+        history = paper_qualification.account_history(account)
+        mark = paper_qualification.qualify_history(
+            journal,
+            history,
+            batch.trade_date,
+            int(_now().timestamp()),
+            opens_at=int(session.opens_at.timestamp()),
+        )
+        assert proposal.entry_ticks is not None
+        parent = package.orders["P"]
+        parent.update(
+            lmtPrice=proposal.entry_ticks / 4,
+            goodTillDate=session.entry_expiry.strftime("%Y%m%d %H:%M:%S UTC"),
+        )
+        requested = int(_now().timestamp())
+        margin = paper_qualification.preview_margin(
+            ib, contract, lib.Order(**(parent | {"whatIf": True, "transmit": True})), mark
+        )
         reconcile()
         _window(batch, session)
-        mark = AccountMark(
-            batch.trade_date,
-            at,
-            int(equity[0]),
-            batch.net_transfers_cents,
-            batch.outside_costs_cents,
-        )
+        now = int(_now().timestamp())
+        if not 0 <= now - requested <= MAX_MARK_AGE:
+            raise EntryBlocked("paper_margin", "stale what-if margin")
         legs = stage_proposal(
-            journal, proposal, session, batch.con_id, mark, int(_now().timestamp())
+            journal, proposal, session, batch.con_id, mark, now, margin_cents=margin
         )
         for leg in legs:
             fields = package.orders[leg.role]
             fields["orderRef"] = leg.ref
             if leg.price_ticks is not None:
                 fields["auxPrice" if leg.role == "S" else "lmtPrice"] = leg.price_ticks / 4
-        package.orders["P"]["goodTillDate"] = session.entry_expiry.strftime("%Y%m%d %H:%M:%S UTC")
         _persist(journal, package)
         try:
             observed_ids: dict[str, str] = {}
