@@ -420,3 +420,137 @@ def test_unjournaled_prior_close_identity_prevents_another_close(tmp_path):
             j.reconcile(snapshot)
             with pytest.raises(ValueError):
                 j.force_close("episode")
+
+
+def closed_episode(opened):
+    p, s, target, timer = opened.orders
+    return replace(
+        EMPTY,
+        orders=(
+            p,
+            echo(s.leg, "filled"),
+            echo(target.leg, "cancelled"),
+            echo(timer.leg, "cancelled"),
+        ),
+        fills=(*opened.fills, Fill("exit", s.leg.ref, 23980, 2)),
+        fees=(*opened.fees, Fee("exit", 62)),
+    )
+
+
+@pytest.mark.parametrize("wrong_first", [False, True])
+@pytest.mark.parametrize("split", [False, True])
+def test_same_stop_identity_with_conflicting_terms_blocks_close(tmp_path, wrong_first, split):
+    path = tmp_path / "paper.db"
+    with paper_journal(path, "paper") as j:
+        opened = opened_episode(j)
+        parent, stop, target, timer = opened.orders
+        wrong = echo(replace(stop.leg, group="other"), "cancelled")
+        reports = (wrong, stop) if wrong_first else (stop, wrong)
+        initial = reports[:1] if split else reports
+        j.reconcile(replace(opened, orders=(parent, *initial, target, timer)))
+    with paper_journal(path, "paper") as j:
+        remaining = reports[1:] if split else reports[::-1]
+        for orders in ((parent, *remaining, target, timer), opened.orders):
+            assert j.reconcile(replace(opened, orders=orders)).problems
+            with pytest.raises(ValueError):
+                j.force_close("episode")
+    with paper_journal(path, "paper") as j:
+        assert j.reconcile(opened).problems
+        with pytest.raises(ValueError):
+            j.force_close("episode")
+
+
+def test_unexplained_position_survives_flat_and_unrelated_history(tmp_path):
+    path = tmp_path / "paper.db"
+    with paper_journal(path, "paper") as j:
+        assert j.reconcile(replace(EMPTY, positions={987: -1})).problems
+    with paper_journal(path, "paper") as j:
+        for snapshot in (EMPTY, replace(EMPTY, complete=False), EMPTY):
+            assert "unexplained account position 987 (-1)" in j.reconcile(snapshot).problems
+            with pytest.raises(ValueError):
+                j.change_package("replacement")
+
+
+@pytest.mark.parametrize(
+    "contract,quantity,explained", [(123, 1, True), (321, 1, False), (123, -1, False)]
+)
+def test_position_gap_requires_correlated_execution_path(tmp_path, contract, quantity, explained):
+    path = tmp_path / "paper.db"
+    with paper_journal(path, "paper") as j:
+        opened = opened_episode(j)
+        assert j.reconcile(replace(EMPTY, positions={contract: quantity})).problems
+    with paper_journal(path, "paper") as j:
+        flat = closed_episode(opened)
+        assert not j.reconcile(replace(flat, fills=(), fees=())).quiescent
+        assert j.reconcile(flat).quiescent == explained
+        if explained:
+            j.change_package("replacement")
+        else:
+            with pytest.raises(ValueError):
+                j.change_package("replacement")
+
+
+@pytest.mark.parametrize("reported", ["working", "pending_cancel", "filled"])
+def test_partial_routed_parent_cannot_be_retired_as_unsent(tmp_path, reported):
+    path = tmp_path / "paper.db"
+    with paper_journal(path, "paper") as j:
+        j.reconcile(EMPTY)
+        legs = stage(j, "partial")
+        assert j.reconcile(replace(EMPTY, orders=(Order(legs[0], reported, None),))).problems
+    unsent = replace(EMPTY, orders=tuple(echo(leg, "unsent") for leg in legs))
+    for snapshot in (unsent, EMPTY, unsent):
+        with paper_journal(path, "paper") as j:
+            assert j.at_risk_contracts() == 1
+            assert j.reconcile(snapshot).problems
+            assert j.at_risk_contracts() == 1
+            with pytest.raises(ValueError):
+                j.change_package("replacement")
+
+
+@pytest.mark.parametrize("broker_id", ["venue/episode/F", None])
+def test_cancelled_late_join_reported_pending_restores_reverse_risk(tmp_path, broker_id):
+    path = tmp_path / "paper.db"
+    with paper_journal(path, "paper") as j:
+        opened = opened_episode(j)
+        j.reconcile(opened)
+        close = j.force_close("episode")
+        flat = closed_episode(opened)
+        cancelled = replace(flat, orders=(*flat.orders, echo(close, "cancelled")))
+        assert j.reconcile(cancelled).quiescent
+        assert j.at_risk_contracts() == 0
+    with paper_journal(path, "paper") as j:
+        pending = replace(flat, orders=(*flat.orders, Order(close, "pending_cancel", broker_id)))
+        assert j.reconcile(pending).problems
+        assert j.at_risk_contracts() == 1
+    with paper_journal(path, "paper") as j:
+        assert j.at_risk_contracts() == 1
+        for snapshot in (flat, cancelled):
+            assert j.reconcile(snapshot).problems
+            assert j.at_risk_contracts() == 1
+
+
+def test_partial_routed_parent_resolves_with_identified_cancellation(tmp_path):
+    path = tmp_path / "paper.db"
+    with paper_journal(path, "paper") as j:
+        j.reconcile(EMPTY)
+        parent, *children = stage(j, "partial")
+        unsent = tuple(echo(leg, "unsent") for leg in children)
+        assert j.reconcile(
+            replace(EMPTY, orders=(Order(parent, "working", None), *unsent))
+        ).problems
+    with paper_journal(path, "paper") as j:
+        assert j.reconcile(replace(EMPTY, orders=(echo(parent, "cancelled"), *unsent))).quiescent
+        assert j.at_risk_contracts() == 0
+
+
+def test_old_round_trip_cannot_explain_new_position(tmp_path):
+    path = tmp_path / "paper.db"
+    with paper_journal(path, "paper") as j:
+        opened = opened_episode(j)
+        flat = closed_episode(opened)
+        assert j.reconcile(flat).quiescent
+        assert j.reconcile(replace(flat, positions={123: 1})).problems
+    with paper_journal(path, "paper") as j:
+        assert j.reconcile(flat).problems
+        with pytest.raises(ValueError):
+            j.change_package("replacement")

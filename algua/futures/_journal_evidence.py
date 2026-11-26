@@ -110,6 +110,12 @@ CREATE TABLE IF NOT EXISTS fees(execution TEXT PRIMARY KEY, cents INTEGER);
 CREATE TABLE IF NOT EXISTS unexpected(
     ref TEXT, broker_id TEXT, contract INTEGER, PRIMARY KEY(ref,broker_id,contract));
 CREATE TABLE IF NOT EXISTS incidents(reason TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS possibly_routed(ref TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS disputed(ref TEXT, reason TEXT, PRIMARY KEY(ref, reason));
+CREATE VIEW IF NOT EXISTS trusted_terminal AS
+    SELECT * FROM terminal t WHERE NOT EXISTS (SELECT 1 FROM disputed d WHERE d.ref=t.ref);
+CREATE TABLE IF NOT EXISTS position_gaps(contract INTEGER, quantity INTEGER, after_seq INTEGER,
+    PRIMARY KEY(contract, quantity, after_seq));
 """
 
 
@@ -167,12 +173,21 @@ def order_evidence(
     resolved: set[tuple[str, str, int]] = set()
     unverified: set[str] = set()
     rejected_without_id: set[str] = set()
+
+    def dispute(ref: str, reason: str) -> None:
+        db.execute("INSERT OR IGNORE INTO disputed VALUES (?,?)", (ref, reason))
+        unverified.add(ref)
+
     _ingest(db, snapshot, legs)
     for order in snapshot.orders:
         ref = order.leg.ref
         identity = (ref, order.broker_id or "", order.leg.contract)
         if order.broker_id and order.status in {"cancelled", "rejected"}:
             resolved.add(identity)
+        if ref in legs and (
+            order.status not in {"unsent", "rejected", "staged"} or order.broker_id
+        ):
+            db.execute("INSERT OR IGNORE INTO possibly_routed VALUES (?)", (ref,))
         if legs.get(ref) != order.leg:
             db.execute("INSERT OR IGNORE INTO unexpected VALUES (?,?,?)", identity)
             if order.status == "filled":
@@ -181,18 +196,15 @@ def order_evidence(
                 problems.add("unexpected order " + ref)
             continue
         if ref in status and status[ref] != order.status:
-            problems.add("ambiguous status " + ref)
-            unverified.add(ref)
+            dispute(ref, "ambiguous status " + ref)
         status[ref] = order.status
         if order.broker_id:
             if order.status == "unsent":
-                _incident(db, "unsent leg has broker ID " + ref)
-                unverified.add(ref)
+                dispute(ref, "unsent leg has broker ID " + ref)
             db.execute("INSERT OR IGNORE INTO acknowledged VALUES (?,?)", (ref, order.broker_id))
             bound = db.execute("SELECT broker_id FROM acknowledged WHERE ref=?", (ref,)).fetchone()
             if bound != (order.broker_id,):
-                _incident(db, "conflicting broker identity " + ref)
-                unverified.add(ref)
+                dispute(ref, "conflicting broker identity " + ref)
         elif order.status not in {"unsent", "rejected"}:
             problems.add("unverified broker identity " + ref)
             unverified.add(ref)
@@ -200,10 +212,9 @@ def order_evidence(
             if not order.broker_id:
                 rejected_without_id.add(ref)
             _incident(db, "rejected " + ref)
-    for (ref,) in db.execute("SELECT ref FROM acknowledged"):
+    for (ref,) in db.execute("SELECT ref FROM acknowledged UNION SELECT ref FROM possibly_routed"):
         if status.get(ref) == "unsent":
-            _incident(db, "acknowledged leg reported unsent " + ref)
-            unverified.add(ref)
+            dispute(ref, "possibly routed or acknowledged leg reported unsent " + ref)
         if ref in rejected_without_id:
             unverified.add(ref)
     db.executemany(
@@ -215,6 +226,8 @@ def order_evidence(
         ),
     )
     for ref, final in db.execute("SELECT * FROM terminal"):
+        if ref in status and status[ref] != final:
+            dispute(ref, "contradictory terminal status " + ref)
         if status.get(ref) != final:
             problems.add("terminal history mismatch " + ref)
     for (reason,) in db.execute("SELECT reason FROM incidents"):
@@ -224,6 +237,13 @@ def order_evidence(
         else:
             problems.add(reason)
     for ref, broker_id, contract in db.execute("SELECT ref,broker_id,contract FROM unexpected"):
+        if (
+            broker_id
+            and db.execute(
+                "SELECT 1 FROM acknowledged WHERE ref=? AND broker_id=?", (ref, broker_id)
+            ).fetchone()
+        ):
+            dispute(ref, "conflicting order terms " + ref)
         if (ref, broker_id, contract) not in resolved:
             problems.add(f"unresolved unexpected order {ref} ({broker_id})")
         if (
@@ -233,4 +253,5 @@ def order_evidence(
             ).fetchone()
         ):
             problems.add("ambiguous unexpected broker identity " + broker_id)
+    problems.update(reason for (reason,) in db.execute("SELECT reason FROM disputed"))
     return status

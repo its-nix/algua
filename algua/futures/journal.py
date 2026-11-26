@@ -27,6 +27,7 @@ from algua.futures._journal_evidence import (
     Snapshot,
     order_evidence,
 )
+from algua.futures._journal_positions import reconcile_positions
 from algua.futures.account import AccountMark, Stress, assess
 
 __all__ = [
@@ -186,11 +187,17 @@ class Journal:
         if snapshot.account != self.account:
             self._last_recovery = Recovery(False, ("wrong account",))
             return self._last_recovery
+        with self.db:
+            result, exposed = self._reconcile(snapshot)
+        self._exposed = exposed
+        self._last_recovery = result
+        return result
+
+    def _reconcile(self, snapshot: Snapshot) -> tuple[Recovery, Leg | None]:
         legs = {row[0]: Leg(*row) for row in self.db.execute("SELECT * FROM legs")}
         problems: set[str] = set()
         accounting: set[str] = set()
-        with self.db:
-            status = order_evidence(self.db, snapshot, legs, problems, accounting)
+        status = order_evidence(self.db, snapshot, legs, problems, accounting)
 
         if not snapshot.complete:
             problems.add("incomplete account history")
@@ -224,8 +231,6 @@ class Journal:
             if count != int(state == "filled"):
                 problems.add("execution/status mismatch " + leg.ref)
             positions[leg.contract] += leg.side * count
-        if positions != Counter(snapshot.positions):
-            problems.add("account position mismatch")
 
         observed_refs = {order.leg.ref for order in snapshot.orders}
         exposed = None
@@ -242,21 +247,21 @@ class Journal:
                     exposed = parent
             elif parent_state in TERMINAL and "working" in (*children, status.get(episode + "/F")):
                 problems.add("working orphaned exit " + episode)
-        if not problems:
-            self._exposed = exposed
+        reconcile_positions(self.db, snapshot.positions, positions, problems)
+        if problems:
+            exposed = None
         problems.update(accounting)
         idle = (
             not problems
             and not any(positions.values())
             and all(state in TERMINAL for state in status.values())
         )
-        self._last_recovery = Recovery(idle, tuple(sorted(problems)))
-        return self._last_recovery
+        return Recovery(idle, tuple(sorted(problems))), exposed
 
     def at_risk_contracts(self) -> int:
         """A parent with no proven terminal outcome can still fill. Never net pending exits."""
         pending = self.db.execute("""
-            SELECT count(*) FROM legs l LEFT JOIN terminal t USING(ref)
+            SELECT count(*) FROM legs l LEFT JOIN trusted_terminal t USING(ref)
             WHERE role='P' AND (t.ref IS NULL OR t.status='filled')
               AND NOT EXISTS (SELECT 1 FROM fills f WHERE f.ref=l.ref)
         """).fetchone()[0]
@@ -267,7 +272,7 @@ class Journal:
         # Once another exit flattens an episode, its late join can open a reverse position.
         # Count its committed intent even before acknowledgement or after an omitted report.
         orphan_closes = self.db.execute("""
-            SELECT count(*) FROM legs l LEFT JOIN terminal t USING(ref)
+            SELECT count(*) FROM legs l LEFT JOIN trusted_terminal t USING(ref)
             WHERE role='F' AND (t.ref IS NULL OR t.status='filled')
               AND NOT EXISTS (SELECT 1 FROM fills f WHERE f.ref=l.ref)
               AND (SELECT sum(side) FROM fills JOIN legs USING(ref) WHERE episode=l.episode)=0
