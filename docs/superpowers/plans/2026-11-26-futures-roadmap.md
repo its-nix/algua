@@ -8,9 +8,11 @@
 
 ## Status at 2026-11-26
 
-The evidence below is from the clean local roadmap tree `722cda5`. At review, local `main` was `cc202af` and local `origin/main` was `c8fe993`; the roadmap was respectively 71 and 55 commits ahead. This snapshot establishes what is available locally. Deployment and broker acceptance require their own receipts. Existing stock operating controls still govern the installation.
+The initial milestone review used the clean local roadmap tree `722cda5`. At review, local `main` was `cc202af` and local `origin/main` was `c8fe993`; the roadmap was respectively 71 and 55 commits ahead. This snapshot establishes what is available locally. Deployment and broker acceptance require their own receipts. Existing stock operating controls still govern the installation.
 
 The next evidence decision is whether the proposed statistics can justify scaling. In parallel, qualify the data inputs, broker protection and worker installation. The offline desk can already replay a decision and recover its journal. The baseline records zero observed B1 paper cases and provides no qualifying futures paper sessions, admitted desk, live attempts or realized net-profit evidence.
+
+At `f30a97a`, the uninterrupted offline Linux suite passed with 10,008 passes, 50 prerequisite skips and 26 warnings in 26 minutes. The unprivileged runner used `ALGUA_SWEEP_CPU_BUDGET=1` and recorded zero OOM kills. All 135 paper-adapter module tests passed with the pinned IBKR client and a fake Gateway. The next broker check is the [attended parent-only staging observation](../../acceptance/ibkr-paper-probe-results.md).
 
 ## How to dispatch
 
