@@ -74,19 +74,38 @@ def smoke(day: date, save: Path | None = None) -> dict:
     with TemporaryDirectory(prefix="algua-observe-") as folder:
         with paper_journal(Path(folder) / "fixture.sqlite", ACCOUNT) as journal:
             batches, execution = asyncio.run(observe_session(day, journal))
-    digest = observation_record.save(save, batches) if save is not None else None
-    return _report(batches, digest, execution)
+    policy = observation_record.scoring_policy()
+    digest = observation_record.save(save, batches, policy) if save is not None else None
+    return _report(batches, digest, policy, policy, False, execution)
 
 
-def replay_capture(path: Path, save: Path | None = None) -> dict:
-    digest, batches = observation_record.load(path)
+def replay_capture(
+    path: Path, save: Path | None = None, *, diagnostic_rescore: bool = False
+) -> dict:
+    record = observation_record.load(path)
+    policy = observation_record.scoring_policy()
+    if record.original_policy != policy and not diagnostic_rescore:
+        reason = (
+            "original scoring policy is unverified in this legacy capture"
+            if record.original_policy is None
+            else "captured scoring policy differs from current policy"
+        )
+        raise ValueError(f"{reason}. Use --diagnostic-rescore to score under current policy.")
+    report = _report(
+        record.batches, record.digest, record.original_policy, policy, diagnostic_rescore
+    )
     if save is not None:
-        observation_record.save(save, batches)
-    return _report(batches, digest)
+        observation_record.publish(save, record)
+    return report
 
 
 def _report(
-    batches: tuple[Batch, ...], digest: str | None, execution: list[str] | None = None
+    batches: tuple[Batch, ...],
+    digest: str | None,
+    original_policy: observation_record.ScoringPolicy | None,
+    policy: observation_record.ScoringPolicy,
+    diagnostic_rescore: bool,
+    execution: list[str] | None = None,
 ) -> dict:
     replay = desk_replay.replay(tuple(b.frame() for b in batches))
     return {
@@ -96,6 +115,18 @@ def _report(
         "broker_sends": 0,
         "replay_input_sha256": replay.input_sha256,
         "simulator_version": replay.simulator_version,
+        "scoring_mode": "diagnostic_rescore" if diagnostic_rescore else "original",
+        "original_policy_status": (
+            "unverified"
+            if original_policy is None
+            else "matched"
+            if original_policy == policy
+            else "mismatch"
+        ),
+        "original_scoring_policy": original_policy.model_dump(mode="json")
+        if original_policy
+        else None,
+        "scoring_policy": policy.model_dump(mode="json"),
         "accounting": session_accounting(batches, replay),
         "minutes": [
             {

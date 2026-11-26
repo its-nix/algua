@@ -11,6 +11,8 @@ from algua.futures.proposal import Proposal
 VERSION = "mes-minute-fixture-v2"
 _FEE = Decimal("0.60")
 _TICK_VALUE = Decimal("1.25")
+STOP_SLIPPAGE_TICKS = 1
+TIMED_EXIT_SLIPPAGE_TICKS = 1
 
 
 @dataclass(frozen=True)
@@ -142,10 +144,15 @@ def simulate(
         adverse = opening if timed else (low if long else high)
         stop_hit = adverse <= stop if long else adverse >= stop
         if stop_hit:
-            price = min(opening, stop) - 1 if long else max(opening, stop) + 1
+            price = (
+                min(opening, stop) - STOP_SLIPPAGE_TICKS
+                if long
+                else max(opening, stop) + STOP_SLIPPAGE_TICKS
+            )
             return finish("stop", bar.end, Fill(bar.start, price))
         if timed:
-            return finish("force_flat", bar.end, Fill(bar.start, opening + (-1 if long else 1)))
+            slip = -TIMED_EXIT_SLIPPAGE_TICKS if long else TIMED_EXIT_SLIPPAGE_TICKS
+            return finish("force_flat", bar.end, Fill(bar.start, opening + slip))
 
         favorable = (high if long else low) if held_at_open else _ticks(bar.close)
         target_crossed = favorable > target if long else favorable < target

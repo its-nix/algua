@@ -32,6 +32,12 @@ the result after fees. It runs locally without broker credentials or orders.
 
 To save a synthetic observation, run `uv run algua futures synthetic-observe --save FILE`.
 Recompute its accounting in a fresh process with `uv run algua futures synthetic-replay FILE`.
+New captures bind the simulator version, tick value, per-fill fee, slippage and scheduled
+overhead to the capture digest. If scoring policy has changed, or a legacy capture omits it,
+use `synthetic-replay FILE --diagnostic-rescore` to score with the current policy. The report
+labels the rescore and shows both policies when available. Replay’s `--save` copies the
+original capture byte for byte.
+
 One scheduled session here means the fixture’s nine-minute window on a healthy account.
 Each timely, valid non-flat member signal on an eligible close gets an independent H3 episode,
 including signals the desk skips for priority or an occupied slot. Episode amounts are cents

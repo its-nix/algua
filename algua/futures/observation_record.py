@@ -2,13 +2,15 @@
 
 import hashlib
 import json
+from dataclasses import dataclass
 from datetime import datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 
-from pydantic import TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from algua.contracts.canonical import canonical_json
-from algua.futures import account, offline_desk
+from algua.futures import account, observation_accounting, offline_desk, simulator
 from algua.futures.market import MES_TICK_SIZE, MarketSession, MinuteBar, fixture_schedule
 from algua.futures.member_observation import Batch, MemberReply, worker_request
 from algua.primitives.atomic_io import fsync_dir, write_bytes_durable
@@ -16,6 +18,38 @@ from algua.primitives.flock import file_lock
 
 _BAR = TypeAdapter(MinuteBar)
 _MINUTE = timedelta(minutes=1)
+
+
+class ScoringPolicy(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    simulator_version: str = Field(min_length=1)
+    tick_value_usd: Decimal = Field(gt=0)
+    fee_per_fill_usd: Decimal = Field(ge=0)
+    stop_adverse_ticks_from_worse_of_stop_or_open: int = Field(ge=0)
+    timed_exit_adverse_ticks_from_open: int = Field(ge=0)
+    overhead_policy: str = Field(min_length=1)
+    scheduled_overhead_cents: int = Field(ge=0)
+
+
+def scoring_policy() -> ScoringPolicy:
+    return ScoringPolicy(
+        simulator_version=simulator.VERSION,
+        tick_value_usd=simulator._TICK_VALUE,
+        fee_per_fill_usd=simulator._FEE,
+        stop_adverse_ticks_from_worse_of_stop_or_open=simulator.STOP_SLIPPAGE_TICKS,
+        timed_exit_adverse_ticks_from_open=simulator.TIMED_EXIT_SLIPPAGE_TICKS,
+        overhead_policy=observation_accounting.SCHEDULED_OVERHEAD_POLICY,
+        scheduled_overhead_cents=observation_accounting.SCHEDULED_OVERHEAD_CENTS,
+    )
+
+
+@dataclass(frozen=True)
+class Capture:
+    digest: str
+    batches: tuple[Batch, ...]
+    original_policy: ScoringPolicy | None
+    encoded: bytes
 
 
 def first_start(session: MarketSession) -> datetime:
@@ -32,7 +66,7 @@ def member_fields(reply: MemberReply) -> dict:
     }
 
 
-def _record(batches: tuple[Batch, ...]) -> tuple[str, bytes]:
+def _record(batches: tuple[Batch, ...], policy: ScoringPolicy | None) -> Capture:
     if not batches:
         raise ValueError("empty observation capture")
     session = fixture_schedule().on(batches[0].bar.session.trade_date)
@@ -69,7 +103,8 @@ def _record(batches: tuple[Batch, ...]) -> tuple[str, bytes]:
     if start != session.entry_expiry:
         raise ValueError("incomplete synthetic observation interval")
     payload = {
-        "format": "synthetic-observe-v1",
+        "format": "synthetic-observe-v1" if policy is None else "synthetic-observe-v2",
+        **({"scoring_policy": policy.model_dump(mode="json")} if policy is not None else {}),
         "account": offline_desk.ACCOUNT,
         "members": offline_desk.MEMBERS,
         "opening_equity_cents": offline_desk.OPENING_EQUITY,
@@ -85,27 +120,38 @@ def _record(batches: tuple[Batch, ...]) -> tuple[str, bytes]:
         "batches": rows,
     }
     digest = hashlib.sha256(canonical_json(payload).encode()).hexdigest()
-    return digest, canonical_json({"sha256": digest, "inputs": payload}).encode()
+    encoded = canonical_json({"sha256": digest, "inputs": payload}).encode()
+    return Capture(digest, batches, policy, encoded)
 
 
-def save(path: Path, batches: tuple[Batch, ...]) -> str:
-    digest, encoded = _record(batches)
+def save(path: Path, batches: tuple[Batch, ...], policy: ScoringPolicy) -> str:
+    record = _record(batches, policy)
+    publish(path, record)
+    return record.digest
+
+
+def publish(path: Path, record: Capture) -> None:
     if not path.parent.is_dir():
         raise ValueError("capture parent directory must exist")
     with file_lock(path.with_name(path.name + ".lock")):
         if path.exists():
-            if path.read_bytes() != encoded:
+            if path.read_bytes() != record.encoded:
                 raise ValueError("conflicting or damaged observation capture")
             fsync_dir(path.parent)
         else:
-            write_bytes_durable(encoded, path)
-    return digest
+            write_bytes_durable(record.encoded, path)
 
 
-def load(path: Path) -> tuple[str, tuple[Batch, ...]]:
+def load(path: Path) -> Capture:
     encoded = path.read_bytes()
     try:
-        rows = json.loads(encoded)["inputs"]["batches"]
+        inputs = json.loads(encoded)["inputs"]
+        policy = None
+        if inputs["format"] == "synthetic-observe-v2":
+            policy = ScoringPolicy.model_validate_json(canonical_json(inputs["scoring_policy"]))
+        elif inputs["format"] != "synthetic-observe-v1":
+            raise ValueError("unsupported observation format")
+        rows = inputs["batches"]
         batches = tuple(
             Batch(
                 _BAR.validate_json(canonical_json(row["bar"]), strict=True),
@@ -123,10 +169,10 @@ def load(path: Path) -> tuple[str, tuple[Batch, ...]]:
             )
             for row in rows
         )
-        digest, expected = _record(batches)
+        record = _record(batches, policy)
         # Verify the checksum, current configuration, completeness and exact schema together.
-        if expected != encoded:
+        if record.encoded != encoded:
             raise ValueError("capture identity mismatch")
     except (ValueError, KeyError, TypeError, OverflowError, RecursionError) as exc:
         raise ValueError("damaged or incompatible synthetic observation capture") from exc
-    return digest, batches
+    return record

@@ -74,8 +74,14 @@ def synthetic_observe(session: str = "2026-03-16", save: Path | None = None) -> 
 
 @futures_app.command("synthetic-replay")
 @json_errors
-def synthetic_replay(capture: Path, save: Path | None = None) -> None:
+def synthetic_replay(
+    capture: Path,
+    save: Path | None = None,
+    diagnostic_rescore: bool = typer.Option(
+        False, help="Score under current economics explicitly."
+    ),
+) -> None:
     """Replay a saved synthetic observation, optionally publishing an exact copy."""
     from algua.futures.observation_smoke import replay_capture
 
-    emit(ok(replay_capture(capture, save)))
+    emit(ok(replay_capture(capture, save, diagnostic_rescore=diagnostic_rescore)))

@@ -10,6 +10,8 @@ from algua.futures.proposal import validate
 
 # Scheduled-day assumption from the synthetic pipeline protocol ($150 / 20 sessions).
 SCHEDULED_OVERHEAD_CENTS = 750
+# Capture identity for the allocation rule in session_accounting.
+SCHEDULED_OVERHEAD_POLICY = "once_per_scheduled_desk_session_including_idle"
 
 
 def session_accounting(batches: tuple[Batch, ...], replay: Replay) -> dict:
