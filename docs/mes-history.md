@@ -156,6 +156,91 @@ Exclude that session even though its first evening precedes the as-of instant.
 [CME special close](https://www.cmegroup.com/trading-hours/files/day-of-mourning-january-9-2024.pdf) ·
 [CME Globex holiday notes](https://www.cmegroup.com/trading-hours.html)
 
+### Historical MES contract references
+
+The [2019–2024 roll and expiry CSV](contracts/mes-rolls-2019-2024.csv) supplies the
+23 earlier quarterly deliveries. Start with MESM2019 on May 6, 2019. On each
+`roll_date`, select `incoming_symbol` at session open and take the expiry and
+next roll from that contract's row. Continue with the 2025–2026 table above.
+For example, the first sealed trade date, November 26, 2024, uses MESZ2024.
+December 16 switches to MESH2025, four days before MESZ2024 expires.
+
+**Evidence for each date.** The CSV distinguishes an explicitly dated CME notice
+(`cme_notice`, June 2022) from a scheduled date calculated under a published
+exchange rule (`cme_rule`). Read the MES row of the March 2022 procedure notice:
+through March 2022 the switch falls eight calendar days before the quarterly
+Friday, and from June 2022 it falls on the Monday of expiration week. Exhibit 1
+of the launch report gives the quarterly cycle, initial maturities and last
+trading day. Rule 35302.G ties termination to final settlement determination,
+and 35303.A moves a scheduled determination to the preceding eligible business
+day if the index will not be published on the third Friday.
+[CME procedure notice](https://www.cmegroup.com/notices/electronic-trading/2022/03/20220328.html) ·
+[CME launch specifications](https://www.cmegroup.com/notices/ser/2019/04/SER-8360.pdf) ·
+[CME Chapter 353](https://www.cmegroup.com/content/dam/cmegroup/rulebook/CME/IV/350/353/353.pdf)
+
+**Holiday check.** None of the 23 switches or quarterly Fridays coincides
+with a scheduled closure in the applicable NYSE Group calendar. Nasdaq also
+explicitly kept June 18, 2021 open when Juneteenth became a federal holiday.
+The observed holidays in 2022, 2023 and 2024 were June 20, 19 and 19
+respectively. None requires shifting an MES expiry in these rows.
+The broker's December 2024 last-trading-day notice separately identifies
+CME / MES / 2412 and December 20. These references establish the scheduled
+dates. Actual Globex session intervals still require the exchange session ledger.
+[NYSE 2019–2021](https://ir.theice.com/press/news-details/2018/NYSE-Group-Announces-2019-2020-and-2021-Holiday-and-Early-Closings-Calendar/default.aspx) ·
+[NYSE 2022–2024](https://ir.theice.com/press/news-details/2021/NYSE-Group-Announces-2022-2023-and-2024-Holiday-and-Early-Closings-Calendar/default.aspx) ·
+[Nasdaq June 2021 notice](https://www.nasdaqtrader.com/TraderNews.aspx?id=ETA2021-45) ·
+[SSIF December 2024 MES row](https://www.ssif.com.hk/upload/last_trade_date_20241121.pdf)
+
+### Databento identity evidence and read-only lookup
+
+The [dated observations CSV](contracts/mes-symbol-observations.csv) contains
+two point observations. Databento's futures introduction gives the MESU3
+definition, instrument 2922, on August 15, 2023. Its liquid-instruments example
+filters to outright futures and prints the MES product row, MESH5, instrument
+42005347, for March 7, 2025. Each source URL travels with its observation.
+Effective intervals remain open for all 31 deliveries. The other 29 have no
+verified raw-symbol observation in these inputs.
+
+Use Databento's free `Historical.symbology.resolve` with an existing historical
+API key. The two metadata calls below discover the calendar front's instrument
+IDs and resolve each ID to the publisher's dated raw spelling. The UTC range
+includes the Sunday opening of the launch session and stops after the final
+eligible November 25 session. Run in a private environment with the Databento
+Python client and retain both responses outside the repository.
+[Free resolution and allowed type pairs](https://databento.com/docs/conventions/symbology) ·
+[Resolver parameters and response](https://databento.com/docs/api-historical/symbology/symbology-resolve)
+
+```python
+import os
+import databento as db
+
+resolve = db.Historical(os.environ["DATABENTO_API_KEY"]).symbology.resolve
+window = dict(dataset="GLBX.MDP3", start_date="2019-05-05", end_date="2026-11-26")
+front = resolve(**window, symbols=["MES.c.0"], stype_in="continuous",
+                stype_out="instrument_id")
+ids = sorted({item["s"] for item in front["result"]["MES.c.0"]})
+raw = resolve(**window, symbols=ids, stype_in="instrument_id", stype_out="raw_symbol")
+```
+
+For each quarterly delivery, match the dated calendar-front ID to an outright
+MES raw spelling with the matching month and year on an overlapping date.
+Calendar-front intervals serve only to identify the contract. For the desk's
+earlier lead-month switch, use the ID-to-raw response's own UTC intervals
+(`d0` inclusive, `d1` exclusive). Retain the ID, exact spelling and interval
+for every segment. Check `partial`, `not_found` and both sets of intervals;
+an expired ID can resolve over only part of the requested years. Require
+one unambiguous mapping covering each required session instant, including
+the preceding UTC date when applicable. Hold uncovered segments, reused IDs
+with conflicting identities, and unresolved deliveries out of the manifest.
+Use the two published observations as independent spot checks.
+
+**Redistribution.** The repository contains original calendar calculations,
+citations and individual facts from public documentation. Public access to
+the linked materials supplies no blanket license to republish their tables.
+Keep vendor responses, exchange definition files and licensed extracts private
+unless the rights holder permits redistribution. No open-licensed bulk MES
+crosswalk was established. [Databento licensing guidance](https://databento.com/blog/introduction-market-data-licensing)
+
 ### Missing inputs before producing the private quote CSV
 
 - **Session ledger, May 2019 through November 2026.** Reconcile every date in
@@ -169,21 +254,10 @@ Exclude that session even though its first evening precedes the as-of instant.
   assignment effective June 19, 2026.
   [CME hours](https://www.cmegroup.com/trading-hours.html) ·
   [CME trade-date change](https://www.cmegroup.com/notices/electronic-trading/2026/06/20260608.html)
-- **Roll and expiry ledger.** Complete the dated outgoing→incoming switches and
-  adjusted last-trade dates from MESM2019 through MESZ2024 inclusive. The cited
-  table begins in 2025. The 2022 notice resolves one switch, and the launch
-  notice establishes the starting maturity. In particular MESZ2024's December
-  switch and expiry are needed for the beginning of the seal. Require a dated
-  exchange reference or contemporaneous effective rule plus verified exceptions.
-- **Raw identity crosswalk.** For each quarterly delivery MESM2019 through
-  MESZ2026, establish effective dates and the exact GLBX.MDP3 raw outright from
-  public instrument definitions or equivalent dated reference. Databento sources
-  this field from tag 55 and documents both year-suffix widths. Its published
-  August 15, 2023 definition identifies MESU3, instrument 2922, expiring September
-  15. One observed definition cannot establish the series. Preserve the source
-  URL, applicable date and table row for each mapping and calendar exception.
-  [Databento feed specification](https://databento.com/docs/datasets/glbx-mdp3) ·
-  [Published definition example](https://databento.com/docs/examples/futures/futures-introduction?lang=python)
+- **Dated raw identity.** Obtain the two private resolver responses described
+  above, or an equivalently sourced dated crosswalk, and validate all 31
+  deliveries against the session ledger. The two point observations alone
+  cannot fill any contract's entire selected interval.
 
 ### Historical split trade date
 

@@ -1,0 +1,3 @@
+dataset,symbol,observed_utc_date,raw_symbol,instrument_id,source_url
+GLBX.MDP3,MESU2023,2023-08-15,MESU3,2922,https://databento.com/docs/examples/futures/futures-introduction?lang=python
+GLBX.MDP3,MESH2025,2025-03-07,MESH5,42005347,https://databento.com/docs/examples/instrument-definitions/liquid-universe
