@@ -286,13 +286,20 @@ def test_unexpected_working_identities_need_distinct_terminal_evidence(tmp_path)
     with paper_journal(path, "paper") as j:
         assert not j.reconcile(resolved).quiescent
         cancelled = replace(manual, status="cancelled")
-        for remaining in ((), (replace(other, status="unsent"),)):
+        wrong_contract = replace(other, leg=replace(other.leg, contract=456), status="cancelled")
+        for remaining in ((), (replace(other, status="unsent"),), (wrong_contract,)):
             seen = replace(resolved, orders=(*resolved.orders, cancelled, *remaining))
             assert not j.reconcile(seen).quiescent
             with pytest.raises(ValueError):
                 j.change_package("replacement")
         both = replace(
-            resolved, orders=(*resolved.orders, cancelled, replace(other, status="cancelled"))
+            resolved,
+            orders=(
+                *resolved.orders,
+                cancelled,
+                wrong_contract,
+                replace(other, status="cancelled"),
+            ),
         )
         assert j.reconcile(both).quiescent
 
@@ -400,3 +407,16 @@ def test_fee_gap_cannot_mask_ambiguous_close_evidence(tmp_path, fault):
         assert j.reconcile(snapshot).problems
         with pytest.raises(ValueError):
             j.force_close("episode")
+
+
+def test_unjournaled_prior_close_identity_prevents_another_close(tmp_path):
+    with paper_journal(tmp_path / "paper.db", "paper") as j:
+        opened = opened_episode(j)
+        prior = replace(
+            opened.orders[1].leg, ref="episode/F", role="F", parent=None, price_ticks=None
+        )
+        seen = replace(opened, orders=(*opened.orders, echo(prior, "cancelled")), fees=())
+        for snapshot in (seen, opened):
+            j.reconcile(snapshot)
+            with pytest.raises(ValueError):
+                j.force_close("episode")

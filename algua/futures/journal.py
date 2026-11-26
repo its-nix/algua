@@ -227,6 +227,7 @@ class Journal:
         if positions != Counter(snapshot.positions):
             problems.add("account position mismatch")
 
+        observed_refs = {order.leg.ref for order in snapshot.orders}
         exposed = None
         for parent in (leg for leg in legs.values() if leg.role == "P"):
             episode = parent.episode
@@ -236,7 +237,8 @@ class Journal:
             if exposed_qty or parent_state == "working":
                 if any(state != "working" for state in children):
                     problems.add("unverified protection " + episode)
-                if exposed_qty and episode + "/F" not in legs:
+                close_ref = episode + "/F"
+                if exposed_qty and close_ref not in legs and close_ref not in observed_refs:
                     exposed = parent
             elif parent_state in TERMINAL and "working" in (*children, status.get(episode + "/F")):
                 problems.add("working orphaned exit " + episode)

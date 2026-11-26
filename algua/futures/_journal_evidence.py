@@ -107,7 +107,8 @@ CREATE TABLE IF NOT EXISTS terminal(ref TEXT PRIMARY KEY, status TEXT);
 CREATE TABLE IF NOT EXISTS fills(execution TEXT PRIMARY KEY, ref TEXT,
     ticks INTEGER, sequence INTEGER);
 CREATE TABLE IF NOT EXISTS fees(execution TEXT PRIMARY KEY, cents INTEGER);
-CREATE TABLE IF NOT EXISTS unexpected(ref TEXT, broker_id TEXT, PRIMARY KEY(ref,broker_id));
+CREATE TABLE IF NOT EXISTS unexpected(
+    ref TEXT, broker_id TEXT, contract INTEGER, PRIMARY KEY(ref,broker_id,contract));
 CREATE TABLE IF NOT EXISTS incidents(reason TEXT PRIMARY KEY);
 """
 
@@ -163,20 +164,20 @@ def order_evidence(
     accounting: set[str],
 ) -> dict[str, str]:
     status: dict[str, str] = {}
-    resolved: set[tuple[str, str]] = set()
+    resolved: set[tuple[str, str, int]] = set()
     unverified: set[str] = set()
     rejected_without_id: set[str] = set()
     _ingest(db, snapshot, legs)
     for order in snapshot.orders:
         ref = order.leg.ref
+        identity = (ref, order.broker_id or "", order.leg.contract)
+        if order.broker_id and order.status in {"cancelled", "rejected"}:
+            resolved.add(identity)
         if legs.get(ref) != order.leg:
-            identity = (ref, order.broker_id or "")
-            db.execute("INSERT OR IGNORE INTO unexpected(ref,broker_id) VALUES (?,?)", identity)
+            db.execute("INSERT OR IGNORE INTO unexpected VALUES (?,?,?)", identity)
             if order.status == "filled":
                 _incident(db, "unattributed unexpected fill " + ref)
-            if order.broker_id and order.status in {"cancelled", "rejected"}:
-                resolved.add(identity)
-            else:
+            if order.status not in {"cancelled", "rejected"} or not order.broker_id:
                 problems.add("unexpected order " + ref)
             continue
         if ref in status and status[ref] != order.status:
@@ -222,12 +223,14 @@ def order_evidence(
             accounting.add(reason)
         else:
             problems.add(reason)
-    for ref, broker_id in db.execute("SELECT ref,broker_id FROM unexpected"):
-        if (ref, broker_id) not in resolved:
+    for ref, broker_id, contract in db.execute("SELECT ref,broker_id,contract FROM unexpected"):
+        if (ref, broker_id, contract) not in resolved:
             problems.add(f"unresolved unexpected order {ref} ({broker_id})")
         if (
             broker_id
-            and db.execute("SELECT 1 FROM acknowledged WHERE broker_id=?", (broker_id,)).fetchone()
+            and db.execute(
+                "SELECT 1 FROM acknowledged WHERE broker_id=? AND ref!=?", (broker_id, ref)
+            ).fetchone()
         ):
             problems.add("ambiguous unexpected broker identity " + broker_id)
     return status
