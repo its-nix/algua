@@ -2,8 +2,9 @@
 
 import json
 import sqlite3
-from copy import copy
+from copy import copy, deepcopy
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
@@ -25,6 +26,7 @@ class FakeSession:
         self.opens = []
         self.done = []
         self.executions = []
+        self.cached = None
         self.position_rows = []
         self.sent = []
         self.next_id = 51
@@ -70,7 +72,8 @@ class FakeSession:
     def reqExecutions(self):
         return self.executions
 
-    fills = reqExecutions
+    def fills(self):
+        return self.executions if self.cached is None else self.cached
 
     def reqCompletedOrders(self, apiOnly):
         assert apiOnly is False
@@ -112,7 +115,10 @@ class FakeSession:
         parent.orderStatus.status = "Filled"
         parent.order.parentPermId = 0
         self.done.append(parent)
-        self.position_rows = [NS(account=ACCOUNT, contract=parent.contract, position=1)]
+        long = parent.order.action == "BUY"
+        self.position_rows = [
+            NS(account=ACCOUNT, contract=parent.contract, position=1 if long else -1)
+        ]
         self.executions = [
             NS(
                 contract=parent.contract,
@@ -123,7 +129,8 @@ class FakeSession:
                     clientId=71,
                     orderId=parent.order.orderId,
                     permId=parent.order.permId,
-                    side="BOT",
+                    side="BOT" if long else "SLD",
+                    pendingPriceRevision=False,
                     shares=1,
                     cumQty=1,
                     time=NOW,
@@ -291,6 +298,15 @@ def test_real_order_and_contract_types_with_fake_gateway(desk, monkeypatch):
     assert invoke(*submit)["orders"] == dict.fromkeys("PSLT", "working")
     assert all(isinstance(row.contract, lib.Contract) for row in broker.opens)
     assert all(isinstance(order, lib.Order) for order in broker.sent)
+    broker.fill_entry()
+    row = broker.executions[0]
+    row.execution = lib.Execution(**vars(row.execution))
+    broker.cached = [deepcopy(row)]
+    row.commissionReport = lib.CommissionReport()
+    assert invoke()["executions"] == 1
+    broker.cached[0].contract.multiplier = "50"
+    invoke("--force-close", error="incomplete_execution")
+    assert len(broker.sent) == 4
 
 
 def test_terminal_history_and_fees_survive_restart(desk):
@@ -345,3 +361,114 @@ def test_rejection_before_final_transmit(desk):
     broker.placeOrder = reject_stop
     invoke(*submit, error="broker_error")
     assert len(broker.sent) == 2 and all(not order.transmit for order in broker.sent)
+
+
+def _fill_parent(desk, short=False):
+    broker, invoke, submit = desk
+    if short:
+        path = Path(submit[1])
+        batch = json.loads(path.read_text())
+        primary = json.loads(batch["replies"]["primary"])
+        batch["replies"]["primary"] = json.dumps(
+            {k: primary[k] for k in ("version", "episode", "contract")} | {"side": "flat"}
+        )
+        path.write_text(json.dumps(batch))
+    invoke(*submit)
+    broker.fill_entry()
+    return broker.executions[0]
+
+
+@pytest.mark.parametrize("short", [False, True], ids=["buy", "sell"])
+@pytest.mark.parametrize("target", [False, True], ids=["entry", "target"])
+def test_limit_blocks_worse_price_and_accepts_improvement(desk, short, target):
+    broker, invoke, _ = desk
+    row = _fill_parent(desk, short)
+    order = broker.sent[0]
+    if target:
+        invoke()
+        row = deepcopy(row)
+        order = broker.sent[2]
+        row.execution.execId = row.commissionReport.execId = "target"
+        row.execution.orderId = order.orderId
+        row.execution.orderRef = order.orderRef
+        row.execution.permId = order.permId
+        row.execution.side = "BOT" if short else "SLD"
+        row.execution.time = NOW.replace(second=20)
+        broker.executions.append(row)
+        for trade in broker.opens:
+            trade.orderStatus.status = "Filled" if trade.order == order else "Cancelled"
+            trade.order.parentPermId = broker.sent[0].permId
+        broker.done.extend(broker.opens)
+        broker.opens.clear()
+        broker.position_rows.clear()
+
+    buy = order.action == "BUY"
+    row.execution.price = 7000 if buy else 5000
+    invoke("--force-close", error="unexpected_execution")
+    assert len(broker.sent) == 4
+    with sqlite3.connect(broker.db) as db:
+        assert db.execute("SELECT count(*) FROM fills").fetchone() == (int(target),)
+    row.execution.price = order.lmtPrice + (-0.25 if buy else 0.25)
+    assert invoke()["executions"] == 1 + int(target)
+
+
+@pytest.mark.parametrize("short", [False, True], ids=["buy", "sell"])
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("price", None),
+        ("orderRef", "other"),
+        ("acctNumber", "DU9"),
+        ("permId", 999),
+        ("clientId", 72),
+        ("orderId", 123),
+        ("side", ""),
+        ("shares", 2),
+        ("cumQty", 2),
+        ("time", NOW.replace(second=9)),
+        ("conId", 12345),
+        ("symbol", "ES"),
+    ],
+)
+def test_same_execution_id_requires_agreement_between_views(desk, short, field, value):
+    broker, invoke, _ = desk
+    row = _fill_parent(desk, short)
+    cached = deepcopy(row)
+    broker.cached = [cached]
+    # Both prices are individually possible, so the limit check alone cannot catch this.
+    if field == "price":
+        value = row.execution.price + (0.25 if short else -0.25)
+    setattr(cached.contract if field in {"conId", "symbol"} else cached.execution, field, value)
+    invoke("--force-close", error="incomplete_execution")
+    assert len(broker.sent) == 4
+
+
+@pytest.mark.parametrize("source", ["requested", "cached"])
+def test_duplicate_execution_requires_consistent_terms(desk, source):
+    broker, invoke, _ = desk
+    row = _fill_parent(desk)
+    broker.cached = [deepcopy(row)]
+    duplicate = deepcopy(row)
+    (broker.executions if source == "requested" else broker.cached).append(duplicate)
+    state = invoke()
+    assert (state["executions"], state["commission_cents"]) == (1, 60)
+    if source == "cached":
+        duplicate.commissionReport.commission = 0.61
+        invoke("--force-close", error="incomplete_execution")
+        duplicate.commissionReport.commission = 0.6
+    duplicate.execution.price -= 0.25
+    invoke("--force-close", error="incomplete_execution")
+    assert len(broker.sent) == 4
+
+
+def test_pending_revision_and_multiple_ids_for_one_contract_leg_block(desk):
+    broker, invoke, _ = desk
+    row = _fill_parent(desk)
+    row.execution.pendingPriceRevision = True
+    invoke("--force-close", error="unexpected_execution")
+    row.execution.pendingPriceRevision = False
+    corrected = deepcopy(row)
+    corrected.execution.execId = corrected.commissionReport.execId = "entry.02"
+    broker.executions.append(corrected)
+    invoke("--force-close", error="unexpected_execution")
+    assert len(broker.sent) == 4

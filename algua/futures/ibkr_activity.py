@@ -8,6 +8,20 @@ from algua.futures.journal import Fee, Fill, Leg
 from algua.futures.offline_desk import EntryBlocked
 
 
+def _same_execution(left: Any, right: Any) -> bool:
+    # ib_async Execution is a value dataclass. Contract equality only checks conId.
+    return left.execution == right.execution and vars(left.contract) == vars(right.contract)
+
+
+def _by_execution(rows: list[Any]) -> dict[str, Any]:
+    indexed: dict[str, Any] = {}
+    for row in rows:
+        previous = indexed.setdefault(row.execution.execId, row)
+        if not _same_execution(previous, row) or previous.commissionReport != row.commissionReport:
+            raise EntryBlocked("incomplete_execution", "conflicting duplicate execution")
+    return indexed
+
+
 def executions(
     rows: list[Any],
     cached: list[Any],
@@ -19,10 +33,14 @@ def executions(
 ) -> tuple[tuple[Fill, ...], tuple[Fee, ...]]:
     fills = []
     fees = []
-    reports = {row.execution.execId: row.commissionReport for row in cached}
-    if set(reports) != {row.execution.execId for row in rows}:
+    requested = _by_execution(rows)
+    observed = _by_execution(cached)
+    if requested.keys() != observed.keys():
         raise EntryBlocked("incomplete_execution", "broker execution views disagree")
-    for row in rows:
+    filled_legs: set[str] = set()
+    for exec_id, row in requested.items():
+        if not _same_execution(row, observed[exec_id]):
+            raise EntryBlocked("incomplete_execution", "broker execution terms disagree")
         ex = row.execution
         leg = legs.get(ex.orderRef)
         if (
@@ -30,6 +48,9 @@ def executions(
             or leg is None
             or ex.acctNumber != account
             or row.contract.conId != leg.contract
+            or any(getattr(row.contract, k) != v for k, v in package.contract.items())
+            or ex.pendingPriceRevision
+            or leg.ref in filled_legs
             or ex.clientId != client_id
             or ex.orderId != package.orders[leg.role]["orderId"]
             or ex.permId != permanent.get(leg.ref)
@@ -43,8 +64,16 @@ def executions(
         ticks = Decimal(str(ex.price)) * 4
         if not ticks.is_finite() or ticks <= 0 or ticks != int(ticks):
             raise EntryBlocked("unexpected_execution", "invalid execution tick price")
+        if leg.role in {"P", "L"} and (
+            leg.price_ticks is None or (ticks - leg.price_ticks) * leg.side > 0
+        ):
+            raise EntryBlocked("unexpected_execution", "execution price violates leg limit")
+        filled_legs.add(leg.ref)
         fills.append(Fill(ex.execId, leg.ref, int(ticks), int(ex.time.timestamp() * 1_000_000)))
-        report = reports[ex.execId]
+        report = observed[exec_id].commissionReport
+        # A fresh reqExecutions row may have an empty report until the cache is joined.
+        if row.commissionReport.execId and row.commissionReport != report:
+            raise EntryBlocked("incomplete_commission", "broker commission reports disagree")
         cents = Decimal(str(report.commission)) * 100
         if (
             report.execId != ex.execId
