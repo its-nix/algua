@@ -65,7 +65,7 @@ def _header(record: dict) -> None:
 def read_capture(path: Path) -> dict:
     """Return public labels and callback counts for the validated prefix."""
     counts: Counter[str] = Counter()
-    summary = {
+    summary: dict[str, object] = {
         "capture_status": "invalid",
         "construction_verdict": "unassessed",
         "callback_counts": counts,
@@ -115,14 +115,15 @@ def read_capture(path: Path) -> dict:
                 elif ended or (stop and kind != "end"):
                     raise InvalidCapture("record_after_stop")
                 elif kind == "end":
-                    failed = record.get("callback_capture_failed")
+                    capture_failed = record.get("callback_capture_failed")
                     if (
-                        type(failed) is not bool
+                        type(capture_failed) is not bool
                         or payload is not None
                         or record.get("construction_verdict") != "unassessed"
-                        or (stop == "identity_lost" and not failed)
+                        or (stop == "identity_lost" and not capture_failed)
                     ):
                         raise InvalidCapture("invalid_end")
+                    failed = capture_failed
                     ended = True
                 elif kind in ("identity_lost", "disconnectedEvent") and payload is None:
                     stop = kind

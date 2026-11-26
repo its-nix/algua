@@ -16,7 +16,7 @@ def simulate(scenario: str, trials: int, seed: int) -> dict[str, object]:
     null_scales = []
     delays = []
     draws = []
-    dollars = []
+    dollars: list[float] = []
     for start in range(0, trials, 64):
         count = min(64, trials - start)
         # Null is gross edge exactly covering overhead, the hardest point null.

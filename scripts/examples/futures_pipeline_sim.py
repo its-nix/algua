@@ -421,7 +421,7 @@ if __name__ == "__main__":
     if args.families < 1 or args.workers < 1:
         parser.error("use a positive family count and worker count")
     args.directory.mkdir(exist_ok=True, parents=True)
-    jobs = []
+    jobs: list[tuple[int, str, int, bool, Path]] = []
     for seed in (261127, 261128):
         risk = forecast(seed)
         (args.directory / f"{seed}-risk.json").write_text(json.dumps(risk))
