@@ -5,13 +5,14 @@ import json
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, time
-from math import ceil
 from pathlib import Path
-from statistics import StatisticsError, correlation, median
+from statistics import median
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from algua.futures.continuation_identity import recipe_sha256
 from algua.futures.continuation_pin import verified_fixture
+from algua.futures.continuation_statistics import deletion, placebo_passes, similarity
 from algua.futures.market import MES_TICK_SIZE, MinuteBar
 from algua.futures.prices import PartitionDates, PriceFixture
 from algua.futures.proposal import Proposal
@@ -51,34 +52,6 @@ def neighbours(policy: Policy) -> list[Policy]:
         if value
         for percent in (80, 120)
     ]
-
-
-def similarity(left: list[int], right: list[int]) -> float | None:
-    try:
-        return correlation(left, right)
-    except StatisticsError:
-        return None
-
-
-def deletion(pnl: dict[date, int]) -> str:
-    days = sorted(pnl)
-    quarters = {(day.year, (day.month - 1) // 3) for day in days}
-    if len(quarters) < 4:
-        return "insufficient"
-    values = [pnl[day] for day in days]
-    total = sum(values)
-    robust = total > sum(sorted(values, reverse=True)[: ceil(len(days) * 0.05)])
-    for year, quarter in quarters:
-        robust &= total > sum(
-            pnl[d] for d in days if (d.year, (d.month - 1) // 3) == (year, quarter)
-        )
-    blocks = [sum(values[len(days) * i // 4 : len(days) * (i + 1) // 4]) for i in range(4)]
-    return "pass" if robust and sum(x > 0 for x in blocks) >= 3 else "fail"
-
-
-def placebo_passes(paired_differences: list[int]) -> bool:
-    # On the stationary fixture either timestamp has exactly the same H3 economics.
-    return bool(paired_differences) and all(x == 0 for x in paired_differences)
 
 
 def ticks(bar: MinuteBar) -> int:
@@ -240,7 +213,7 @@ def evaluate(fixtures: Sequence[PriceFixture], split: PartitionDates) -> list[di
         for d, s, f in inventory
     ]
     rows: dict[Policy, dict[str, Any]] = {}
-    code_hash = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    code_hash = recipe_sha256(Path(__file__))
     for policy in dict.fromkeys(p for base in bases for p in [base, *neighbours(base)]):
         recipe = dict(
             schema="h4-continuation-fixture-v1",

@@ -90,3 +90,21 @@ def test_partition_rejection_and_biased_control(tmp_path, monkeypatch):
 
     monkeypatch.setattr(h4, "matched_replay", biased)
     assert not h4.placebo(f.bars, h4.Policy())
+
+
+@pytest.mark.parametrize("changed", ["continuation.py", "continuation_statistics.py"])
+def test_split_recipe_identity_tracks_both_sources(tmp_path, changed):
+    from pathlib import Path
+
+    from algua.futures import continuation
+    from algua.futures.continuation_identity import recipe_sha256
+
+    source = Path(continuation.__file__)
+    for name in ("continuation.py", "continuation_statistics.py"):
+        (tmp_path / name).write_bytes(source.with_name(name).read_bytes())
+    recipe = tmp_path / source.name
+    original = recipe_sha256(recipe)
+    assert original == "1e6404da7ae17d6747cb36743d146689495dbeead37c15cdd15afccaba8e7bf8"
+    with (tmp_path / changed).open("ab") as stream:
+        stream.write(b"\n")
+    assert recipe_sha256(recipe) != original
