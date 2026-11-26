@@ -109,3 +109,11 @@ def test_second_journal_cannot_inherit_original_reconciliation(tmp_path):
             with pytest.raises(ValueError, match="requires reconciled quiescence"):
                 clone.change_package("unsigned")
             assert clone.at_risk_contracts() == 0
+            incomplete = clone.reconcile(replace(EMPTY, complete=False))
+            assert incomplete.problems == ("incomplete account history",)
+            assert not incomplete.quiescent
+            with pytest.raises(ValueError, match="cannot stage"):
+                stage(clone, "after-incomplete-history", OPEN)
+            with pytest.raises(ValueError, match="requires reconciled quiescence"):
+                clone.change_package("replacement")
+            assert clone.at_risk_contracts() == 0
