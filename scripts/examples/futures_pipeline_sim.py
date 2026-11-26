@@ -236,7 +236,7 @@ def forecast(seed):
     return results
 
 
-def trial(seed, cell, family, forecast_ok, screen_result=None):
+def trial(seed, cell, family, forecast_ok, screen_result=None, trace=None):
     raw, deletion, _, _ = screen(seed, cell, family) if screen_result is None else screen_result
     passed = np.ones(8, bool) if cell in (*STRESSES[:-1], "adaptive") else raw
     row = dict(
@@ -268,6 +268,8 @@ def trial(seed, cell, family, forecast_ok, screen_result=None):
     if not passed.any():
         return row
     fills, profit, dip = panel(seed, cell, family, 2, H, forward=True)
+    if trace is not None:
+        trace.update(standalone_net=profit - OVERHEAD, fillable=fills, intermediate_gross=dip)
     net = profit[:150] - OVERHEAD
     eligible = passed & stable(net)[0] & (fills[:150].sum() >= 100)
     row["qualified"] = int(eligible.sum())
@@ -302,6 +304,12 @@ def trial(seed, cell, family, forecast_ok, screen_result=None):
     multiplicity = np.full(H, eligible.sum() - 1)
     execute = np.arange(1, H + 1) >= pilot
     if cell == "adaptive":
+        if scale <= end:
+            # An account stopped before the nominal paper crossing never scaled.
+            active_days = np.flatnonzero((execute & fills)[: scale - 1])
+            *_, halt, _, lockout = replay_active(active_days, pnl, dip, multiplicity)
+            if min(halt, lockout) < scale:
+                scale = NEVER
         if scale > end:
             scale = NEVER
             execute[end:] = False
@@ -322,11 +330,19 @@ def trial(seed, cell, family, forecast_ok, screen_result=None):
             pnl[end:] = profit[end:, member]
             multiplicity[end:] = 0
         row["paper"] += float(pnl[end:].sum() - OVERHEAD * (H - end))
+    executed = np.zeros(H) if trace is not None else None
+    if trace is not None:
+        trace.update(
+            continuous_desk_net=pnl[150:] - OVERHEAD,
+            pilot_enabled=execute,
+            competing_proposals=multiplicity,
+            executed_before_overhead=executed,
+        )
     if pilot <= H:
         active = execute & fills
         # Scalar replay skips idle days; session indices are restored after liquidation.
         equity, count, dd, first, overshoot, halt, conflicts, lockout = replay_active(
-            np.flatnonzero(active), pnl, dip, multiplicity
+            np.flatnonzero(active), pnl, dip, multiplicity, executed
         )
         row.update(
             dollars=equity - OVERHEAD * H,

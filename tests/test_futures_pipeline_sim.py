@@ -91,3 +91,17 @@ def test_missing_mark_blocks_future_qualification_and_preserves_an_earlier_decis
     assert decisions(profit, fills, marks, 150, 1, True) == decisions(
         profit[:-5], fills[:-5], marks[:-5], 150, 1, True
     )
+
+
+def test_family_trace_reconciles_executed_and_continuous_paper_ledgers():
+    from scripts.examples.futures_pipeline_sim import H, trial
+
+    trace = {}
+    for family in range(20):
+        row = trial(261127, "weak", family, True, trace=trace)
+        if row["fills"] > 0:
+            break
+    assert row["fills"] > 0
+    assert trace["executed_before_overhead"].sum() - H * OVERHEAD == pytest.approx(row["dollars"])
+    assert trace["continuous_desk_net"].sum() == pytest.approx(row["paper"])
+    assert trace["standalone_net"].shape == (H, 8)
