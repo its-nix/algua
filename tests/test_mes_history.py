@@ -126,6 +126,36 @@ def test_as_of_requires_closed_bar_and_json_error(tmp_path, monkeypatch):
     assert "as-of" in result.stdout
 
 
+def test_cli_reimport_rejects_damaged_normalized_bars(tmp_path, monkeypatch):
+    from algua.cli.main import app
+
+    directory = tmp_path / "store"
+    monkeypatch.setenv("ALGUA_DATA_DIR", str(directory))
+    path = tmp_path / "export.csv"
+    path.write_text(HEADER + ROW)
+    bars = import_mes_history(DataStore(directory), path, "2026-12", AS_OF)
+    (partition,) = (directory / bars.data_path).rglob("*.parquet")
+    partition.write_bytes(b"damaged")
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "data",
+            "import-mes-history",
+            "--file",
+            str(path),
+            "--contract-month",
+            "2026-12",
+            "--as-of",
+            AS_OF,
+        ],
+    )
+    assert result.exit_code != 0
+    payload = json.loads(result.stdout)
+    assert payload["ok"] is False
+    assert "unreadable parquet dataset" in payload["error"]
+
+
 def test_retry_after_bars_write_failure_reuses_verified_input(tmp_path, monkeypatch):
     path = tmp_path / "export.csv"
     path.write_text(HEADER + ROW)

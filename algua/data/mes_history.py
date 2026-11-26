@@ -114,7 +114,7 @@ def import_mes_history(
             file_path=source,
         )
     store.verify_snapshot(raw)
-    return store.ingest_bars(
+    bars = store.ingest_bars(
         provider="databento",
         source="GLBX.MDP3",
         symbols=symbols,
@@ -132,3 +132,5 @@ def import_mes_history(
             "instrument_id": export["instrument_id"].iat[0],
         },
     )
+    store.verify_snapshot(bars)
+    return bars
