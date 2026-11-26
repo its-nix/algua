@@ -3,6 +3,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from typer.testing import CliRunner
 
@@ -126,7 +127,11 @@ def test_as_of_requires_closed_bar_and_json_error(tmp_path, monkeypatch):
     assert "as-of" in result.stdout
 
 
-def test_cli_reimport_rejects_damaged_normalized_bars(tmp_path, monkeypatch):
+@pytest.mark.parametrize("damage, error", [
+    ("truncated", "unreadable parquet dataset"),
+    ("price_edit", "normalized bars content hash mismatch"),
+])
+def test_cli_reimport_rejects_damaged_normalized_bars(tmp_path, monkeypatch, damage, error):
     from algua.cli.main import app
 
     directory = tmp_path / "store"
@@ -135,7 +140,12 @@ def test_cli_reimport_rejects_damaged_normalized_bars(tmp_path, monkeypatch):
     path.write_text(HEADER + ROW)
     bars = import_mes_history(DataStore(directory), path, "2026-12", AS_OF)
     (partition,) = (directory / bars.data_path).rglob("*.parquet")
-    partition.write_bytes(b"damaged")
+    if damage == "truncated":
+        partition.write_bytes(b"damaged")
+    else:
+        persisted = pd.read_parquet(partition)
+        persisted[["close", "adj_close"]] = 6010.50
+        persisted.to_parquet(partition, index=False)
 
     result = CliRunner().invoke(
         app,
@@ -153,7 +163,7 @@ def test_cli_reimport_rejects_damaged_normalized_bars(tmp_path, monkeypatch):
     assert result.exit_code != 0
     payload = json.loads(result.stdout)
     assert payload["ok"] is False
-    assert "unreadable parquet dataset" in payload["error"]
+    assert error in payload["error"]
 
 
 def test_retry_after_bars_write_failure_reuses_verified_input(tmp_path, monkeypatch):

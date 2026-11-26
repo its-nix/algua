@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 
 import pandas as pd
 
+from algua.data.files import logical_bars_hash
 from algua.data.models import Dataset, SnapshotRecord
 from algua.data.store import DataStore
 
@@ -133,4 +134,7 @@ def import_mes_history(
         },
     )
     store.verify_snapshot(bars)
+    persisted = store.read_bars(bars.snapshot_id).rename_axis("ts").reset_index()
+    if logical_bars_hash(persisted) != bars.content_hash:
+        raise ValueError(f"snapshot {bars.snapshot_id}: normalized bars content hash mismatch")
     return bars
