@@ -54,8 +54,15 @@ execution coverage during paper acceptance. The optional client can be supplied 
 | Invocation | Effect |
 |---|---|
 | No action option | Reconcile account-wide positions, open and completed orders, executions and USD commissions. Return observed leg states and journal quiescence. |
-| `--proposal FILE` | Consume the latest closed minute, validate all member proposals, qualify the dated MES contract, stress the account mark and stage one bracket. Read back after dispatch. |
+| `--proposal FILE` | Consume the latest closed minute, validate all member proposals, qualify the dated MES contract, stress the account mark and journal the bracket and stage the nontransmitting P/S/L legs with a fresh readback after each send. T remains unavailable. |
 | `--force-close` | Reconcile first. A confirmed one-contract position with its three resting exits can issue one journaled market close in their block-mode OCA group. |
+
+The pinned client’s decoded open-order response omits the transmit flag. Matching
+terms and stable permanent IDs can identify an order, but neither Submitted nor
+PreSubmitted proves it is staged and unrouted. A missing or contradictory response,
+timeout, or unqualified staging observation leaves a durable incident and the slot
+occupied. Enabling T requires a qualified pre-release observation for every intended
+leg on the originating paper Gateway session.
 
 The proposal file is trusted executor input. Supply integer `con_id`, canonical MES
 `symbol`, ISO dates for `expiry`, `roll_date` and `trade_date`, and explicitly zoned

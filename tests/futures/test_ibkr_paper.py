@@ -35,7 +35,10 @@ class FakeSession:
             openOrder=lambda *args: None, openOrderEnd=lambda: None, error=lambda *args: None
         )
         self.client = NS(
-            decoder=NS(wrapper=self.wrapper), getReqId=self.get_id, updateReqId=self.reserve
+            clientId=71,
+            decoder=NS(wrapper=self.wrapper),
+            getReqId=self.get_id,
+            updateReqId=self.reserve,
         )
 
     def get_id(self):
@@ -48,6 +51,9 @@ class FakeSession:
     def connect(self, host, port, **kwargs):
         assert (host, port, kwargs["clientId"], kwargs["readonly"]) == ("127.0.0.1", 4002, 71, True)
         self.connected = True
+
+    def sleep(self, seconds):
+        assert seconds == 0
 
     def disconnect(self):
         self.connected = False
@@ -191,10 +197,28 @@ def desk(tmp_path, monkeypatch):
     return broker, invoke, ["--proposal", str(proposal)]
 
 
-def test_submit_readback_and_reconcile(desk):
+def released_package(desk, monkeypatch):
+    """Reconstruct the previous adapter's released package for recovery tests."""
+    broker, invoke, submit = desk
+    persist = ibkr_paper._persist
+    lib = ibkr_paper._library()
+
+    def seed(journal, package):
+        persist(journal, package)
+        for role in "PSLT":
+            broker.placeOrder(lib.Contract(**package.contract), lib.Order(**package.orders[role]))
+        raise ibkr_paper.EntryBlocked("seeded", "historical fixture committed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ibkr_paper, "_persist", seed)
+        invoke(*submit, error="seeded")
+    return invoke()
+
+
+def test_released_package_readback_and_reconcile(desk, monkeypatch):
     broker, invoke, submit = desk
     assert invoke()["observed_legs"] == 0
-    assert invoke(*submit)["member"] == "primary"
+    assert released_package(desk, monkeypatch)["observed_legs"] == 4
     parent, stop, target, timer = broker.sent
     assert [o.transmit for o in broker.sent] == [False, False, False, True]
     assert [o.orderType for o in broker.sent] == ["LMT", "STP", "LMT", "MKT"]
@@ -237,7 +261,7 @@ def test_identity_before_any_send(desk, accounts):
     ("fault", "expected", "sent"),
     [
         ("identity_loss", "paper_identity", 1),
-        ("oca", "order_mismatch", 4),
+        ("oca", "order_mismatch", 2),
         ("incomplete", "incomplete_readback", 0),
         ("partial", "send_unknown", 2),
     ],
@@ -263,9 +287,9 @@ def test_fault_blocks_and_uncertain_send_never_retries(desk, fault, expected, se
         ("position", "unreconciled"),
     ],
 )
-def test_force_close_requires_complete_account_wide_evidence(desk, fault, code):
+def test_force_close_requires_complete_account_wide_evidence(desk, fault, code, monkeypatch):
     broker, invoke, submit = desk
-    invoke(*submit)
+    released_package(desk, monkeypatch)
     broker.fill_entry()
     if fault == "pending":
         broker.opens[0].orderStatus.status = "PendingCancel"
@@ -281,9 +305,9 @@ def test_force_close_requires_complete_account_wide_evidence(desk, fault, code):
     assert len(broker.sent) == 4
 
 
-def test_uncorrelated_terminal_leg_blocks_close(desk):
+def test_uncorrelated_terminal_leg_blocks_close(desk, monkeypatch):
     broker, invoke, submit = desk
-    invoke(*submit)
+    released_package(desk, monkeypatch)
     broker.fill_entry()
     broker.done[0].order.permId += 1
     invoke("--force-close", error="order_mismatch")
@@ -295,7 +319,7 @@ def test_real_order_and_contract_types_with_fake_gateway(desk, monkeypatch):
     broker, invoke, submit = desk
     monkeypatch.setattr(lib, "IB", lambda: broker)
     monkeypatch.setattr(ibkr_paper, "_library", lambda: lib)
-    assert invoke(*submit)["orders"] == dict.fromkeys("PSLT", "working")
+    assert released_package(desk, monkeypatch)["orders"] == dict.fromkeys("PSLT", "working")
     assert all(isinstance(row.contract, lib.Contract) for row in broker.opens)
     assert all(isinstance(order, lib.Order) for order in broker.sent)
     broker.fill_entry()
@@ -309,9 +333,9 @@ def test_real_order_and_contract_types_with_fake_gateway(desk, monkeypatch):
     assert len(broker.sent) == 4
 
 
-def test_terminal_history_and_fees_survive_restart(desk):
+def test_terminal_history_and_fees_survive_restart(desk, monkeypatch):
     broker, invoke, submit = desk
-    invoke(*submit)
+    released_package(desk, monkeypatch)
     broker.fill_entry()
     invoke()  # Journal the entry fill and its fee.
     parent = broker.done[0]

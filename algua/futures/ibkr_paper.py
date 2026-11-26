@@ -14,7 +14,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, PositiveInt, StrictIn
 
 from algua.futures.account import AccountMark
 from algua.futures.ibkr_orders import Package, build_orders
-from algua.futures.ibkr_readback import CLIENT_ID, check_session, inbound, readback
+from algua.futures.ibkr_readback import CLIENT_ID, check_session, inbound, observe_staging, readback
 from algua.futures.journal import Journal, Leg, paper_journal
 from algua.futures.market import MarketSession, MESContract, closed_minute_cutoff
 from algua.futures.offline_desk import EntryBlocked, reserve_bar, select_proposal, stage_proposal
@@ -160,7 +160,7 @@ def _run(
         )
         if selection is None:
             return {"mode": "ibkr_paper", "submitted": 0, "evidence_admitted": False}
-        member, proposal = selection
+        _, proposal = selection
         start = ib.client.getReqId()
         package = build_orders(
             proposal.episode,
@@ -209,10 +209,41 @@ def _run(
                 fields["auxPrice" if leg.role == "S" else "lmtPrice"] = leg.price_ticks / 4
         package.orders["P"]["goodTillDate"] = session.entry_expiry.strftime("%Y%m%d %H:%M:%S UTC")
         _persist(journal, package)
-        for leg in legs:
-            _window(batch, session)
-            send(contract, package.orders[leg.role])
-        return reconcile() | {"member": member}
+        try:
+            observed_ids: dict[str, str] = {}
+            for count, role in enumerate(("P", "S", "L"), start=1):
+                fields = package.orders[role]
+                if fields["transmit"] is not False:
+                    raise EntryBlocked("staging_terms", "expected a nontransmitting leg")
+                _window(batch, session)
+                send(contract, fields)
+                # placeOrder is synchronous locally. Let queued decoder callbacks run.
+                ib.sleep(0)
+                check_session(ib, account, tap)
+
+                # Each bounded read pumps the event loop and compares decoder echoes
+                # with the entire intended prefix before staging another child.
+                observed_ids = observe_staging(
+                    ib, account, tap, package, legs[:count], observed_ids
+                )
+            # openOrder omits transmit. Submitted/PreSubmitted do not establish
+            # unreleased staging on this route. There is no qualified send path for T.
+            raise EntryBlocked("staging_unqualified", "broker echoes cannot prove held staging")
+        except Exception as exc:
+            if isinstance(exc, EntryBlocked):
+                failure = exc
+            elif isinstance(exc, TimeoutError):
+                failure = EntryBlocked("staging_timeout", "paper staging response timed out")
+            else:
+                failure = EntryBlocked("staging_unknown", "paper staging observation failed")
+            with journal.db:
+                journal.db.execute(
+                    "INSERT OR IGNORE INTO incidents(reason) VALUES (?)",
+                    (f"ambiguous staging {proposal.episode}: {failure.code} ({failure})",),
+                )
+            if failure is exc:
+                raise
+            raise failure from exc
 
 
 def run_paper(proposal: Path | None, force_close: bool) -> dict:

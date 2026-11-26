@@ -21,7 +21,7 @@ class Inbound:
         self.wrapper = wrapper
         self.rows: list[tuple[int, Any, Any, str]] = []
         self.ended = False
-        self.fault: int | None = None
+        self.fault: tuple[int, int] | None = None
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self.wrapper, name)
@@ -36,8 +36,8 @@ class Inbound:
 
     def error(self, reqId: int, errorCode: int, *args: Any) -> None:
         # Farm connection notifications carry no order verdict. All other errors block.
-        if errorCode not in {2104, 2106, 2158}:
-            self.fault = errorCode
+        if errorCode not in {2104, 2106, 2158} and self.fault is None:
+            self.fault = (reqId, errorCode)
         self.wrapper.error(reqId, errorCode, *args)
 
 
@@ -53,10 +53,11 @@ def inbound(ib: Any) -> Iterator[Inbound]:
 
 
 def check_session(ib: Any, account: str, tap: Inbound) -> None:
-    if not ib.isConnected() or ib.managedAccounts() != [account]:
+    if not ib.isConnected() or ib.client.clientId != CLIENT_ID or ib.managedAccounts() != [account]:
         raise EntryBlocked("paper_identity", "single enrolled paper account no longer verified")
     if tap.fault is not None:
-        raise EntryBlocked("broker_error", f"paper gateway reported error {tap.fault}")
+        req_id, code = tap.fault
+        raise EntryBlocked("broker_error", f"paper gateway reported error {code} for ID {req_id}")
 
 
 def _same_time(echo: str, intended: str) -> bool:
@@ -157,3 +158,30 @@ def readback(
         raise EntryBlocked("unreconciled", "positions changed during readback")
     fills, fees = executions(rows, ib.fills(), account, package, by_ref, permanent, CLIENT_ID)
     return Snapshot(account, True, positions, tuple(observed), fills, fees)
+
+
+def observe_staging(
+    ib: Any,
+    account: str,
+    tap: Inbound,
+    package: Package,
+    prefix: tuple[Leg, ...],
+    known: dict[str, str],
+) -> dict[str, str]:
+    """Correlate the sent prefix. Matching echoes alone cannot authorize release."""
+    snapshot = readback(ib, account, tap, package, prefix, known)
+    if snapshot.fills or any(snapshot.positions.values()):
+        raise EntryBlocked("staging_exposure", "account activity before release")
+    observed = {}
+    for order in snapshot.orders:
+        ref = order.leg.ref
+        if not order.broker_id or (ref in known and order.broker_id != known[ref]):
+            raise EntryBlocked(
+                "order_mismatch", "broker identity missing or changed during staging"
+            )
+        if order.status != "working":
+            raise EntryBlocked("staging_terminal", "terminal order before release")
+        observed[ref] = order.broker_id
+    if observed.keys() != {leg.ref for leg in prefix}:
+        raise EntryBlocked("staging_missing", "missing broker echoes for intended legs")
+    return observed
