@@ -112,6 +112,9 @@ class World:
 
 @pytest.fixture
 def world(tmp_path, monkeypatch):
+    monkeypatch.setattr("algua.operator.deployment_lock._operator_lock_path",
+                        lambda: tmp_path / "operator.lock")
+
     def make(source: Stage = Stage.PAPER, cursor: str | None = CURSOR) -> World:
         return World(tmp_path, monkeypatch, source, cursor)
     return make
@@ -401,11 +404,9 @@ UNAVAILABLE = ("cannot exit paper-lane strategy 's1': Alpaca paper credentials a
 
 
 @pytest.fixture
-def no_paper_credentials(monkeypatch, tmp_path):
+def no_paper_credentials(monkeypatch):
     for var in ("ALGUA_ALPACA_API_KEY", "ALGUA_ALPACA_API_SECRET"):
         monkeypatch.delenv(var, raising=False)
-    monkeypatch.setattr("algua.operator.deployment_lock._operator_lock_path",
-                        lambda: tmp_path / "operator.lock")
 
 
 @pytest.mark.parametrize(("source", "target"), PAPER_EXITS)
