@@ -17,7 +17,16 @@ then build and test the historical simulator and broker protection in parallel. 
 real-money desk package. See the [build plan](docs/PRD.md#17-build-plan) and
 [timeline](docs/PRD.md#18-timeline).
 
-The commands below operate the existing daily-stock platform. That lane is frozen. Its operating
+Run the offline B5 integration with `uv run algua futures synthetic-smoke`. It uses a
+temporary journal for the named synthetic account, two fixed-priority B3 wire proposals,
+an H1 fixture session and H3-generated broker events. The JSON reports decision and fill
+minutes, staged protection, final reconciliation and fee-adjusted cents. Use
+`--scenario gap_stop` for an adverse opening gap or `--session 2025-01-09` for an early close.
+With `--worker-image sha256:…`, B3 runs the bundled fixture strategies in a reviewed local
+worker image. Each run uses a synthetic clock and explicitly trusted generated bars.
+Broker connection and qualification remain pending. These runs produce no admission evidence.
+
+The stock commands below operate the existing daily-stock platform. That lane is frozen. Its operating
 guides and authorization gates still govern it during migration. GitHub holds code and evidence,
 and Todoist tracks execution.
 

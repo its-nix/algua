@@ -20,6 +20,7 @@ from algua.cli import (  # noqa: F401 - imports register subcommands
     data_refresh_cmd,
     deployment_cmd,
     fleet_cmd,
+    futures_cmd,
     handoff_cmd,
     idea_cmd,
     idea_ops_cmd,
@@ -79,6 +80,7 @@ data_cmd.data_app.add_typer(sharadar_cmd.sharadar_app, name="sharadar")
 backtest_cmd.backtest_app.add_typer(portfolio_cmd.portfolio_app)
 app.add_typer(deployment_cmd.deployment_app, name="deployment")
 app.add_typer(model_cmd.model_app, name="model")
+app.add_typer(futures_cmd.futures_app, name="futures")
 
 __all__ = ["app", "main"]
 

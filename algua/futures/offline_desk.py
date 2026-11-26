@@ -1,0 +1,160 @@
+"""One-slot executor for the trusted synthetic MES desk. No broker transport."""
+
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from datetime import timedelta
+
+from algua.futures.account import AccountMark, Stress, assess
+from algua.futures.journal import Bracket, Journal, Leg, Snapshot
+from algua.futures.market import MarketSession, MinuteBar
+from algua.futures.proposal import EntryContext, Proposal, validate
+
+ACCOUNT = "synthetic-mes-b5"
+BAR_SOURCE = "trusted-synthetic-b5"
+# Ordered fixture membership, with member stop-risk caps in cents.
+MEMBERS = (("primary", 2500), ("secondary", 2000))
+MAX_MARK_AGE = 60
+
+
+class EntryBlocked(ValueError):
+    def __init__(self, code: str, detail: str):
+        self.code = code
+        super().__init__(detail)
+
+
+@dataclass(frozen=True)
+class Observation:
+    snapshot: Snapshot
+    at: int
+    ticks: int
+
+
+def contract_id(session: MarketSession) -> int:
+    """Synthetic identifier only. Never an IBKR conId."""
+    return int(session.contract.contract_month.replace("-", ""))
+
+
+def context(member: str, cap: int, bar: MinuteBar) -> EntryContext:
+    return EntryContext(bar.contract.symbol, f"{member}/{bar.end.isoformat()}", cap)
+
+
+def observe(journal: Journal, session: MarketSession, event: Observation, now: int) -> AccountMark:
+    """Handle account events and deadline checks independently of worker responses."""
+    if journal.account != ACCOUNT:
+        raise EntryBlocked("wrong_account", "expected the synthetic desk journal")
+    recovery = journal.reconcile(event.snapshot)
+    if recovery.problems:
+        raise EntryBlocked("unreconciled", ", ".join(recovery.problems))
+    if not int(session.opens_at.timestamp()) <= event.at <= now:
+        raise EntryBlocked("stale_mark", "account observation outside session or in the future")
+    if type(event.ticks) is not int or event.ticks <= 0:
+        raise EntryBlocked("invalid_mark", "invalid synthetic MES quote")
+    equity = 2_000_000 + journal.marked_pnl({contract_id(session): event.ticks})
+    mark = AccountMark(session.trade_date, event.at, equity, 0, 0)
+    result = assess(
+        journal,
+        mark,
+        Stress(0, max(cap for _, cap in MEMBERS), 1000, 120, 200_000),
+        now=now,
+        max_age=MAX_MARK_AGE,
+    )
+    if "stale" in result.breaches:
+        raise EntryBlocked("stale_mark", "stale synthetic account observation")
+    if result.breaches:
+        raise EntryBlocked("account_limit", ", ".join(result.breaches))
+    if now >= session.flat_check.timestamp() and not recovery.quiescent:
+        raise EntryBlocked("flat_deadline", "account not quiescent at the flat check")
+    return mark
+
+
+@dataclass(frozen=True)
+class Decision:
+    member: str | None
+    proposal: Proposal | None
+    legs: tuple[Leg, ...]
+
+
+async def decide(
+    journal: Journal,
+    bar: MinuteBar,
+    collect: Callable[[], Awaitable[Mapping[str, bytes]]],
+    latest: Callable[[], tuple[int, Observation]],
+) -> Decision:
+    """Consume a single closed-bar decision under B4's account lock, before staging."""
+    if journal.account != ACCOUNT:
+        raise EntryBlocked("wrong_account", "expected the synthetic desk journal")
+    session = bar.session
+    if (
+        bar.source != BAR_SOURCE
+        or bar.contract != session.contract
+        or not bar.volume
+        or bar.source_timestamp != bar.end
+    ):
+        raise EntryBlocked("invalid_bar", "expected a trusted synthetic selected-contract close")
+    close = int(bar.end.timestamp())
+
+    def ready() -> tuple[int, AccountMark]:
+        now, event = latest()
+        if not close <= now < (bar.end + timedelta(minutes=1)).timestamp():
+            raise EntryBlocked("stale_bar", "decision bar is unclosed or superseded")
+        if now >= session.entry_cutoff.timestamp():
+            raise EntryBlocked("entry_cutoff", "session entry window closed")
+        mark = observe(journal, session, event, now)
+        if not (journal.last_recovery and journal.last_recovery.quiescent):
+            raise EntryBlocked("exposure", "slot occupied by exposure or working orders")
+        return now, mark
+
+    now, _ = latest()
+    if now < close:
+        raise EntryBlocked("stale_bar", "decision minute has not closed")
+    # Reserve the entire decision, including flat, busy and failed attempts. A crash
+    # may skip a signal but cannot promote a losing member on replay after restart.
+    with journal.db:
+        journal.db.execute("CREATE TABLE IF NOT EXISTS b5_cursor (id INTEGER PRIMARY KEY, bar INT)")
+        changed = journal.db.execute(
+            "INSERT INTO b5_cursor VALUES (1,?) ON CONFLICT(id) DO UPDATE SET bar=excluded.bar "
+            "WHERE excluded.bar > bar",
+            (close,),
+        ).rowcount
+    if not changed:
+        raise EntryBlocked("replayed_bar", "decision already consumed or out of order")
+    ready()
+    replies = await collect()
+    now, mark = ready()
+    if journal.db.execute("SELECT bar FROM b5_cursor WHERE id=1").fetchone() != (close,):
+        raise EntryBlocked("replayed_bar", "decision superseded during proposal collection")
+    if set(replies) != {member for member, _ in MEMBERS}:
+        raise EntryBlocked("missing_proposal", "expected a response from every desk member")
+    winner = None
+    for member, cap in MEMBERS:
+        try:
+            proposal = validate(replies[member], context(member, cap, bar))
+        except (ValueError, RecursionError) as exc:
+            raise EntryBlocked("invalid_proposal", f"{member}: {exc}") from exc
+        if winner is None and proposal.side != "flat":
+            winner = member, proposal
+    if winner is None:
+        return Decision(None, None, ())
+    member, proposal = winner
+    entry, stop, target = proposal.entry_ticks, proposal.stop_ticks, proposal.target_ticks
+    assert entry is not None and stop is not None and target is not None
+    try:
+        legs = journal.stage(
+            proposal.episode,
+            contract_id(session),
+            1 if proposal.side == "long" else -1,
+            mark,
+            Stress(1, abs(entry - stop) * 125, 1000, 120, 200_000),
+            bracket=Bracket(
+                entry,
+                stop,
+                target,
+                int(session.entry_expiry.timestamp()),
+                int(session.timed_exit.timestamp()),
+            ),
+            now=now,
+            max_age=MAX_MARK_AGE,
+        )
+    except ValueError as exc:
+        raise EntryBlocked("stage_blocked", str(exc)) from exc
+    return Decision(member, proposal, legs)

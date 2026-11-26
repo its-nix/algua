@@ -1,0 +1,33 @@
+from datetime import date
+
+import typer
+
+from algua.cli._common import ok
+from algua.cli.app import emit
+from algua.cli.errors import json_errors
+from algua.futures.offline_desk import EntryBlocked
+from algua.futures.offline_smoke import Scenario, smoke
+
+futures_app = typer.Typer()
+
+
+@futures_app.command("synthetic-smoke")
+@json_errors
+def synthetic_smoke(
+    session: str = "2026-03-16", worker_image: str | None = None, scenario: Scenario = "timed_exit"
+) -> None:
+    """Replay the trusted offline MES desk fixture on an H1 fixture session."""
+    try:
+        result = smoke(date.fromisoformat(session), worker_image, scenario)
+    except EntryBlocked as exc:
+        emit(
+            {
+                "ok": False,
+                "mode": "synthetic_offline",
+                "code": exc.code,
+                "error": str(exc),
+                "retryable": False,
+            }
+        )
+        raise typer.Exit(1) from exc
+    emit(ok(result))
