@@ -5,42 +5,44 @@
 
 # Algua
 
-Building a mostly autonomous quantitative trading company, with net trading profit as the product.
-Start with the [vision of record](docs/PRD.md), the [current architecture](docs/architecture.md),
-and the [dated September roadmap reconciliation](docs/vision-reconciliation.md).
-See `docs/agent/` for operating docs. Dated material in `docs/superpowers/` preserves design history.
-Brand assets and usage guidance live in [`docs/brand/`](docs/brand/README.md).
+Algua researches and tests systematic trading strategies. Its first intraday futures milestone is a
+paper desk that trades one Micro E-mini S&P 500 (MES) position at a time through Interactive Brokers
+(IBKR). The goal is to measure net dollars after costs before the owner decides whether to sign a
+real-money pilot. See the [product requirements](docs/PRD.md) and [implementation roadmap](docs/superpowers/plans/2026-11-26-futures-roadmap.md).
 
-The November 26 roadmap targets intraday CME micro futures on IBKR. The first build milestone is a
-one-slot MES paper desk. Start with the evidence statistics specification and Stage 0 verification,
-then build and test the historical simulator and broker protection in parallel. The owner signs any
-real-money desk package. See the [build plan](docs/PRD.md#17-build-plan) and
-[timeline](docs/PRD.md#18-timeline).
+## Run the offline futures desk
 
-Run the offline B5 integration with `uv run algua futures synthetic-smoke`. It uses a
-temporary journal for the named synthetic account, two fixed-priority B3 wire proposals,
-an H1 fixture session and H3-generated broker events. The JSON reports decision and fill
-minutes, staged protection, final reconciliation and fee-adjusted cents. Use
-`--scenario gap_stop` for an adverse opening gap or `--session 2025-01-09` for an early close.
-Use `--scenario daily_limit` to exercise a $400 daily-limit breach with resting protection.
-The command exits 1 and reports the episode, committed close reference and synthetic dispatch
-state in its JSON incident. Paper exit races and live commissioning still require venue evidence.
-With `--worker-image sha256:…`, B3 runs the bundled fixture strategies in a reviewed local
-worker image. Each run uses a synthetic clock and explicitly trusted generated bars.
-Broker connection and qualification remain pending. These runs produce no admission evidence.
+From the repository root, with Python 3.12 and uv installed, run
 
-The stock commands below operate the existing daily-stock platform. That lane is frozen. Its operating
-guides and authorization gates still govern it during migration. GitHub holds code and evidence,
-and Todoist tracks execution.
-
-## Quickstart
-
-```
+```bash
 uv sync
 uv run algua doctor
+uv run algua futures synthetic-smoke
 ```
 
-## Data snapshots
+The smoke command uses generated minute bars, two fixed-priority proposals and a temporary journal.
+Its JSON shows which proposal got the slot, when it filled, how the protective orders resolved and
+the result after fees. It runs locally without broker credentials or orders.
+
+| To exercise | Add to the smoke command |
+| --- | --- |
+| An opening gap through the stop | `--scenario gap_stop` |
+| An early close | `--session 2025-01-09` |
+| A $400 daily-limit breach | `--scenario daily_limit` (expected exit code 1 with a JSON incident) |
+
+## Futures qualification
+
+- **Market data.** The importer can pin dated-contract minute bars and verify them on readback. Qualifying the historical dataset still requires exchange calendar coverage, vendor contract mappings and a verified export. See the [MES history guide](docs/mes-history.md).
+- **Research.** The simulator models fills, gaps, fees and skipped trades. The proposed scaling rule exceeded its false-positive target in rare-loss simulations, so statistical acceptance remains open. See the [pipeline study](docs/research/2026-11-26-pipeline-simulation.md).
+- **Paper execution.** An attended IBKR adapter exists. Broker-side protection, account recovery and forward performance still need observations on the intended paper installation. See the [broker probe results](docs/acceptance/ibkr-paper-probe-results.md).
+
+## Existing daily-stock platform
+
+The daily-stock lane is frozen during migration. Its data and research commands are documented
+below. The [architecture map](docs/architecture.md) describes the installation, and the
+[operating guide](docs/agent/operating.md) defines its authorization gates.
+
+### Stock data snapshots
 
 For EODHD daily US bars, see the [free demo ingestion and backtest recipe](docs/eodhd.md).
 For Sharadar daily US bars and selected ARQ facts, see the [Sharadar integration](docs/sharadar.md).
