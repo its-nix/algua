@@ -295,3 +295,45 @@ def test_unexpected_working_identities_need_distinct_terminal_evidence(tmp_path)
             resolved, orders=(*resolved.orders, cancelled, replace(other, status="cancelled"))
         )
         assert j.reconcile(both).quiescent
+
+
+def opened_episode(j):
+    assert j.reconcile(EMPTY).quiescent
+    p, s, target, timer = stage(j, "episode")
+    return replace(
+        EMPTY,
+        positions={123: 1},
+        orders=(echo(p, "filled"), *(echo(x, "working") for x in (s, target, timer))),
+        fills=(Fill("entry", p.ref, 24000, 1),),
+        fees=(Fee("entry", 61),),
+    )
+
+
+def test_orphan_forced_close_reserves_risk_until_terminal_after_restart(tmp_path):
+    path = tmp_path / "paper.db"
+    with paper_journal(path, "paper") as j:
+        opened = opened_episode(j)
+        assert not j.reconcile(opened).problems
+        f = j.force_close("episode")
+        p, s, target, timer = opened.orders
+        flat = replace(
+            opened,
+            positions={},
+            orders=(
+                p,
+                echo(s.leg, "filled"),
+                echo(target.leg, "cancelled"),
+                echo(timer.leg, "cancelled"),
+            ),
+            fills=(*opened.fills, Fill("exit", s.leg.ref, 23980, 2)),
+            fees=(*opened.fees, Fee("exit", 62)),
+        )
+        orphan = replace(flat, orders=(*flat.orders, echo(f, "working")))
+        assert "working orphaned exit episode" in j.reconcile(orphan).problems
+        assert j.at_risk_contracts() == 1
+    with paper_journal(path, "paper") as j:
+        assert j.at_risk_contracts() == 1
+        assert j.reconcile(flat).problems
+        assert j.at_risk_contracts() == 1
+        assert j.reconcile(replace(flat, orders=(*flat.orders, echo(f, "cancelled")))).quiescent
+        assert j.at_risk_contracts() == 0

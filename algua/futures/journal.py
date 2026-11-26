@@ -300,7 +300,7 @@ class Journal:
                     problems.add("unverified protection " + episode)
                 if exposed_qty and episode + "/F" not in legs:
                     exposed = parent
-            elif parent_state in TERMINAL and "working" in children:
+            elif parent_state in TERMINAL and "working" in (*children, status.get(episode + "/F")):
                 problems.add("working orphaned exit " + episode)
         if not problems:
             self._exposed = exposed
@@ -322,7 +322,15 @@ class Journal:
             SELECT coalesce(sum(abs(q)),0) FROM
             (SELECT sum(side) q FROM fills JOIN legs USING(ref) GROUP BY episode)
         """).fetchone()[0]
-        return int(pending + open_qty)
+        # Once another exit flattens an episode, its late join can open a reverse position.
+        # Count its committed intent even before acknowledgement or after an omitted report.
+        orphan_closes = self.db.execute("""
+            SELECT count(*) FROM legs l LEFT JOIN terminal t USING(ref)
+            WHERE role='F' AND (t.ref IS NULL OR t.status='filled')
+              AND NOT EXISTS (SELECT 1 FROM fills f WHERE f.ref=l.ref)
+              AND (SELECT sum(side) FROM fills JOIN legs USING(ref) WHERE episode=l.episode)=0
+        """).fetchone()[0]
+        return int(pending + open_qty + orphan_closes)
 
     def marked_pnl(self, marks: dict[int, int]) -> int:
         """Attributed trading P&L in cents. Only open contracts require a mark."""
