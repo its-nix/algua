@@ -261,11 +261,15 @@ def test_unresolved_skipped_fill_preserves_completed_episodes(tmp_path, monkeypa
         assert episode["exit"] is episode["gross_cents"] is None
 
     # The same missing exit on the selected path still blocks the desk replay.
-    _, batches = observation_record.load(path)
+    capture = observation_record.load(path)
+    assert capture.original_policy is not None
+    batches = capture.batches
     last = batches[-1]
     selected_fill = replace(last.bar, low=23999 * MES_TICK_SIZE)
     selected_path = tmp_path / "selected_missing_exit"
-    observation_record.save(selected_path, (*batches[:-1], replace(last, bar=selected_fill)))
+    observation_record.save(
+        selected_path, (*batches[:-1], replace(last, bar=selected_fill)), capture.original_policy
+    )
     refused = command("synthetic-replay", selected_path, success=False)
     assert "missing or out-of-order episode minute" in refused["error"]
 
@@ -274,7 +278,9 @@ def test_unresolved_skipped_fill_preserves_completed_episodes(tmp_path, monkeypa
 def test_saved_cutoff_reply_affects_observation_completeness(tmp_path, defect):
     original = tmp_path / "original"
     healthy = command("synthetic-observe", "--save", original)
-    _, batches = observation_record.load(original)
+    capture = observation_record.load(original)
+    assert capture.original_policy is not None
+    batches = capture.batches
     cutoff = next(
         i for i, batch in enumerate(batches) if batch.bar.end == batch.bar.session.entry_cutoff
     )
@@ -290,7 +296,9 @@ def test_saved_cutoff_reply_affects_observation_completeness(tmp_path, defect):
         batch, members=(reply, peer), available_at=max(batch.available_at, reply.available_at)
     )
     path = tmp_path / "cutoff"
-    observation_record.save(path, (*batches[:cutoff], changed, *batches[cutoff + 1 :]))
+    observation_record.save(
+        path, (*batches[:cutoff], changed, *batches[cutoff + 1 :]), capture.original_policy
+    )
     replayed = command("synthetic-replay", path)
     assert replayed["minutes"][cutoff]["replay"] == "entry_cutoff"
     ledger = replayed["accounting"]
