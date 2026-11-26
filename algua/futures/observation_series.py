@@ -1,5 +1,6 @@
 """Replay only the dated synthetic fixture windows explicitly listed in a manifest."""
 
+import hashlib
 from dataclasses import asdict
 from datetime import date
 from itertools import pairwise
@@ -7,6 +8,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
+from algua.contracts.canonical import canonical_json
 from algua.futures import desk_replay, observation_record
 from algua.futures.observation_accounting import session_accounting
 
@@ -87,6 +89,12 @@ def replay_series(manifest: Path) -> dict:
         )
     complete = all(s["complete"] for s in sessions)
     desk_complete = unresolved is None
+    scoring_policy = policy.model_dump(mode="json")
+    report_inputs = {
+        "format": "synthetic-observation-series-v1",
+        "capture_sha256": [record.digest for record in records],
+        "scoring_policy": scoring_policy,
+    }
     return {
         "first_unresolved_decision": (
             {"close": unresolved.close.isoformat(), "reason": unresolved.outcome}
@@ -100,7 +108,8 @@ def replay_series(manifest: Path) -> dict:
         "evidence_admitted": False,
         "broker_sends": 0,
         "replay_input_sha256": replay.input_sha256,
-        "scoring_policy": policy.model_dump(mode="json"),
+        "report_input_sha256": hashlib.sha256(canonical_json(report_inputs).encode()).hexdigest(),
+        "scoring_policy": scoring_policy,
         "sessions": sessions,
         "fills": [asdict(fill) for fill in replay.fills],
         "observation_complete": complete,
