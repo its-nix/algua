@@ -16,6 +16,20 @@ jobs:
         run: uv sync --locked
       - name: Test
         run: uv run pytest -q -m "" --durations=20
+      - name: Test optional paper CLI with the pinned decoder
+        run: |
+          scripts/ibkr_probe/paper-env.sh sh -e <<'PAPER'
+          python - <<'PY'
+          from algua.futures.ibkr_order_terms import _same_time
+          from algua.futures.ibkr_paper import _library
+
+          _library()
+          # The 2025.3 fallback predicts UTC-8 here.
+          assert _same_time("20261126 12:00:00 America/Vancouver", "20261126 19:00:00 UTC")
+          PY
+          algua futures ibkr-paper --help
+          python -m pytest -q -n 0 tests/futures/test_ibkr_paper.py tests/futures/test_market.py
+          PAPER
       - name: Ruff
         run: uv run ruff check .
       - name: Mypy

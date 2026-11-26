@@ -48,8 +48,19 @@ Exit 0 means the supported tap format has a complete start/end envelope and no r
 the intended account in `ALGUA_IBKR_PAPER_ACCOUNT`. The Gateway must identify that
 exact DU account as its sole managed account. Use a dedicated paper account and one
 executor. Configure Gateway master-client visibility for ID 71 and confirm account-wide
-execution coverage during paper acceptance. The optional client can be supplied with
-`uv run --locked --with ib_async==2.1.0 algua futures ibkr-paper --help`.
+execution coverage during paper acceptance. Run the offline help command from the repository root.
+
+```sh
+scripts/ibkr_probe/paper-env.sh algua futures ibkr-paper --help
+```
+
+Use the same prefix for an independently authorized attended invocation. It builds a
+disposable Python 3.12 environment from the application lock, substituting the paper
+pin of `tzdata==2025.3` during resolution. The decoder requires `tzdata>=2025.2,<2026.0`.
+The helper checks the installed dependencies before running the command. Both the decoder
+and the MES calendar use Python’s `zoneinfo` for named zones, so the helper sets
+`PYTHONTZPATH` to a separate copy of the stock lockfile’s IANA files (currently 2026.2).
+[Decoder release metadata](https://pypi.org/pypi/ib_async/2.1.0/json)
 
 | Invocation | Effect |
 |---|---|
