@@ -1,6 +1,6 @@
 # Q2 decision — cold recovery for one MES desk
 
-**Proposed owner decision.** Accept downtime and require attended replacement. Keep a single broker-capable installation, a disarmed restore, owner-controlled fencing outside both installations, and an independently durable account risk record. Authorize paper qualification of this design only. Keep Q2 open until both proofs below succeed on the intended topology.
+**Owner decision, 2026-11-27.** Accept downtime and require attended replacement. The replacement stays disarmed until independent evidence excludes the old writer and verifies complete account risk and decision history through handover. Keep a single broker-capable installation, a disarmed restore, owner-controlled fencing outside both installations, and an independently durable account risk record. Authorize paper qualification of this design only. Keep Q2 open until both proofs below succeed on the intended topology.
 
 ## What the Linux drill established
 
