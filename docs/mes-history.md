@@ -198,8 +198,7 @@ two point observations. Databento's futures introduction gives the MESU3
 definition, instrument 2922, on August 15, 2023. Its liquid-instruments example
 filters to outright futures and prints the MES product row, MESH5, instrument
 42005347, for March 7, 2025. Each source URL travels with its observation.
-Effective intervals remain open for all 31 deliveries. The other 29 have no
-verified raw-symbol observation in these inputs.
+On November 28 the private resolver responses verified the effective raw symbol and instrument ID on every UTC date in all 31 quoted delivery windows, including roll overlap. Both public point observations matched. Intake checked the mapping against all 294 intervals in the current session ledger.
 
 Use Databento's free `Historical.symbology.resolve` with an existing historical
 API key. The two metadata calls below discover the calendar front's instrument
@@ -305,10 +304,7 @@ crosswalk was established. [Databento licensing guidance](https://databento.com/
   assignment effective June 19, 2026.
   [CME hours](https://www.cmegroup.com/trading-hours.html) ·
   [CME trade-date change](https://www.cmegroup.com/notices/electronic-trading/2026/06/20260608.html)
-- **Dated raw identity.** Obtain the two private resolver responses described
-  above, or an equivalently sourced dated crosswalk, and validate all 31
-  deliveries against the session ledger. The two point observations alone
-  cannot fill any contract's entire selected interval.
+- **Newly sourced sessions.** Reuse the original private resolver responses and rerun intake against the expanded ledger. The crosswalk digest binds the exact ledger supplied.
 
 ### Historical split trade date
 
@@ -327,6 +323,38 @@ redistribution rights before including source files or extracts. Keep licensed
 market data, instrument-definition exports, private manifests and account quotes
 private. [CME website terms](https://www.cmegroup.com/tools-information/cme-website-terms-of-use.html)
 
-No complete session CSV or dollar estimate accompanies this freeze. Emit a private
+The private quarterly-window estimate includes roll overlap. The exact-session calendar remains incomplete. Emit a private
 full-window CSV only after the dated sources cover all three partitions, exactly one eligible
 contract is assigned per trade date, and every required interval is representable.
+
+### Historical retention and replay
+
+Databento’s published standard User Agreement §9.1 ties the term to an active,
+paid-up account, subject to any applicable signed variation. Section 1.5 also
+subjects use to the publisher’s terms. Section 9.3 ends the right to use
+third-party data when the agreement terminates. Permanent private research
+replay after account closure therefore requires a different applicable grant.
+CME’s June 2026 Information License Agreement §§5.7–5.8 generally requires
+purging affected information on termination, with limited exceptions. The
+account-specific agreements determine which CME terms apply. A compliance
+archive alone would not establish ongoing backtest rights.
+[Databento User Agreement](https://databento.com/legal/04-00-00-user-agreement.html)
+· [CME Information License Agreement](https://www.cmegroup.com/market-data/files/information-license-agreement-june-2026.pdf)
+
+For the purchased files, once acquisition is authorized, compare the unique
+UTC minute starts by dated instrument against the private interval counts.
+Flag missing, duplicate and outside-session records separately. Databento
+emits OHLCV bars for intervals with trades. Classify an absent minute using
+schedule and data-quality evidence; leave its cause unknown if evidence is
+insufficient. Preserve each gap in replay and avoid fabricating a price or
+counting it as a zero-return observation.
+[Databento OHLCV schema](https://databento.com/docs/schemas/ohlcv)
+
+On November 28, free record-count queries for all 294 sourced intervals on
+218 trade dates reported 332,684 OHLCV records across 334,410 scheduled
+minutes. All intervals had records. Counts matched scheduled minutes in 221
+intervals and fell short in 73. The difference of 1,726 requires timestamp-level
+inspection after acquisition. Full-window dataset-condition metadata also
+flagged 22 UTC dates as degraded across GLBX.MDP3; instrument-specific impact
+requires separate evidence. Private receipts retain the per-interval counts
+and dates for comparison with the eventual files.
