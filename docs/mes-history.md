@@ -332,8 +332,8 @@ contract is assigned per trade date, and every required interval is representabl
 Databento’s published standard User Agreement §9.1 ties the term to an active,
 paid-up account, subject to any applicable signed variation. Section 1.5 also
 subjects use to the publisher’s terms. Section 9.3 ends the right to use
-third-party data when the agreement terminates. Permanent private research
-replay after account closure therefore requires a different applicable grant.
+third-party data when the agreement terminates. The owner will keep the account active and in good standing for private
+backtesting. Post-closure replay is outside the acquisition scope.
 CME’s June 2026 Information License Agreement §§5.7–5.8 generally requires
 purging affected information on termination, with limited exceptions. The
 account-specific agreements determine which CME terms apply. A compliance
