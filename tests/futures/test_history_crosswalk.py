@@ -279,3 +279,18 @@ def test_prepare_manifest_and_quote_scope(tmp_path, responses, monkeypatch):
         assert failed.exit_code and error in json.loads(failed.stdout)["error"]
         assert not output.exists()
         path.write_bytes(before)
+
+
+def test_dated_unrelated_id_reuse_and_vendor_boundary(tmp_path, responses):
+    front, raw = responses
+    front["result"]["MES.c.0"][0]["d0"] = "2019-05-03"
+    history = raw["result"]["100"]
+    history[0]["d0"] = "2019-05-03"
+    history.append(_segment(history[0]["d1"], "2019-08-01", "OTHER"))
+    paths = _paths(tmp_path, responses)
+    assert intake.intake_crosswalk(*paths)["deliveries"] == 31
+    front["result"]["MES.c.0"][0]["d1"] = "2019-07-01"
+    front["result"]["MES.c.0"][1]["d0"] = "2019-07-01"
+    paths = _paths(tmp_path, responses)
+    with pytest.raises(ValueError, match="conflicting identities"):
+        intake.intake_crosswalk(*paths)

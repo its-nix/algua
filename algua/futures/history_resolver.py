@@ -53,9 +53,9 @@ def _resolver(payload: bytes) -> dict[str, list[_Interval]]:
             ):
                 raise ValueError("resolver intervals require d0, d1 and s")
             start, end = (date.fromisoformat(record[k]) for k in ("d0", "d1"))
-            if not _START <= start < end <= _END:
+            if start >= end or end <= _START or start >= _END:
                 raise ValueError("invalid resolver interval for the requested UTC window")
-            segments.append(_Interval(start, end, record["s"]))
+            segments.append(_Interval(max(start, _START), min(end, _END), record["s"]))
         segments.sort()
         if any(a.end > b.start for a, b in pairwise(segments)):
             raise ValueError("overlapping resolver intervals")
@@ -75,7 +75,15 @@ def _mappings(
         raise ValueError("instrument IDs must match across resolver outputs")
     aliases = {alias: c.symbol for c in contracts for alias in dated_symbols(c.contract_month)}
     by_contract = defaultdict(list)
-    for key, segments in raw.items():
+    for key, history in raw.items():
+        # GLBX reuses numeric IDs for unrelated instruments on disjoint dates.
+        segments = [span for span in history if span.value in aliases]
+        for span in history:
+            if span.value not in aliases and any(
+                f.value == key and f.start < span.end and span.start < f.end
+                for f in front["MES.c.0"]
+            ):
+                raise ValueError("conflicting identities during calendar-front interval")
         symbols = {aliases.get(span.value) for span in segments}
         if len(symbols) != 1 or None in symbols:
             raise ValueError("unrecognized outright or conflicting identities for instrument ID")
@@ -91,7 +99,7 @@ def _mappings(
     previous_expiry = _START
     expiry_by_symbol = {c.symbol: c.expiry for c in contracts}
     for f in front["MES.c.0"]:
-        segments = raw[f.value]
+        segments = [s for s in raw[f.value] if s.value in aliases]
         if not any(f.start < s.end and s.start < f.end for s in segments):
             raise ValueError("instrument has no dated calendar-front/raw overlap")
         symbol = aliases[segments[0].value]
