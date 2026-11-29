@@ -19,7 +19,8 @@ if TYPE_CHECKING:
 ACCOUNT = "synthetic-mes-b5"
 BAR_SOURCE = "trusted-synthetic-b5"
 # Ordered fixture membership, with member stop-risk caps in cents.
-MEMBERS = (("primary", 2500), ("secondary", 2000))
+MemberRoster = tuple[tuple[str, int], ...]
+MEMBERS: MemberRoster = (("primary", 2500), ("secondary", 2000))
 MAX_MARK_AGE = 60
 OPENING_EQUITY = 2_000_000
 FIXTURE_MARGIN = 200_000
@@ -39,6 +40,16 @@ class Observation:
     ticks: int
 
 
+def validate_members(members: MemberRoster) -> None:
+    if not members or len(dict(members)) != len(members):
+        raise ValueError("desk roster requires distinct members")
+    if any(
+        not isinstance(name, str) or not name or type(cap) is not int or cap <= 0
+        for name, cap in members
+    ):
+        raise ValueError("desk roster requires named members with positive integer caps")
+
+
 def contract_id(session: MarketSession) -> int:
     """Synthetic identifier only. Never an IBKR conId."""
     return int(session.contract.contract_month.replace("-", ""))
@@ -54,11 +65,13 @@ def observe(
     event: Observation,
     now: int,
     *,
+    members: MemberRoster = MEMBERS,
     send_close: Callable[[Leg], None] | None = None,
 ) -> AccountMark:
     """Handle account events and deadline checks independently of worker responses."""
     if journal.account != ACCOUNT:
         raise EntryBlocked("wrong_account", "expected the synthetic desk journal")
+    validate_members(members)
     recovery = journal.reconcile(event.snapshot)
     if recovery.problems:
         raise EntryBlocked("unreconciled", ", ".join(recovery.problems))
@@ -71,7 +84,7 @@ def observe(
     result = assess(
         journal,
         mark,
-        Stress(0, max(cap for _, cap in MEMBERS), 1000, 120, FIXTURE_MARGIN),
+        Stress(0, max(cap for _, cap in members), 1000, 120, FIXTURE_MARGIN),
         now=now,
         max_age=MAX_MARK_AGE,
     )
@@ -109,18 +122,18 @@ class Decision:
 OrderedReplies = tuple[tuple[str, int, bytes], ...]
 
 
-def ordered_replies(replies: Mapping[str, bytes]) -> OrderedReplies:
-    members = MEMBERS
+def ordered_replies(replies: Mapping[str, bytes], members: MemberRoster) -> OrderedReplies:
+    validate_members(members)
     if set(replies) != {member for member, _ in members}:
         raise EntryBlocked("missing_proposal", "expected a response from every desk member")
     return tuple((member, cap, bytes(replies[member])) for member, cap in members)
 
 
 def select_proposal(
-    replies: Mapping[str, bytes], contract: str, end: datetime
+    replies: Mapping[str, bytes], contract: str, end: datetime, members: MemberRoster
 ) -> tuple[str, Proposal] | None:
     """Validate every member before selecting by the fixed desk priority."""
-    winner, _ = rank_proposals(ordered_replies(replies), contract, end)
+    winner, _ = rank_proposals(ordered_replies(replies, members), contract, end)
     return winner
 
 
@@ -200,6 +213,7 @@ async def decide(
     collect: Callable[[], Awaitable[Mapping[str, bytes]]],
     latest: Callable[[], tuple[int, Observation]],
     *,
+    members: MemberRoster = MEMBERS,
     send_close: Callable[[Leg], None] | None = None,
     policy: VerifiedDecision | None = None,
 ) -> Decision:
@@ -222,7 +236,7 @@ async def decide(
             raise EntryBlocked("stale_bar", "decision bar is unclosed or superseded")
         if now >= session.entry_cutoff.timestamp():
             raise EntryBlocked("entry_cutoff", "session entry window closed")
-        mark = observe(journal, session, event, now, send_close=send_close)
+        mark = observe(journal, session, event, now, members=members, send_close=send_close)
         if not (journal.last_recovery and journal.last_recovery.quiescent):
             raise EntryBlocked("exposure", "slot occupied by exposure or working orders")
         return now, mark
@@ -236,7 +250,7 @@ async def decide(
     now, mark = ready()
     if journal.db.execute("SELECT bar FROM b5_cursor WHERE id=1").fetchone() != (close,):
         raise EntryBlocked("replayed_bar", "decision superseded during proposal collection")
-    ordered = ordered_replies(replies)
+    ordered = ordered_replies(replies, members)
     bind_episode = None
     if policy is not None:
         inputs_sha256 = policy.verify_inputs(journal, bar, ordered)

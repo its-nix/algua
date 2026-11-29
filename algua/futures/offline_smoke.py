@@ -5,6 +5,7 @@ import json
 from contextlib import ExitStack
 from dataclasses import replace
 from datetime import date, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
@@ -78,9 +79,7 @@ async def fixture_replies(bar: MinuteBar, folder: Path, image: str | None) -> di
 
     # Await every cleanup even when one worker fails. Never admit a partial batch.
     members = offline_desk.MEMBERS
-    results = await asyncio.gather(
-        *(reply(*item) for item in members), return_exceptions=True
-    )
+    results = await asyncio.gather(*(reply(*item) for item in members), return_exceptions=True)
     replies = {}
     for (member, _), result in zip(members, results, strict=True):
         if isinstance(result, WorkerBlocked):
@@ -126,6 +125,10 @@ def smoke(
                     journal, verifier, signed_fixture_dir, decision, schedule, empty, scenario
                 )
             sent: list[Leg] = []
+            members = offline_desk.MEMBERS
+            observe_account = partial(
+                observe, journal, session, members=members, send_close=sent.append
+            )
             opening = Observation(empty, now, 24000)
             selected = asyncio.run(
                 decide(
@@ -133,6 +136,7 @@ def smoke(
                     decision,
                     lambda: fixture_replies(decision, folder, image),
                     lambda: (now, opening),
+                    members=members,
                     send_close=sent.append,
                     policy=policy,
                 )
@@ -142,7 +146,7 @@ def smoke(
                 raise ValueError("expected a fixture entry")
             working = tuple(Order(leg, "working", "synthetic/" + leg.ref) for leg in legs)
             ack = replace(empty, orders=working)
-            observe(journal, session, Observation(ack, now, 24000), now, send_close=sent.append)
+            observe_account(Observation(ack, now, 24000), now)
 
             # Generate broker reports from H3 only AFTER journal intent. The first
             # trade-through is on the next minute. The resting timed child exits unaided.
@@ -186,15 +190,11 @@ def smoke(
             if scenario == "daily_limit":
                 # Inject an adverse quote while the entry is filled and all exits still rest.
                 stamp = int(following[0].end.timestamp())
-                observe(
-                    journal, session, Observation(held, stamp, 23670), stamp, send_close=sent.append
-                )
+                observe_account(Observation(held, stamp, 23670), stamp)
                 raise ValueError("daily limit fixture did not block the desk")
             for bar in following[:-1]:
                 stamp = int(bar.end.timestamp())
-                observe(
-                    journal, session, Observation(held, stamp, 24000), stamp, send_close=sent.append
-                )
+                observe_account(Observation(held, stamp, 24000), stamp)
             exit_leg = next(leg for leg in legs if leg.role == exit_role)
             exit_fill = Fill("synthetic-exit", exit_leg.ref, episode.exit.ticks, 2)
             terminal = Snapshot(
@@ -215,13 +215,7 @@ def smoke(
                 int(episode.terminal_at.timestamp()),
                 int(session.flat_check.timestamp()),
             ):
-                observe(
-                    journal,
-                    session,
-                    Observation(terminal, stamp, 24000),
-                    stamp,
-                    send_close=sent.append,
-                )
+                observe_account(Observation(terminal, stamp, 24000), stamp)
             return {
                 **({"package_sha256": policy.digest} if policy else {}),
                 "mode": "synthetic_offline",

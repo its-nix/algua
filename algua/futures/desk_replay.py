@@ -90,7 +90,10 @@ def _episode_prices(bars: tuple[MinuteBar, ...], start: int) -> Iterator[MinuteB
 class _Account:
     """Translate H3 events into account evidence only as each minute closes."""
 
-    def __init__(self, journal: Journal):
+    def __init__(self, journal: Journal, members: offline_desk.MemberRoster):
+        self.members = members
+        offline_desk.validate_members(members)
+        self.max_cap = max(cap for _, cap in members)
         self.journal = journal
         self.snapshot = Snapshot(offline_desk.ACCOUNT, True, {}, (), (), ())
         self.active: Episode | None = None
@@ -173,13 +176,7 @@ class _Account:
         result = assess(
             self.journal,
             mark,
-            Stress(
-                0,
-                max(cap for _, cap in offline_desk.MEMBERS),
-                1000,
-                120,
-                offline_desk.FIXTURE_MARGIN,
-            ),
+            Stress(0, self.max_cap, 1000, 120, offline_desk.FIXTURE_MARGIN),
             now=stamp,
             max_age=offline_desk.MAX_MARK_AGE,
         )
@@ -200,12 +197,17 @@ class _Account:
         )
 
 
-def replay(frames: tuple[Frame, ...], *, stop_at_unresolved: bool = False) -> Replay:
+def replay(
+    frames: tuple[Frame, ...],
+    *,
+    members: offline_desk.MemberRoster = offline_desk.MEMBERS,
+    stop_at_unresolved: bool = False,
+) -> Replay:
     """Start flat and replay every captured decision, including failed and busy attempts."""
     bars = tuple(frame.bar for frame in frames)
     if any(a.end >= b.end for a, b in pairwise(bars)):
         raise ValueError("replay bars must be in strictly increasing order")
-    priority = {member: rank for rank, (member, _) in enumerate(offline_desk.MEMBERS)}
+    priority = {member: rank for rank, (member, _) in enumerate(members)}
     inputs = []
     for frame in frames:
         wires = None
@@ -217,11 +219,11 @@ def replay(frames: tuple[Frame, ...], *, stop_at_unresolved: bool = False) -> Re
             wires = [(member, wire.hex()) for member, wire in ordered]
         inputs.append((asdict(frame.bar), frame.available_at, wires))
     wire = json.dumps(
-        (offline_desk.MEMBERS, inputs), default=str, sort_keys=True, separators=(",", ":")
+        (members, inputs), default=str, sort_keys=True, separators=(",", ":")
     ).encode()
     with closing(sqlite3.connect(":memory:")) as db:
         db.executescript(SCHEMA)
-        account = _Account(Journal(db, offline_desk.ACCOUNT))
+        account = _Account(Journal(db, offline_desk.ACCOUNT), members)
         attempts = _decisions(account, frames, bars, stop_at_unresolved)
     return Replay(
         hashlib.sha256(wire).hexdigest(), simulator.VERSION, tuple(attempts), account.snapshot.fills
@@ -264,9 +266,8 @@ def _decisions(
                 raise EntryBlocked("exposure", "slot occupied")
             if closed_minute_cutoff(observed) != bar.end:
                 raise EntryBlocked("stale_bar", "decision superseded during collection")
-            winner, skipped = offline_desk.rank_proposals(
-                offline_desk.ordered_replies(dict(frame.replies)), bar.contract.symbol, bar.end
-            )
+            ordered = offline_desk.ordered_replies(dict(frame.replies), account.members)
+            winner, skipped = offline_desk.rank_proposals(ordered, bar.contract.symbol, bar.end)
         except EntryBlocked as exc:
             attempts.append(Attempt(bar.end, None, (), exc.code))
             # Only reached proposal collection after all state and clock gates passed.

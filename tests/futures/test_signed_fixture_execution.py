@@ -219,6 +219,27 @@ def test_reply_drift_rejected_before_stage(tmp_path, ceremony, monkeypatch, memb
         ).fetchone() == (0, None, None)
 
 
+@pytest.mark.parametrize(
+    "members", [(("secondary", 2000), ("primary", 2500)), (("primary", 2500), ("secondary", 2125))]
+)
+def test_signed_decision_rejects_a_different_execution_roster(
+    tmp_path, ceremony, monkeypatch, members
+):
+    setup_signer(tmp_path, ceremony, monkeypatch)
+    decide = offline_desk.decide
+
+    async def substituted(*args, **kwargs):
+        kwargs["members"] = members
+        return await decide(*args, **kwargs)
+
+    monkeypatch.setattr(offline_smoke, "decide", substituted)
+    with pytest.raises(ValueError, match="differs from verified policy"):
+        offline_smoke.smoke(DAY, signed_fixture_dir=tmp_path)
+    with closing(sqlite3.connect(tmp_path / "synthetic.sqlite")) as db:
+        assert db.execute("SELECT count(*) FROM legs").fetchone() == (0,)
+        assert db.execute("SELECT finished FROM b2_decisions").fetchall() == [(0,)]
+
+
 def test_post_stage_membership_drift_does_not_change_report(tmp_path, ceremony, monkeypatch):
     setup_signer(tmp_path, ceremony, monkeypatch)
     stage = offline_desk.stage_proposal

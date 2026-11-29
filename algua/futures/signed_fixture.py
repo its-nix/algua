@@ -69,9 +69,9 @@ def _inputs_digest(bar: MinuteBar, ordered: offline_desk.OrderedReplies) -> str:
     )
 
 
-def _expected_inputs_digest(bar: MinuteBar) -> str:
+def _expected_inputs_digest(bar: MinuteBar, members: offline_desk.MemberRoster) -> str:
     ordered = []
-    for member, cap in offline_desk.MEMBERS:
+    for member, cap in members:
         request = offline_desk.context(member, cap, bar)
         reply = synthetic_worker.fixture_reply(
             member, request.episode, request.contract, int(bar.close / MES_TICK_SIZE)
@@ -86,6 +86,7 @@ def measure(
     schedule: MarketSchedule,
     scenario: str,
     *,
+    members: offline_desk.MemberRoster,
     inputs_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Measure the paths and configuration of the built-in trusted wire fixture."""
@@ -117,7 +118,7 @@ def measure(
         "settings_sha256": _identity(
             {
                 "worker_mode": "trusted_wire_fixture",
-                "inputs_sha256": inputs_sha256 or _expected_inputs_digest(bar),
+                "inputs_sha256": inputs_sha256 or _expected_inputs_digest(bar, members),
                 "scenario": scenario,
                 "bar": json.loads(json.dumps(asdict(bar), default=str)),
                 "max_mark_age": offline_desk.MAX_MARK_AGE,
@@ -129,7 +130,7 @@ def measure(
         "simulator_version": simulator.VERSION,
         "members": [
             {"row_sha256": _identity({"member": member, "worker_sha256": worker}), "cap_cents": cap}
-            for member, cap in offline_desk.MEMBERS
+            for member, cap in members
         ],
         "limits": {
             "slots": 1,
@@ -171,7 +172,14 @@ class VerifiedDecision:
     def _check(self, journal: Journal, bar: MinuteBar, inputs_sha256: str | None = None) -> None:
         signed = json.loads(self.package)
         self.verifier.require_current(journal, self.package)
-        current = measure(journal, bar, self.schedule, self.scenario, inputs_sha256=inputs_sha256)
+        current = measure(
+            journal,
+            bar,
+            self.schedule,
+            self.scenario,
+            members=offline_desk.MEMBERS,
+            inputs_sha256=inputs_sha256,
+        )
         if current != signed["desk"]:
             raise ValueError("fixture differs from verified policy")
         if time.time() >= signed["expires_at"]:
@@ -217,8 +225,12 @@ def authorize(
     journal.reconcile(empty)
     journal.consume_quiescence()
     expiry = int(time.time()) + 120
-    data = verifier.issue(measure(journal, bar, schedule, scenario), expires_at=expiry)
+    data = verifier.issue(
+        measure(journal, bar, schedule, scenario, members=offline_desk.MEMBERS), expires_at=expiry
+    )
     signature = request_signature(directory, data, expiry)
     journal.reconcile(empty)
-    verifier.consume(data, signature, measure(journal, bar, schedule, scenario))
+    verifier.consume(
+        data, signature, measure(journal, bar, schedule, scenario, members=offline_desk.MEMBERS)
+    )
     return VerifiedDecision(verifier, data, schedule, scenario)

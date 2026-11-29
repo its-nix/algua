@@ -28,9 +28,9 @@ def test_capture_and_replay_working_orders_with_actual_fixture_workers(tmp_path,
 
     decide = observation_smoke.decide
 
-    async def tracked_decide(journal, bar, *args):
+    async def tracked_decide(journal, bar, *args, **kwargs):
         try:
-            return await decide(journal, bar, *args)
+            return await decide(journal, bar, *args, **kwargs)
         finally:
             if bar.end == cutoff - 2 * MINUTE:
                 release.set()

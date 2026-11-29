@@ -9,7 +9,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from algua.contracts.canonical import canonical_json
-from algua.futures import desk_replay, observation_record
+from algua.futures import desk_replay, observation_record, offline_desk
 from algua.futures.observation_accounting import session_accounting
 
 
@@ -41,7 +41,7 @@ def replay_series(manifest: Path) -> dict:
         records.append(record)
 
     frames = tuple(b.frame() for record in records for b in record.batches)
-    replay = desk_replay.replay(frames, stop_at_unresolved=True)
+    replay = desk_replay.replay(frames, members=offline_desk.MEMBERS, stop_at_unresolved=True)
     last = replay.attempts[-1]
     unresolved = last if last.unresolved_proposals else None
     certain = iter(replay.attempts)

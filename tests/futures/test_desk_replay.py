@@ -9,7 +9,7 @@ from algua.futures import simulator
 from algua.futures.desk_replay import Frame, replay
 from algua.futures.journal import Order, Snapshot, paper_journal
 from algua.futures.market import fixture_schedule
-from algua.futures.offline_desk import ACCOUNT, EntryBlocked, Observation, decide
+from algua.futures.offline_desk import ACCOUNT, MEMBERS, EntryBlocked, Observation, decide
 from algua.futures.offline_smoke import fixture_bar
 from algua.futures.synthetic_worker import fixture_reply
 
@@ -48,7 +48,7 @@ def tape():
     return tuple(frames)
 
 
-async def execute_decision(frame, snapshot, journal):
+async def execute_decision(frame, snapshot, journal, members=MEMBERS):
     assert frame.available_at is not None
     now = int(min(frame.bar.end, frame.available_at).timestamp())
 
@@ -58,7 +58,11 @@ async def execute_decision(frame, snapshot, journal):
         return dict(frame.replies)
 
     return await decide(
-        journal, frame.bar, collect, lambda: (now, Observation(snapshot, now, 24000))
+        journal,
+        frame.bar,
+        collect,
+        lambda: (now, Observation(snapshot, now, 24000)),
+        members=members,
     )
 
 
@@ -109,6 +113,11 @@ def execute(frames, journal):
 def test_backtester_and_executor_independently_decide_the_same_tape(tmp_path):
     frames = tape()
     historical = replay(frames)
+    # Baseline tape identity from before the roster became an explicit input.
+    assert (
+        historical.input_sha256
+        == "ba7d70c8e7eb6154d498a2f078049265728df835cf2f7f5af1b6850a92ffc80a"
+    )
     with paper_journal(tmp_path / "desk", ACCOUNT) as journal:
         executor = execute(frames, journal)
     assert executor == [
@@ -134,6 +143,34 @@ def test_backtester_and_executor_independently_decide_the_same_tape(tmp_path):
     assert [a.close.hour for a in entries] == [20, 19, 19, 19]
     assert [a.episode.contract.symbol for a in entries] == ["MESH2026"] * 3 + ["MESM2026"]
     assert all(a.episode.entry is None and a.episode.exit is None for a in entries)
+
+
+@pytest.mark.parametrize(
+    ("members", "winner"),
+    [
+        ((("secondary", 2000), ("primary", 2500)), "secondary"),
+        ((("secondary", 2000), ("primary", 1999)), None),
+        ((("primary", 2500), ("secondary", 1999)), None),
+    ],
+)
+def test_decision_and_replay_apply_explicit_priority_and_member_caps(tmp_path, members, winner):
+    frames = tape()
+    baseline = replay(frames)
+    result = replay(frames, members=members)
+    assert result.input_sha256 != baseline.input_sha256
+    attempt = result.attempts[2]
+    assert attempt.member == winner
+    with paper_journal(tmp_path / "desk", ACCOUNT) as journal:
+        snapshot = Snapshot(ACCOUNT, True, {}, (), (), ())
+        decision = execute_decision(frames[2], snapshot, journal, members)
+        if winner is None:
+            with pytest.raises(EntryBlocked) as error:
+                asyncio.run(decision)
+            assert error.value.code == attempt.outcome == "invalid_proposal"
+        else:
+            staged = asyncio.run(decision)
+            assert staged.member == winner
+            assert staged.skipped_priority == attempt.skipped_priority == ("primary",)
 
 
 def test_replay_starts_from_immutable_inputs_after_simulator_change(monkeypatch):

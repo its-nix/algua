@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, PositiveInt
 
-from algua.futures import paper_qualification
+from algua.futures import offline_desk, paper_qualification
 from algua.futures.ibkr_activity import decoded_contract_dispute
 from algua.futures.ibkr_orders import build_orders
 from algua.futures.ibkr_readback import (
@@ -26,12 +26,7 @@ from algua.futures.ibkr_staging import persist_package as _persist
 from algua.futures.ibkr_staging import stage_nontransmitting
 from algua.futures.journal import Journal, paper_journal
 from algua.futures.market import MarketSession, MESContract, closed_minute_cutoff
-from algua.futures.offline_desk import (
-    MAX_MARK_AGE,
-    EntryBlocked,
-    select_proposal,
-    stage_proposal,
-)
+from algua.futures.offline_desk import EntryBlocked, select_proposal, stage_proposal
 from algua.futures.paper_decisions import consume_decision
 
 
@@ -200,7 +195,9 @@ def _run(
         close = int(batch.bar_end.timestamp())
         consume_decision(journal, journal_path, close, batch.model_dump_json())
         replies = {member: wire.encode() for member, wire in batch.replies.items()}
-        selection = select_proposal(replies, batch.symbol, batch.bar_end.astimezone(UTC))
+        selection = select_proposal(
+            replies, batch.symbol, batch.bar_end.astimezone(UTC), offline_desk.MEMBERS
+        )
         if selection is None:
             return {"mode": "ibkr_paper", "submitted": 0, "evidence_admitted": False}
         history = paper_qualification.account_history(account)
@@ -247,7 +244,7 @@ def _run(
         reconcile()
         _window(batch, session)
         now = int(_now().timestamp())
-        if not 0 <= now - requested <= MAX_MARK_AGE:
+        if not 0 <= now - requested <= offline_desk.MAX_MARK_AGE:
             raise EntryBlocked("paper_margin", "stale what-if margin")
         legs = stage_proposal(
             journal, proposal, session, batch.con_id, mark, now, margin_cents=margin

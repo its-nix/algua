@@ -9,6 +9,7 @@ from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from algua.futures import offline_desk
 from algua.futures.journal import Leg, Order, Snapshot, paper_journal
 from algua.futures.market import MarketSession, MinuteBar, fixture_schedule
 from algua.futures.offline_desk import ACCOUNT, EntryBlocked, Observation, decide, observe
@@ -65,7 +66,14 @@ async def serve(
 
         def readback() -> None:
             try:
-                observe(journal, session, gateway.observation, clock(), send_close=gateway.close)
+                observe(
+                    journal,
+                    session,
+                    gateway.observation,
+                    clock(),
+                    members=offline_desk.MEMBERS,
+                    send_close=gateway.close,
+                )
             except EntryBlocked as exc:
                 result.observations[exc.code] += 1
                 result.quiescent = False
@@ -90,6 +98,7 @@ async def serve(
                         bar,
                         lambda: collect(bar),
                         lambda: (clock(), gateway.observation),
+                        members=offline_desk.MEMBERS,
                         send_close=gateway.close,
                     )
             except EntryBlocked as exc:

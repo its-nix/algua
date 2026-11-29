@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from algua.futures import desk_replay, observation_record
+from algua.futures import desk_replay, observation_record, offline_desk
 from algua.futures.journal import Journal, Order, Snapshot, paper_journal
 from algua.futures.market import fixture_schedule
 from algua.futures.member_observation import Batch, capture
@@ -54,7 +54,7 @@ async def observe_session(day: date, journal: Journal) -> tuple[tuple[Batch, ...
                 return (await batch_task).wires()
 
             try:
-                decision = await decide(journal, bar, collect, latest)
+                decision = await decide(journal, bar, collect, latest, members=offline_desk.MEMBERS)
             except EntryBlocked as exc:
                 outcomes.append(exc.code)
             else:
@@ -103,7 +103,7 @@ def _report(
     diagnostic_rescore: bool,
     execution: list[str] | None = None,
 ) -> dict:
-    replay = desk_replay.replay(tuple(b.frame() for b in batches))
+    replay = desk_replay.replay(tuple(b.frame() for b in batches), members=offline_desk.MEMBERS)
     return {
         **({"capture_sha256": digest} if digest is not None else {}),
         "mode": "synthetic_offline",
