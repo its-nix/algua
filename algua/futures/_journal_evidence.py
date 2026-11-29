@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterable
 from dataclasses import astuple, dataclass
 
 
@@ -122,9 +123,33 @@ CREATE TABLE IF NOT EXISTS position_gaps(contract INTEGER, quantity INTEGER, aft
 TERMINAL = {"filled", "cancelled", "unsent", "rejected"}
 
 
-def _incident(db: sqlite3.Connection, reason: str) -> None:
+# Evidence operations. Callers own the transaction: Journal.reconcile wraps them in one
+# atomic commit; the adapter commits each write before it acts on the evidence.
+
+
+def record_incident(db: sqlite3.Connection, reason: str) -> None:
     # A contradictory execution/identity requires attended resolution across restarts.
     db.execute("INSERT OR IGNORE INTO incidents VALUES (?)", (reason,))
+
+
+def record_disputes(db: sqlite3.Connection, disputes: Iterable[tuple[str, str]]) -> None:
+    db.executemany("INSERT OR IGNORE INTO disputed VALUES (?,?)", disputes)
+
+
+def acknowledgements(db: sqlite3.Connection) -> dict[str, str]:
+    return dict(db.execute("SELECT ref,broker_id FROM acknowledged"))
+
+
+def acknowledge(db: sqlite3.Connection, ref: str, broker_id: str) -> bool:
+    """Keep the first binding. Read back so a ref or broker ID bound elsewhere disagrees."""
+    db.execute("INSERT OR IGNORE INTO acknowledged VALUES (?,?)", (ref, broker_id))
+    bound = db.execute("SELECT broker_id FROM acknowledged WHERE ref=?", (ref,)).fetchone()
+    return bool(bound == (broker_id,))
+
+
+def bind_acknowledgement(db: sqlite3.Connection, ref: str, broker_id: str) -> None:
+    """Bind a newly staged leg; any existing ref or broker ID raises IntegrityError."""
+    db.execute("INSERT INTO acknowledged VALUES (?,?)", (ref, broker_id))
 
 
 def _ingest(db: sqlite3.Connection, snapshot: Snapshot, legs: dict[str, Leg]) -> None:
@@ -137,29 +162,29 @@ def _ingest(db: sqlite3.Connection, snapshot: Snapshot, legs: dict[str, Leg]) ->
             or event.sequence < 0
             or event.ticks <= 0
         ):
-            _incident(db, "unknown or invalid fill")
+            record_incident(db, "unknown or invalid fill")
             continue
         db.execute("INSERT OR IGNORE INTO fills VALUES (?,?,?,?)", astuple(event))
         row = db.execute(
             "SELECT ref,ticks,sequence FROM fills WHERE execution=?", (event.execution,)
         ).fetchone()
         if row != (event.ref, event.ticks, event.sequence):
-            _incident(db, "conflicting execution " + event.execution)
+            record_incident(db, "conflicting execution " + event.execution)
     for fee in snapshot.fees:
         if not fee.execution or type(fee.cents) is not int or fee.cents < 0:
             if (
                 fee.execution
                 and db.execute("SELECT 1 FROM fills WHERE execution=?", (fee.execution,)).fetchone()
             ):
-                _incident(db, "invalid fee " + fee.execution)
+                record_incident(db, "invalid fee " + fee.execution)
             else:
-                _incident(db, "invalid commission")
+                record_incident(db, "invalid commission")
             continue
         db.execute("INSERT OR IGNORE INTO fees VALUES (?,?)", astuple(fee))
         if db.execute("SELECT cents FROM fees WHERE execution=?", (fee.execution,)).fetchone() != (
             fee.cents,
         ):
-            _incident(db, "conflicting fee " + fee.execution)
+            record_incident(db, "conflicting fee " + fee.execution)
 
 
 def execution_evidence(
@@ -191,7 +216,7 @@ def order_evidence(
     rejected_without_id: set[str] = set()
 
     def dispute(ref: str, reason: str) -> None:
-        db.execute("INSERT OR IGNORE INTO disputed VALUES (?,?)", (ref, reason))
+        record_disputes(db, ((ref, reason),))
         unverified.add(ref)
 
     _ingest(db, snapshot, legs)
@@ -207,7 +232,7 @@ def order_evidence(
         if legs.get(ref) != order.leg:
             db.execute("INSERT OR IGNORE INTO unexpected VALUES (?,?,?)", identity)
             if order.status == "filled":
-                _incident(db, "unattributed unexpected fill " + ref)
+                record_incident(db, "unattributed unexpected fill " + ref)
             if order.status not in {"cancelled", "rejected"} or not order.broker_id:
                 problems.add("unexpected order " + ref)
             continue
@@ -217,9 +242,7 @@ def order_evidence(
         if order.broker_id:
             if order.status == "unsent":
                 dispute(ref, "unsent leg has broker ID " + ref)
-            db.execute("INSERT OR IGNORE INTO acknowledged VALUES (?,?)", (ref, order.broker_id))
-            bound = db.execute("SELECT broker_id FROM acknowledged WHERE ref=?", (ref,)).fetchone()
-            if bound != (order.broker_id,):
+            if not acknowledge(db, ref, order.broker_id):
                 dispute(ref, "conflicting broker identity " + ref)
         elif order.status not in {"unsent", "rejected"}:
             problems.add("unverified broker identity " + ref)
@@ -227,7 +250,7 @@ def order_evidence(
         if order.status == "rejected":
             if not order.broker_id:
                 rejected_without_id.add(ref)
-            _incident(db, "rejected " + ref)
+            record_incident(db, "rejected " + ref)
     for (ref,) in db.execute("SELECT ref FROM acknowledged UNION SELECT ref FROM possibly_routed"):
         if status.get(ref) == "unsent":
             dispute(ref, "possibly routed or acknowledged leg reported unsent " + ref)

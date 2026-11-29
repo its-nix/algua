@@ -10,6 +10,7 @@ from typing import Any, Never
 from algua.futures.ibkr_orders import Package
 from algua.futures.ibkr_readback import CLIENT_ID, Inbound, check_session, observe_staging
 from algua.futures.journal import Journal, Leg
+from algua.futures.journal_commits import commit_acknowledgement, commit_incident
 from algua.futures.offline_desk import EntryBlocked
 
 
@@ -97,11 +98,7 @@ def stage_nontransmitting(
         record_failure(staging_failure)
 
     def record_failure(failure: EntryBlocked) -> None:
-        with journal.db:
-            journal.db.execute(
-                "INSERT OR IGNORE INTO incidents(reason) VALUES (?)",
-                (f"ambiguous staging {episode}: {failure.code} ({failure})",),
-            )
+        commit_incident(journal, f"ambiguous staging {episode}: {failure.code} ({failure})")
 
     tap.staging_status = inspect_staging
     try:
@@ -127,8 +124,7 @@ def stage_nontransmitting(
             # Bind the new leg's verified identity before another send. A later
             # reconnect can compare echoes even when the Gateway lost its orders.
             ref = legs[count - 1].ref
-            with journal.db:
-                journal.db.execute("INSERT INTO acknowledged VALUES (?,?)", (ref, observed[ref]))
+            commit_acknowledgement(journal, ref, observed[ref])
             known.update(observed)
         # Even a complete PreSubmitted prefix cannot prove local retention.
         raise EntryBlocked("staging_unqualified", "broker echoes cannot prove held staging")

@@ -25,6 +25,7 @@ from algua.futures.ibkr_staging import load_package as _expected
 from algua.futures.ibkr_staging import persist_package as _persist
 from algua.futures.ibkr_staging import stage_nontransmitting
 from algua.futures.journal import Journal, paper_journal
+from algua.futures.journal_commits import acknowledgements, commit_disputes
 from algua.futures.market import MarketSession, MESContract, closed_minute_cutoff
 from algua.futures.offline_desk import EntryBlocked, select_proposal, stage_proposal
 from algua.futures.paper_decisions import consume_decision
@@ -89,14 +90,10 @@ def _run(
 ) -> dict:
     package, legs = _expected(journal)
     defaults = lib.Order()
-    known = dict(journal.db.execute("SELECT ref,broker_id FROM acknowledged"))
+    known = acknowledgements(journal.db)
     conflicts: set[tuple[str, str]] = set()
     execution_error: EntryBlocked | None = None
     verified = False
-
-    def persist_conflicts() -> None:
-        with journal.db:
-            journal.db.executemany("INSERT OR IGNORE INTO disputed VALUES (?,?)", conflicts)
 
     def inspect(order_id: int | None, contract: Any, order: Any) -> None:
         changes = list(
@@ -105,7 +102,7 @@ def _run(
         if changes:
             conflicts.update(changes)
             if verified:
-                persist_conflicts()
+                commit_disputes(journal, conflicts)
 
     def inspect_execution(contract: Any, ex: Any) -> None:
         nonlocal execution_error
@@ -120,7 +117,7 @@ def _run(
             conflicts.add(dispute)
             execution_error = EntryBlocked("execution_mismatch", dispute[1])
             if verified:
-                persist_conflicts()
+                commit_disputes(journal, conflicts)
 
     def check_terms() -> None:
         if execution_error:
@@ -142,13 +139,13 @@ def _run(
         if not ib.isConnected() or ib.managedAccounts() != [account]:
             raise EntryBlocked("paper_identity", "gateway did not identify the enrolled account")
         verified = True
-        persist_conflicts()
+        commit_disputes(journal, conflicts)
 
         def reconcile() -> dict:
             snapshot = readback(ib, account, tap, package, legs, known, _now)
             check_terms()
             result = journal.reconcile(snapshot)
-            known.update(journal.db.execute("SELECT ref,broker_id FROM acknowledged"))
+            known.update(acknowledgements(journal.db))
             if result.problems:
                 raise EntryBlocked("unreconciled", "incomplete or contradictory package readback")
             return {
