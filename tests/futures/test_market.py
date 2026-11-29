@@ -1,15 +1,21 @@
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 import pytest
 
 from algua.futures.market import (
+    MES_TICK_SIZE,
+    MES_TICK_VALUE_CENTS,
+    MES_TICK_VALUE_USD,
     MarketSchedule,
     MarketSession,
     MESContract,
     MinuteBar,
     fixture_schedule,
+    mes_price_ticks,
+    mes_tick_price,
+    mes_wire_price,
 )
 
 
@@ -196,3 +202,52 @@ def test_one_symbol_cannot_have_conflicting_contract_metadata(changed):
     conflicting = replace(AFTER_DST, contract=replace(MARCH, **changed))
     with pytest.raises(ValueError):
         MarketSchedule((BEFORE_DST, conflicting))
+
+
+def test_tick_units_keep_their_serialized_economics():
+    assert str(MES_TICK_SIZE) == "0.25"
+    assert str(MES_TICK_VALUE_USD) == "1.25"
+    assert type(MES_TICK_VALUE_CENTS) is int and MES_TICK_VALUE_CENTS == 125
+
+
+@pytest.mark.parametrize("ticks", [-3, 0, 1, 3, 23999, 24000, 24001, 24002, 24003, 2**31 - 1])
+def test_tick_price_round_trip_is_exact(ticks):
+    price = mes_tick_price(ticks)
+    assert mes_price_ticks(price) == ticks
+    assert mes_wire_price(ticks) == float(price) == ticks / 4
+    assert type(mes_wire_price(ticks)) is float
+    with localcontext(prec=3):
+        assert mes_price_ticks(price) == ticks
+
+
+def test_equivalent_spellings_share_one_tick_count():
+    spellings = ["6000.25", "6000.250", "6000.2500", "600025E-2", "6.00025E3"]
+    assert {mes_price_ticks(Decimal(v)) for v in spellings} == {24001}
+
+
+@pytest.mark.parametrize(
+    "price",
+    [
+        Decimal("6000.1"),
+        Decimal("6000.125"),
+        Decimal("6000.2500000000000000000000000001"),
+        Decimal("NaN"),
+        Decimal("sNaN"),
+        Decimal("Infinity"),
+        Decimal("-Infinity"),
+        6000.25,
+        24001,
+        "6000.25",
+    ],
+)
+def test_off_tick_or_non_decimal_prices_are_rejected(price):
+    with pytest.raises(ValueError):
+        mes_price_ticks(price)
+
+
+@pytest.mark.parametrize("ticks", [True, 1.0, Decimal(4), "4", None])
+def test_tick_counts_must_be_integers(ticks):
+    with pytest.raises(ValueError):
+        mes_tick_price(ticks)
+    with pytest.raises(ValueError):
+        mes_wire_price(ticks)

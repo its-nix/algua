@@ -30,6 +30,7 @@ from algua.futures._journal_evidence import (
 )
 from algua.futures._journal_positions import reconcile_positions
 from algua.futures.account import AccountMark, Stress, assess
+from algua.futures.market import MES_TICK_VALUE_CENTS
 
 __all__ = [
     "Bracket",
@@ -127,7 +128,7 @@ class Journal:
         if self.db.execute("SELECT 1 FROM legs WHERE episode=?", (episode,)).fetchone():
             raise ValueError("episode already used")
         bracket.validate(side, now)
-        if stress.stop_loss_each < abs(bracket.entry - bracket.stop) * 125:
+        if stress.stop_loss_each < abs(bracket.entry - bracket.stop) * MES_TICK_VALUE_CENTS:
             raise ValueError("stress understates the entry-to-stop distance")
         if stress.proposed != 1:
             raise ValueError("stress must cover the proposed entry")
@@ -292,5 +293,5 @@ class Journal:
             mark = marks.get(contract, 0)
             if qty and (type(mark) is not int or mark <= 0):
                 raise ValueError("missing or invalid MES mark")
-            total += (qty * mark - basis) * 125
+            total += (qty * mark - basis) * MES_TICK_VALUE_CENTS
         return total - int(self.db.execute("SELECT coalesce(sum(cents),0) FROM fees").fetchone()[0])

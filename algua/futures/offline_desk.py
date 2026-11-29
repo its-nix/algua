@@ -10,7 +10,12 @@ from typing import TYPE_CHECKING
 
 from algua.futures.account import AccountMark, Stress, assess
 from algua.futures.journal import Bracket, Journal, Leg, Snapshot
-from algua.futures.market import MarketSession, MinuteBar, closed_minute_cutoff
+from algua.futures.market import (
+    MES_TICK_VALUE_CENTS,
+    MarketSession,
+    MinuteBar,
+    closed_minute_cutoff,
+)
 from algua.futures.proposal import EntryContext, Proposal, validate
 
 if TYPE_CHECKING:
@@ -191,7 +196,7 @@ def stage_proposal(
             contract,
             1 if proposal.side == "long" else -1,
             mark,
-            Stress(1, abs(entry - stop) * 125, 1000, 120, margin_cents),
+            Stress(1, abs(entry - stop) * MES_TICK_VALUE_CENTS, 1000, 120, margin_cents),
             bind_episode=bind_episode,
             bracket=Bracket(
                 entry,

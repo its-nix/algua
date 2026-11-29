@@ -495,6 +495,18 @@ def _fill_parent(desk, monkeypatch, short=False):
     return broker.executions[0]
 
 
+@pytest.mark.parametrize("price", [6001.1, 6001.125, float("nan"), float("inf"), 0.0, -6001.25])
+def test_off_tick_or_nonpositive_execution_price_blocks(desk, monkeypatch, price):
+    broker, invoke, _ = desk
+    row = _fill_parent(desk, monkeypatch)
+    row.execution.price = price
+    invoke("--force-close", error="unexpected_execution")
+    with closing(sqlite3.connect(broker.db)) as db:
+        assert db.execute("SELECT count(*) FROM fills").fetchone() == (0,)
+    row.execution.price = 6001.25
+    assert invoke()["executions"] == 1
+
+
 @pytest.mark.parametrize("short", [False, True], ids=["buy", "sell"])
 @pytest.mark.parametrize("target", [False, True], ids=["entry", "target"])
 def test_limit_blocks_worse_price_and_accepts_improvement(desk, monkeypatch, short, target):

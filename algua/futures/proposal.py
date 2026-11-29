@@ -3,6 +3,8 @@
 import json
 from dataclasses import dataclass
 
+from algua.futures.market import MES_TICK_VALUE_CENTS
+
 MAX_WIRE = 4096
 _BASE = {"version", "episode", "contract", "side"}
 _PRICES = {"entry_ticks", "stop_ticks", "target_ticks"}
@@ -57,6 +59,6 @@ def validate(payload: bytes, context: EntryContext) -> Proposal:
         raise ValueError("invalid MES tick price")
     entry, stop, target = obj["entry_ticks"], obj["stop_ticks"], obj["target_ticks"]
     ordered = stop < entry < target if side == "long" else target < entry < stop
-    if not ordered or abs(entry - stop) * 125 > context.cap_cents:
+    if not ordered or abs(entry - stop) * MES_TICK_VALUE_CENTS > context.cap_cents:
         raise ValueError("invalid bracket or member risk")
     return Proposal(context.episode, context.contract, side, entry, stop, target)

@@ -5,6 +5,7 @@ from typing import Any
 
 from algua.futures.ibkr_orders import Package
 from algua.futures.journal import Fee, Fill, Leg
+from algua.futures.market import mes_price_ticks
 from algua.futures.offline_desk import EntryBlocked
 
 
@@ -99,15 +100,19 @@ def executions(
             or ex.time.utcoffset() is None
         ):
             raise EntryBlocked("unexpected_execution", "execution does not match an identified leg")
-        ticks = Decimal(str(ex.price)) * 4
-        if not ticks.is_finite() or ticks <= 0 or ticks != int(ticks):
+        price = Decimal(str(ex.price))
+        try:
+            ticks = mes_price_ticks(price)
+        except ValueError:
+            ticks = 0  # off-tick or non-finite: rejected below with the same reason
+        if ticks <= 0:
             raise EntryBlocked("unexpected_execution", "invalid execution tick price")
         if leg.role in {"P", "L"} and (
             leg.price_ticks is None or (ticks - leg.price_ticks) * leg.side > 0
         ):
             raise EntryBlocked("unexpected_execution", "execution price violates leg limit")
         filled_legs.add(leg.ref)
-        fills.append(Fill(ex.execId, leg.ref, int(ticks), int(ex.time.timestamp() * 1_000_000)))
+        fills.append(Fill(ex.execId, leg.ref, ticks, int(ex.time.timestamp() * 1_000_000)))
         report = observed[exec_id].commissionReport
         # A fresh reqExecutions row may have an empty report until the cache is joined.
         if row.commissionReport.execId and row.commissionReport != report:

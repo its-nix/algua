@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from algua.futures.market import MES_MULTIPLIER
+
 type Fields = dict[str, str | int | float | bool]
 
 
@@ -58,7 +60,7 @@ def build_orders(
         "exchange": "CME",
         "currency": "USD",
         "lastTradeDateOrContractMonth": expiry.strftime("%Y%m%d"),
-        "multiplier": "5",
+        "multiplier": str(MES_MULTIPLIER),
     }
 
     orders: dict[str, Fields] = {}

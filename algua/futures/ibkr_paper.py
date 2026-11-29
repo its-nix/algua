@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, PositiveInt
 
-from algua.futures import offline_desk, paper_qualification
+from algua.futures import market, offline_desk, paper_qualification
 from algua.futures.ibkr_activity import decoded_contract_dispute
 from algua.futures.ibkr_orders import build_orders
 from algua.futures.ibkr_readback import (
@@ -224,14 +224,14 @@ def _run(
         if (
             len(details) != 1
             or any(getattr(details[0].contract, k) != v for k, v in package.contract.items())
-            or details[0].minTick != 0.25
+            or details[0].minTick != float(market.MES_TICK_SIZE)
         ):
             raise EntryBlocked("wrong_contract", "dated CME MES contract unconfirmed")
         reconcile()
         assert proposal.entry_ticks is not None
         parent = package.orders["P"]
         parent.update(
-            lmtPrice=proposal.entry_ticks / 4,
+            lmtPrice=market.mes_wire_price(proposal.entry_ticks),
             goodTillDate=session.entry_expiry.strftime("%Y%m%d %H:%M:%S UTC"),
         )
         requested = int(_now().timestamp())
@@ -250,7 +250,8 @@ def _run(
             fields = package.orders[leg.role]
             fields["orderRef"] = leg.ref
             if leg.price_ticks is not None:
-                fields["auxPrice" if leg.role == "S" else "lmtPrice"] = leg.price_ticks / 4
+                price = market.mes_wire_price(leg.price_ticks)
+                fields["auxPrice" if leg.role == "S" else "lmtPrice"] = price
         _persist(journal, package)
         stage_nontransmitting(
             ib,

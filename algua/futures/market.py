@@ -11,6 +11,35 @@ _CHICAGO = ZoneInfo("America/Chicago")
 _MONTH_CODES = {3: "H", 6: "M", 9: "U", 12: "Z"}
 _MINUTE = timedelta(minutes=1)
 MES_TICK_SIZE = Decimal("0.25")
+MES_MULTIPLIER = 5  # USD per index point
+MES_TICK_VALUE_USD = MES_MULTIPLIER * MES_TICK_SIZE
+MES_TICK_VALUE_CENTS = int(MES_TICK_VALUE_USD * 100)
+_TICKS_PER_POINT = MES_TICK_SIZE.as_integer_ratio()[1]
+
+
+def mes_price_ticks(price: Decimal) -> int:
+    """Exact count of MES ticks in a Decimal price; off-tick and non-finite prices raise."""
+    if not isinstance(price, Decimal) or not price.is_finite():
+        raise ValueError("MES price must be a finite Decimal")
+    # Integer ratios avoid Decimal context rounding of near-tick prices.
+    numerator, denominator = price.as_integer_ratio()
+    if (numerator * _TICKS_PER_POINT) % denominator:
+        raise ValueError("MES price is not on a quarter-point tick")
+    return numerator * _TICKS_PER_POINT // denominator
+
+
+def mes_tick_price(ticks: int) -> Decimal:
+    """Exact Decimal index-point price of an integer tick count."""
+    if type(ticks) is not int:
+        raise ValueError("MES ticks must be an integer")
+    return ticks * MES_TICK_SIZE
+
+
+def mes_wire_price(ticks: int) -> float:
+    """IB API float price of an integer tick count (exact for every 32-bit tick count)."""
+    if type(ticks) is not int:
+        raise ValueError("MES ticks must be an integer")
+    return ticks / _TICKS_PER_POINT
 
 
 def _utc(stamp: datetime) -> datetime:
@@ -186,9 +215,10 @@ class MinuteBar:
         for price in (self.open, self.high, self.low, self.close):
             if not isinstance(price, Decimal) or not price.is_finite() or price <= 0:
                 raise ValueError("MES prices must be finite positive decimal index points")
-            # Decimal arithmetic under a limited precision context could round a near-tick.
-            if MES_TICK_SIZE.as_integer_ratio()[1] % price.as_integer_ratio()[1]:
-                raise ValueError("MES prices must be quarter-point ticks")
+            try:
+                mes_price_ticks(price)
+            except ValueError:
+                raise ValueError("MES prices must be quarter-point ticks") from None
         if not self.low <= min(self.open, self.close) <= max(self.open, self.close) <= self.high:
             raise ValueError("open and close must be within the low/high range")
         if type(self.volume) is not int or self.volume < 0:

@@ -5,12 +5,12 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 
-from algua.futures.market import MES_TICK_SIZE, MESContract, MinuteBar
+from algua.futures.market import MES_TICK_VALUE_USD, MESContract, MinuteBar, mes_price_ticks
 from algua.futures.proposal import Proposal
 
 VERSION = "mes-minute-fixture-v2"
 _FEE = Decimal("0.60")
-_TICK_VALUE = Decimal("1.25")
+_TICK_VALUE = MES_TICK_VALUE_USD
 STOP_SLIPPAGE_TICKS = 1
 TIMED_EXIT_SLIPPAGE_TICKS = 1
 
@@ -62,12 +62,6 @@ class Episode:
     @property
     def net_dollars(self) -> Decimal:
         return self.gross_dollars - self.fees
-
-
-def _ticks(price: Decimal) -> int:
-    # H1 already checked exact alignment. Avoid context-dependent Decimal rounding.
-    numerator, denominator = price.as_integer_ratio()
-    return numerator * MES_TICK_SIZE.as_integer_ratio()[1] // denominator
 
 
 def simulate(
@@ -129,7 +123,7 @@ def simulate(
         if not bar.volume:
             continue
 
-        opening, high, low = _ticks(bar.open), _ticks(bar.high), _ticks(bar.low)
+        opening, high, low = (mes_price_ticks(p) for p in (bar.open, bar.high, bar.low))
         held_at_open = entry is not None
         timed = bar.start >= session.timed_exit
         if held_at_open and not timed and (opening > target if long else opening < target):
@@ -154,7 +148,7 @@ def simulate(
             slip = -TIMED_EXIT_SLIPPAGE_TICKS if long else TIMED_EXIT_SLIPPAGE_TICKS
             return finish("force_flat", bar.end, Fill(bar.start, opening + slip))
 
-        favorable = (high if long else low) if held_at_open else _ticks(bar.close)
+        favorable = (high if long else low) if held_at_open else mes_price_ticks(bar.close)
         target_crossed = favorable > target if long else favorable < target
         if target_crossed:
             return finish("target", bar.end, Fill(bar.start, target))
