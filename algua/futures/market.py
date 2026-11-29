@@ -28,13 +28,6 @@ def mes_price_ticks(price: Decimal) -> int:
     return numerator * _TICKS_PER_POINT // denominator
 
 
-def mes_tick_price(ticks: int) -> Decimal:
-    """Exact Decimal index-point price of an integer tick count."""
-    if type(ticks) is not int:
-        raise ValueError("MES ticks must be an integer")
-    return ticks * MES_TICK_SIZE
-
-
 def mes_wire_price(ticks: int) -> float:
     """IB API float price of an integer tick count (exact for every 32-bit tick count)."""
     if type(ticks) is not int:

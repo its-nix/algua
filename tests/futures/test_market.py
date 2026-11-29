@@ -14,7 +14,6 @@ from algua.futures.market import (
     MinuteBar,
     fixture_schedule,
     mes_price_ticks,
-    mes_tick_price,
     mes_wire_price,
 )
 
@@ -212,10 +211,10 @@ def test_tick_units_keep_their_serialized_economics():
 
 @pytest.mark.parametrize("ticks", [-3, 0, 1, 3, 23999, 24000, 24001, 24002, 24003, 2**31 - 1])
 def test_tick_price_round_trip_is_exact(ticks):
-    price = mes_tick_price(ticks)
+    wire = mes_wire_price(ticks)
+    assert type(wire) is float and wire == ticks / 4
+    price = Decimal(str(wire))
     assert mes_price_ticks(price) == ticks
-    assert mes_wire_price(ticks) == float(price) == ticks / 4
-    assert type(mes_wire_price(ticks)) is float
     with localcontext(prec=3):
         assert mes_price_ticks(price) == ticks
 
@@ -247,7 +246,5 @@ def test_off_tick_or_non_decimal_prices_are_rejected(price):
 
 @pytest.mark.parametrize("ticks", [True, 1.0, Decimal(4), "4", None])
 def test_tick_counts_must_be_integers(ticks):
-    with pytest.raises(ValueError):
-        mes_tick_price(ticks)
     with pytest.raises(ValueError):
         mes_wire_price(ticks)
