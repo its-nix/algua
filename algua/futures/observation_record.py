@@ -66,7 +66,14 @@ def member_fields(reply: MemberReply) -> dict:
     }
 
 
-def _record(batches: tuple[Batch, ...], policy: ScoringPolicy | None) -> Capture:
+def _record(
+    batches: tuple[Batch, ...],
+    policy: ScoringPolicy | None,
+    *,
+    members: offline_desk.MemberRoster | None,
+) -> Capture:
+    members = offline_desk.MEMBERS if members is None else members
+    offline_desk.validate_members(members)
     if not batches:
         raise ValueError("empty observation capture")
     session = fixture_schedule().on(batches[0].bar.session.trade_date)
@@ -83,7 +90,7 @@ def _record(batches: tuple[Batch, ...], policy: ScoringPolicy | None) -> Capture
         ):
             raise ValueError("invalid synthetic observation bar or coverage")
         start = bar.end
-        for reply, (member, cap) in zip(batch.members, offline_desk.MEMBERS, strict=True):
+        for reply, (member, cap) in zip(batch.members, members, strict=True):
             if (
                 reply.member != member
                 or reply.request != worker_request(member, cap, bar)
@@ -106,7 +113,7 @@ def _record(batches: tuple[Batch, ...], policy: ScoringPolicy | None) -> Capture
         "format": "synthetic-observe-v1" if policy is None else "synthetic-observe-v2",
         **({"scoring_policy": policy.model_dump(mode="json")} if policy is not None else {}),
         "account": offline_desk.ACCOUNT,
-        "members": offline_desk.MEMBERS,
+        "members": members,
         "opening_equity_cents": offline_desk.OPENING_EQUITY,
         "margin_cents": offline_desk.FIXTURE_MARGIN,
         "max_mark_age_seconds": offline_desk.MAX_MARK_AGE,
@@ -124,8 +131,14 @@ def _record(batches: tuple[Batch, ...], policy: ScoringPolicy | None) -> Capture
     return Capture(digest, batches, policy, encoded)
 
 
-def save(path: Path, batches: tuple[Batch, ...], policy: ScoringPolicy) -> str:
-    record = _record(batches, policy)
+def save(
+    path: Path,
+    batches: tuple[Batch, ...],
+    policy: ScoringPolicy,
+    *,
+    members: offline_desk.MemberRoster | None = None,
+) -> str:
+    record = _record(batches, policy, members=members)
     publish(path, record)
     return record.digest
 
@@ -142,7 +155,7 @@ def publish(path: Path, record: Capture) -> None:
             write_bytes_durable(record.encoded, path)
 
 
-def load(path: Path) -> Capture:
+def load(path: Path, *, members: offline_desk.MemberRoster | None = None) -> Capture:
     encoded = path.read_bytes()
     try:
         inputs = json.loads(encoded)["inputs"]
@@ -169,7 +182,7 @@ def load(path: Path) -> Capture:
             )
             for row in rows
         )
-        record = _record(batches, policy)
+        record = _record(batches, policy, members=members)
         # Verify the checksum, current configuration, completeness and exact schema together.
         if record.encoded != encoded:
             raise ValueError("capture identity mismatch")
@@ -182,8 +195,14 @@ class PolicyMismatch(ValueError):
     """Original scoring economics cannot be verified under the current policy."""
 
 
-def load_scored(path: Path, policy: ScoringPolicy, *, diagnostic_rescore: bool = False) -> Capture:
-    record = load(path)
+def load_scored(
+    path: Path,
+    policy: ScoringPolicy,
+    *,
+    members: offline_desk.MemberRoster | None = None,
+    diagnostic_rescore: bool = False,
+) -> Capture:
+    record = load(path, members=members)
     if record.original_policy != policy and not diagnostic_rescore:
         reason = (
             "original scoring policy is unverified in this legacy capture"

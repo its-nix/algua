@@ -20,7 +20,8 @@ class ScheduledCapture(BaseModel):
     capture: str = Field(min_length=1)
 
 
-def replay_series(manifest: Path) -> dict:
+def replay_series(manifest: Path, *, members: offline_desk.MemberRoster | None = None) -> dict:
+    members = offline_desk.MEMBERS if members is None else members
     schedule = TypeAdapter(list[ScheduledCapture]).validate_json(manifest.read_bytes(), strict=True)
     if not schedule or any(a.trade_date >= b.trade_date for a, b in pairwise(schedule)):
         raise ValueError("declare one capture per trade date in strictly increasing order")
@@ -29,7 +30,9 @@ def replay_series(manifest: Path) -> dict:
     records = []
     for item in schedule:
         try:
-            record = observation_record.load_scored(manifest.parent / item.capture, policy)
+            record = observation_record.load_scored(
+                manifest.parent / item.capture, policy, members=members
+            )
         except FileNotFoundError as exc:
             raise FileNotFoundError(
                 f"missing capture for {item.trade_date}: {item.capture}"
@@ -41,7 +44,7 @@ def replay_series(manifest: Path) -> dict:
         records.append(record)
 
     frames = tuple(b.frame() for record in records for b in record.batches)
-    replay = desk_replay.replay(frames, members=offline_desk.MEMBERS, stop_at_unresolved=True)
+    replay = desk_replay.replay(frames, members=members, stop_at_unresolved=True)
     last = replay.attempts[-1]
     unresolved = last if last.unresolved_proposals else None
     certain = iter(replay.attempts)
@@ -63,7 +66,9 @@ def replay_series(manifest: Path) -> dict:
                 attempt = desk_replay.Attempt(bar.end, None, (), outcome)
             attempts.append(attempt)
         desk_complete = unresolved is None or batches[-1].bar.end < unresolved.close
-        ledger = session_accounting(batches, tuple(attempts), desk_complete=desk_complete)
+        ledger = session_accounting(
+            batches, tuple(attempts), members=members, desk_complete=desk_complete
+        )
         sessions.append(
             {
                 **ledger,

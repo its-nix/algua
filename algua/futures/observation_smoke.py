@@ -18,7 +18,9 @@ from algua.futures.offline_smoke import fixture_bar
 _MINUTE = timedelta(minutes=1)
 
 
-async def observe_session(day: date, journal: Journal) -> tuple[tuple[Batch, ...], list[str]]:
+async def observe_session(
+    day: date, journal: Journal, *, members: offline_desk.MemberRoster = offline_desk.MEMBERS
+) -> tuple[tuple[Batch, ...], list[str]]:
     session = fixture_schedule().on(day)
     orders: tuple[Order, ...] = ()
     pending = []
@@ -46,7 +48,7 @@ async def observe_session(day: date, journal: Journal) -> tuple[tuple[Batch, ...
                 stamp = int(clock().timestamp())
                 return stamp, Observation(snapshot, stamp, 24000)
 
-            task = group.create_task(capture(bar, clock))
+            task = group.create_task(capture(bar, clock, members=members))
             pending.append(task)
             await asyncio.sleep(0)  # Dispatch observation even if the executor rejects immediately.
 
@@ -54,7 +56,7 @@ async def observe_session(day: date, journal: Journal) -> tuple[tuple[Batch, ...
                 return (await batch_task).wires()
 
             try:
-                decision = await decide(journal, bar, collect, latest, members=offline_desk.MEMBERS)
+                decision = await decide(journal, bar, collect, latest, members=members)
             except EntryBlocked as exc:
                 outcomes.append(exc.code)
             else:
@@ -70,25 +72,44 @@ async def observe_session(day: date, journal: Journal) -> tuple[tuple[Batch, ...
     return tuple(task.result() for task in pending), outcomes
 
 
-def smoke(day: date, save: Path | None = None) -> dict:
+def smoke(
+    day: date, save: Path | None = None, *, members: offline_desk.MemberRoster | None = None
+) -> dict:
+    members = offline_desk.MEMBERS if members is None else members
     with TemporaryDirectory(prefix="algua-observe-") as folder:
         with paper_journal(Path(folder) / "fixture.sqlite", ACCOUNT) as journal:
-            batches, execution = asyncio.run(observe_session(day, journal))
+            batches, execution = asyncio.run(observe_session(day, journal, members=members))
     policy = observation_record.scoring_policy()
-    digest = observation_record.save(save, batches, policy) if save is not None else None
-    return _report(batches, digest, policy, policy, False, execution)
+    digest = (
+        observation_record.save(save, batches, policy, members=members)
+        if save is not None
+        else None
+    )
+    return _report(batches, digest, policy, policy, False, members=members, execution=execution)
 
 
 def replay_capture(
-    path: Path, save: Path | None = None, *, diagnostic_rescore: bool = False
+    path: Path,
+    save: Path | None = None,
+    *,
+    members: offline_desk.MemberRoster | None = None,
+    diagnostic_rescore: bool = False,
 ) -> dict:
+    members = offline_desk.MEMBERS if members is None else members
     policy = observation_record.scoring_policy()
     try:
-        record = observation_record.load_scored(path, policy, diagnostic_rescore=diagnostic_rescore)
+        record = observation_record.load_scored(
+            path, policy, members=members, diagnostic_rescore=diagnostic_rescore
+        )
     except observation_record.PolicyMismatch as exc:
         raise ValueError(f"{exc}. Use --diagnostic-rescore to score under current policy.") from exc
     report = _report(
-        record.batches, record.digest, record.original_policy, policy, diagnostic_rescore
+        record.batches,
+        record.digest,
+        record.original_policy,
+        policy,
+        diagnostic_rescore,
+        members=members,
     )
     if save is not None:
         observation_record.publish(save, record)
@@ -101,9 +122,11 @@ def _report(
     original_policy: observation_record.ScoringPolicy | None,
     policy: observation_record.ScoringPolicy,
     diagnostic_rescore: bool,
+    *,
+    members: offline_desk.MemberRoster,
     execution: list[str] | None = None,
 ) -> dict:
-    replay = desk_replay.replay(tuple(b.frame() for b in batches), members=offline_desk.MEMBERS)
+    replay = desk_replay.replay(tuple(b.frame() for b in batches), members=members)
     return {
         **({"capture_sha256": digest} if digest is not None else {}),
         "mode": "synthetic_offline",
@@ -123,7 +146,7 @@ def _report(
         if original_policy
         else None,
         "scoring_policy": policy.model_dump(mode="json"),
-        "accounting": session_accounting(batches, replay.attempts),
+        "accounting": session_accounting(batches, replay.attempts, members=members),
         "minutes": [
             {
                 "close": batch.bar.end.isoformat(),

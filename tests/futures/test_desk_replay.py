@@ -373,7 +373,7 @@ def test_gap_books_loss_and_fees_before_decision_and_keeps_member_observations()
     )
     result = replay(tuple(batch.frame() for batch in batches))
     assert [a.outcome for a in result.attempts[:3]] == ["stop", "exposure", "account_limit"]
-    report = session_accounting(batches, result.attempts)
+    report = session_accounting(batches, result.attempts, members=MEMBERS)
     assert report["desk_before_overhead_cents"] == -50245
     assert report["executable_desk_net_cents"] == -50995
     blocked = [e for e in report["modeled_member_episodes"] if e["desk"] == "account_limit"]

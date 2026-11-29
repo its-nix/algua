@@ -21,10 +21,10 @@ def test_capture_and_replay_working_orders_with_actual_fixture_workers(tmp_path,
     collect = observation_smoke.capture
     cutoff = fixture_schedule().on(DAY).entry_cutoff
 
-    async def delayed(bar, clock):
+    async def delayed(bar, clock, *, members):
         if bar.end == cutoff - 2 * MINUTE:
             await asyncio.wait_for(release.wait(), timeout=5)
-        return await collect(bar, clock)
+        return await collect(bar, clock, members=members)
 
     decide = observation_smoke.decide
 

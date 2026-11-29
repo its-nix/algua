@@ -15,11 +15,15 @@ SCHEDULED_OVERHEAD_POLICY = "outside_account_once_per_scheduled_session_in_desk_
 
 
 def session_accounting(
-    batches: tuple[Batch, ...], attempts: tuple[Attempt, ...], *, desk_complete: bool | None = None
+    batches: tuple[Batch, ...],
+    attempts: tuple[Attempt, ...],
+    *,
+    members: offline_desk.MemberRoster,
+    desk_complete: bool | None = None,
 ) -> dict:
     """Score each timely member signal, including proposals the healthy desk skipped."""
     bars = tuple(batch.bar for batch in batches)
-    caps = dict(offline_desk.MEMBERS)
+    caps = dict(members)
     episodes = []
     complete = True
     desk_before_overhead = 0

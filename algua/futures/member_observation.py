@@ -61,7 +61,12 @@ def worker_request(member: str, cap: int, bar: MinuteBar) -> bytes:
     ).encode()
 
 
-async def capture(bar: MinuteBar, clock: Callable[[], datetime]) -> Batch:
+async def capture(
+    bar: MinuteBar,
+    clock: Callable[[], datetime],
+    *,
+    members: offline_desk.MemberRoster = offline_desk.MEMBERS,
+) -> Batch:
     """Receive one batch on a trusted synthetic clock, without reading execution state."""
 
     def now() -> datetime:
@@ -88,5 +93,5 @@ async def capture(bar: MinuteBar, clock: Callable[[], datetime]) -> Batch:
             return MemberReply(member, request, None, now(), False)
         return MemberReply(member, request, stdout, now(), True)
 
-    members = await asyncio.gather(*(collect(*member) for member in offline_desk.MEMBERS))
-    return Batch(bar, tuple(members), now())
+    replies = await asyncio.gather(*(collect(*member) for member in members))
+    return Batch(bar, tuple(replies), now())

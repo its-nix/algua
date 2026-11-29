@@ -2,7 +2,9 @@ import json
 from dataclasses import replace
 from datetime import date
 
-from algua.futures import observation_record, offline_desk
+import pytest
+
+from algua.futures import observation_record, observation_series, observation_smoke, offline_desk
 from algua.futures.market import MES_TICK_SIZE, fixture_schedule
 from algua.futures.member_observation import Batch, MemberReply, worker_request
 from algua.futures.offline_smoke import fixture_bar
@@ -143,3 +145,39 @@ def test_partial_member_observation_has_unknown_window_and_series_score(tmp_path
     assert idle["signals_observed"] is False and idle["complete"]
     assert report["executable_desk_net_cents"] is None and not report["complete"]
     assert report["scheduled_desk_overhead_cents"] == 1500
+
+
+def test_altered_member_cap_matches_in_observation_and_both_replays(tmp_path):
+    # The worker proposes a 16-tick ($20) stop. Only the primary exceeds its cap.
+    members = (("primary", 1999), ("secondary", 2000))
+    day = date(2026, 3, 16)
+    path = tmp_path / "capture"
+    observed = observation_smoke.smoke(day, path, members=members)
+    single = observation_smoke.replay_capture(path, members=members)
+    manifest = tmp_path / "schedule.json"
+    manifest.write_text(json.dumps([{"trade_date": day.isoformat(), "capture": path.name}]))
+    series_report = observation_series.replay_series(manifest, members=members)
+    (session,) = series_report["sessions"]
+
+    assert (
+        observed["minutes"][0]["executor"] == single["minutes"][0]["replay"] == "invalid_proposal"
+    )
+    assert series_report["first_unresolved_decision"] == {
+        "close": observed["minutes"][0]["close"],
+        "reason": "invalid_proposal",
+    }
+    assert (
+        single["replay_input_sha256"]
+        == observed["replay_input_sha256"]
+        == series_report["replay_input_sha256"]
+    )
+    ledger = single["accounting"]
+    assert ledger == observed["accounting"]
+    assert not ledger["complete"] and not session["observation_complete"]
+    episodes = ledger["modeled_member_episodes"]
+    assert [row["member"] for row in episodes] == ["secondary"] * 3
+    assert [e["desk"] for e in episodes] == ["invalid_proposal"] * 3
+    assert session["modeled_member_episodes"] == [e | {"desk": "unknown"} for e in episodes]
+    assert json.loads(path.read_bytes())["inputs"]["members"] == [list(m) for m in members]
+    with pytest.raises(ValueError, match="incompatible"):
+        observation_smoke.replay_capture(path)
