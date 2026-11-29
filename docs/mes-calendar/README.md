@@ -84,3 +84,33 @@ Every partition retains unresolved dates. The 2024 and 2025 reporting calendars 
 Three later records remain leads for reconciliation. An FCM reproduces an April 10, 2025 Global Command Center closure message for Good Friday. Broker-hosted schedule images show equity cells for Christmas 2025 and Juneteenth 2026. The June rule independently establishes the trade-date convention, but supplies no matching times. The interval input withholds those broker-hosted timings pending an exchange-issued original that verifies the cells. [Good Friday message reproduction](https://www.dormantrading.com/cme-globex-good-friday-holiday-trading-schedules-and-settlement-times/) · [Christmas table reproduction](https://www.ampfutures.com/hubfs/Christmas%20Holiday%20Trading%20Schedule%202025.png) · [Juneteenth table reproduction](https://www.ampfutures.com/hs-fs/hubfs/CME-Juneteenth-Holiday-Schedule-2026.png?width=1080)
 
 The cited exchange notices are publicly readable. This directory contains original source pointers, coverage judgments and normalized timing facts for local quote preparation. Links and original coverage notes can be shared separately. No public source reviewed supplied an express open redistribution grant for the underlying CME schedules. Keep the underlying PDFs, website tables and licensed reference-data payloads out of distributable artifacts. CME lists Trading Schedules as a Reference Data API and Warehouse service from August 2024. That announcement does not establish historical coverage back to inception. [CME reference-data announcement](https://www.cmegroup.com/notices/reference-data-api/2024/09/20240926.html) · [CME website terms](https://www.cmegroup.com/tools-information/cme-website-terms-of-use.html) · [CME data terms](https://www.cmegroup.com/trading/market-data-explanation-disclaimer.html)
+
+## Offline comparison with CMES
+
+At ledger revision `f522626`, the locked `exchange_calendars` 4.13.2 CMES calendar
+reproduced **0 of 218** complete MES trade-date schedules. From the repository root,
+run `uv run --offline --locked python scripts/compare_mes_calendar.py` with the locked
+dependencies installed or cached. The script compares UTC schedule boundaries as
+half-open intervals, retaining each segment under its exchange trade date.
+
+| Measure | Result |
+| --- | --- |
+| Presence of verified trade-date labels | 215 present, 3 missing |
+| Absence of labels on 835 verified closed or no-separate-label dates | 800 agree, 35 extra CMES labels |
+| Outer boundaries on the 215 shared labels | 182 opens agree, 33 differ. All 215 closes differ. |
+| Exact matching windows on the 218 ledger labels | 0 shared, 294 ledger-only, 215 CMES-only |
+| Interior breaks between successive ledger windows on the same label | 0 of 76 reproduced |
+
+Three examples illustrate the differences. Times below are in Chicago.
+
+- **May 6, 2019** opened at 17:00 Sunday in both schedules. MES halted Monday
+  from 15:15 to 15:30 and closed at 16:00. CMES ran continuously to 17:00.
+- **April 2, 2021** had a verified Good Friday MES window from Thursday 17:00
+  to Friday 08:15. CMES omitted the label.
+- **January 20, 2026** included Sunday 17:00 to Monday noon and Monday 17:00
+  to Tuesday 16:00. CMES put the first window under January 19, then extended
+  the second to Tuesday 17:00. An exact interval requires the correct label as well as both endpoints.
+
+The 1,702 unresolved and 6 partial dates are unscored. These results describe
+scheduled matching at the evidence scope of each ledger row. They provide no
+basis for filling coverage gaps or establishing actual trading activity.
