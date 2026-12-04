@@ -72,7 +72,7 @@ def test_unsupported_sidecars_remain_refused(trained, monkeypatch, field):
     from algua.strategies.frozen_model import load_frozen_model_strategy
 
     version, raw = trained[-2:]
-    with authored(version, name='tmp_frozen_sidecar_model') as name:
+    with authored(version, name=f'tmp_frozen_sidecar_model_{field}') as name:
         module = importlib.import_module(f'algua.strategies.momentum.{name}')
         monkeypatch.setattr(module, 'CONFIG', module.CONFIG.model_copy(update={field: True}))
         with pytest.raises(ValueError, match='unsupported|bars'):

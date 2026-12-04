@@ -433,7 +433,9 @@ def test_corrupt_bundle_refuses_live_verification_and_never_imports_checkout(rea
     world = ready[0]
     unseal(world.bundle_root)
     path = world.bundle_root / "algua" / "__init__.py"
-    path.write_bytes(path.read_bytes() + b"\n# changed\n")
+    changed = path.read_bytes() + b"\n# changed\n"
+    path.unlink()  # Replace the read-only fixture through its unsealed parent.
+    path.write_bytes(changed)
     with pytest.raises(live_gate.LiveAuthorizationError):
         verify_live_authorization(conn, SqliteStrategyRepository(conn), TENANT, anchor)
     assert not world.launches and not world.broker.effects
