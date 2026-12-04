@@ -14,6 +14,8 @@ from algua.strategies.loader import load_tradable_strategy
 from tests.test_trained_model_context import authored
 from tests.test_trained_model_context import trained as trained
 
+pytestmark = pytest.mark.serial  # authored() writes into the shared strategy discovery tree.
+
 
 def test_bundle_model_loads_without_host_registry(trained, tmp_path, monkeypatch):
     from algua.strategies.frozen_model import load_frozen_model_strategy

@@ -171,7 +171,7 @@ here only so they are not re-reported as open:
 - **`transition` signature vs. coercion.** RESOLVED — the transition edge now lives in
   `algua/registry/transitions.py::transition_strategy`, annotated `to: Stage | str, actor: Actor | str`,
   so the signature no longer lies about its coercion.
-- Pull requests run the default CI gate. Trigger the full suite manually when needed.
+- **No CI yet.** RESOLVED — pull requests run the default CI gate. Trigger the full suite manually when needed.
 
 Finding *new* real issues beyond this list is exactly your job.
 
