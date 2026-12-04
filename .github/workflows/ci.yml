@@ -1,20 +1,28 @@
 name: CI
 
-# Owner-directed fast iteration: run the complete suite explicitly when needed.
+# Pull requests run the default suite. Manual runs include slow tests.
 on:
+  pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   gate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
           enable-cache: true
       - name: Install dependencies
         run: uv sync --locked
-      - name: Test
+      - name: Pull request tests
+        if: github.event_name == 'pull_request'
+        run: uv run pytest -q --durations=20
+      - name: Full manual test suite
+        if: github.event_name == 'workflow_dispatch'
         run: uv run pytest -q -m "" --durations=20
       - name: Ruff
         run: uv run ruff check .
