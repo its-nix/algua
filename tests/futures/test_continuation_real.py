@@ -63,3 +63,15 @@ def test_scores_both_partitions_with_neighbours(tmp_path):
             assert report["sessions"] == 2
             assert report["trades"] > 0
             assert len(report["neighbours_net_usd"]) >= 6
+
+
+def test_intraday_ideas_score_every_idea_on_both_partitions(tmp_path):
+    from algua.futures.continuation_real import SPLIT
+    from algua.futures.intraday_ideas import IDEAS, evaluate_ideas
+
+    sessions, _ = load_sessions(_store(tmp_path))
+    result = evaluate_ideas(sessions, SPLIT)
+    assert set(result["ideas"]) == set(IDEAS)
+    assert result["variants_scored"] == sum(1 + 2 * len(p) for _, p, _ in IDEAS.values())
+    breakout = result["ideas"]["opening_range_breakout"]["partitions"]["train"]
+    assert breakout["sessions"] == 2 and breakout["trades"] > 0  # steady drift breaks the range

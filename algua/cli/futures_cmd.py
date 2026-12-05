@@ -147,3 +147,17 @@ def backtest_continuation() -> None:
     from algua.futures.continuation_real import run
 
     emit(ok(run(DataStore(get_settings().data_dir))))
+
+
+@futures_app.command("backtest-ideas")
+@json_errors
+def backtest_ideas() -> None:
+    """Backtest three documented intraday MES ideas on train/validation (sealed never read)."""
+    from algua.config.settings import get_settings
+    from algua.data.store import DataStore
+    from algua.futures.continuation_real import SPLIT, load_sessions
+    from algua.futures.intraday_ideas import evaluate_ideas
+
+    sessions, skipped = load_sessions(DataStore(get_settings().data_dir))
+    result = evaluate_ideas(sessions, SPLIT)
+    emit(ok({"sessions_loaded": len(sessions), "sessions_skipped": dict(skipped), **result}))
