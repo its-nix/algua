@@ -133,3 +133,17 @@ def synthetic_rollover(
 
     days = [date.fromisoformat(day.strip()) for day in sessions.split(",") if day.strip()]
     emit(ok(asyncio.run(run(days, alert))))
+
+
+@futures_app.command("backtest-continuation")
+@json_errors
+def backtest_continuation() -> None:
+    """Backtest the frozen H4 continuation recipe on imported MES history.
+
+    Train (2019-05-06..2023-11-26) and validation (..2024-11-26) only; sealed dates are never read.
+    """
+    from algua.config.settings import get_settings
+    from algua.data.store import DataStore
+    from algua.futures.continuation_real import run
+
+    emit(ok(run(DataStore(get_settings().data_dir))))
