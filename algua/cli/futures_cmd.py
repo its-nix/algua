@@ -175,3 +175,17 @@ def backtest_search() -> None:
     sessions, skipped = load_sessions(DataStore(get_settings().data_dir))
     result = evaluate_search(sessions, SPLIT)
     emit(ok({"sessions_loaded": len(sessions), "sessions_skipped": dict(skipped), **result}))
+
+
+@futures_app.command("backtest-overnight")
+@json_errors
+def backtest_overnight() -> None:
+    """Backtest preregistered multi-day MES holds vs buy-and-hold (train/validation; sealed unread).
+
+    Includes a re-run under the $400 daily flatten and $1,500 drawdown halt.
+    """
+    from algua.config.settings import get_settings
+    from algua.data.store import DataStore
+    from algua.futures.overnight_ideas import run
+
+    emit(ok(run(DataStore(get_settings().data_dir))))
