@@ -108,3 +108,28 @@ def synthetic_loop(session: str = "2026-03-16", worker_image: str | None = None)
     from algua.futures.synthetic_service import synthetic_loop as run
 
     emit(ok(asyncio.run(run(date.fromisoformat(session), worker_image))))
+
+
+@futures_app.command("synthetic-rollover")
+@json_errors
+def synthetic_rollover(
+    sessions: str = typer.Option("2026-03-13,2026-03-16", help="Comma-separated trade dates."),
+) -> None:
+    """Run consecutive fixture sessions on one journal, rolling the contract when flat.
+
+    Trouble (blocked rollover, missing schedule, not flat at close, unexpected block codes) is
+    sent through the operator alert hook (ALGUA_ALERT_CMD when set).
+    """
+    import asyncio
+
+    from algua.config.settings import get_settings
+    from algua.futures.session_rollover import synthetic_rollover as run
+    from algua.operator.alerts import emit_alert
+
+    alert_cmd = get_settings().alert_cmd
+
+    def alert(kind: str, detail: dict) -> None:
+        emit_alert("futures_" + kind, detail, alert_cmd=alert_cmd)
+
+    days = [date.fromisoformat(day.strip()) for day in sessions.split(",") if day.strip()]
+    emit(ok(asyncio.run(run(days, alert))))
