@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from algua.futures._journal_evidence import TERMINAL
 from algua.futures.journal import Snapshot
 from algua.futures.market import MarketSchedule, MarketSession, MESContract, MinuteBar
-from algua.futures.offline_desk import ACCOUNT, Observation
+from algua.futures.offline_desk import ACCOUNT, Observation, contract_id
 from algua.futures.offline_smoke import fixture_bar, fixture_replies
 from algua.futures.synthetic_service import ClosedMinute, FakeGateway, ServiceResult, serve
 
@@ -34,6 +34,14 @@ def _counts(snapshot: Snapshot) -> tuple[int, int, int]:
     working = sum(order.status == "working" for order in snapshot.orders)
     unresolved = sum(order.status not in TERMINAL | {"working"} for order in snapshot.orders)
     return positions, working, unresolved
+
+
+def _resumed_contract(snapshot: Snapshot, session: MarketSession) -> MESContract | None:
+    """After a restart, resume only when every open exposure is on today's contract."""
+    held = {key for key, quantity in snapshot.positions.items() if quantity} | {
+        order.leg.contract for order in snapshot.orders if order.status not in TERMINAL
+    }
+    return session.contract if held == {contract_id(session)} else None
 
 
 def _summary(session: MarketSession, result: ServiceResult) -> dict:
@@ -73,6 +81,8 @@ async def serve_sessions(
             session = schedule.on(day)
         except ValueError as exc:
             return stop("missing_schedule", {"trade_date": day.isoformat(), "detail": str(exc)})
+        if previous is None:  # first session of this process: maybe a restart mid-session
+            previous = _resumed_contract(gateway.observation.snapshot, session)
         try:
             contract = schedule.select_contract(
                 session.opens_at, previous, *_counts(gateway.observation.snapshot)

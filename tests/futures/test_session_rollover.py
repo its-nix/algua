@@ -86,3 +86,31 @@ def test_cli_runs_rollover():
     assert result.exit_code == 0, result.output
     body = json.loads(result.output)
     assert body["broker_sends"] == 0 and body["stopped"] is None
+
+
+def _working(contract: int):
+    leg = Leg("e1/P", "e1", contract, "P", 1, None, None, 24000, None, None)
+    return Snapshot(ACCOUNT, True, {}, (Order(leg, "working", "x"),), (), ())
+
+
+def test_restart_mid_session_resumes_on_same_contract(tmp_path):
+    session = fixture_schedule().on(MARCH16)  # MESM2026
+    gateway = FakeGateway(Observation(_working(202606), int(session.opens_at.timestamp()), 24000))
+
+    async def events(_session):
+        yield replace(gateway.observation)
+
+    result, alerts = _run(tmp_path, [MARCH16], gateway, events)
+    assert "rollover_blocked" not in alerts
+    assert [s["trade_date"] for s in result.sessions] == ["2026-03-16"]
+
+
+def test_restart_with_old_contract_exposure_blocks_roll(tmp_path):
+    session = fixture_schedule().on(MARCH16)  # MESM2026; exposure left on MESH2026
+    gateway = FakeGateway(Observation(_working(202603), int(session.opens_at.timestamp()), 24000))
+
+    async def events(_session):
+        yield replace(gateway.observation)
+
+    result, alerts = _run(tmp_path, [MARCH16], gateway, events)
+    assert result.stopped == "rollover_blocked" and result.sessions == []
