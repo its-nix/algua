@@ -161,3 +161,17 @@ def backtest_ideas() -> None:
     sessions, skipped = load_sessions(DataStore(get_settings().data_dir))
     result = evaluate_ideas(sessions, SPLIT)
     emit(ok({"sessions_loaded": len(sessions), "sessions_skipped": dict(skipped), **result}))
+
+
+@futures_app.command("backtest-search")
+@json_errors
+def backtest_search() -> None:
+    """Backtest the round-2 preregistered intraday MES ideas (train/validation; sealed unread)."""
+    from algua.config.settings import get_settings
+    from algua.data.store import DataStore
+    from algua.futures.continuation_real import SPLIT, load_sessions
+    from algua.futures.intraday_search import evaluate_search
+
+    sessions, skipped = load_sessions(DataStore(get_settings().data_dir))
+    result = evaluate_search(sessions, SPLIT)
+    emit(ok({"sessions_loaded": len(sessions), "sessions_skipped": dict(skipped), **result}))
