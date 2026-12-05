@@ -114,3 +114,32 @@ def test_restart_with_old_contract_exposure_blocks_roll(tmp_path):
 
     result, alerts = _run(tmp_path, [MARCH16], gateway, events)
     assert result.stopped == "rollover_blocked" and result.sessions == []
+
+
+def test_service_crash_alerts_then_raises(tmp_path):
+    import sqlite3
+
+    import pytest
+
+    session = fixture_schedule().on(MARCH13)
+    empty = Snapshot(ACCOUNT, True, {}, (), (), ())
+    gateway = FakeGateway(Observation(empty, int(session.opens_at.timestamp()), 24000))
+    (tmp_path / "journal.sqlite").mkdir()  # journal path unusable: database cannot open
+
+    async def events(_session):
+        yield replace(gateway.observation)
+
+    alerts = []
+
+    async def proposals(bar):
+        return await fixture_replies(bar, tmp_path, None)
+
+    with pytest.raises((OSError, sqlite3.Error)):
+        asyncio.run(
+            serve_sessions(
+                tmp_path / "journal.sqlite", fixture_schedule(), [MARCH13], gateway, events,
+                lambda: int(gateway.observation.at), proposals,
+                alert=lambda kind, detail: alerts.append(kind),
+            )
+        )
+    assert alerts == ["service_error"]

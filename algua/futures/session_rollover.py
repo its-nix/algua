@@ -92,9 +92,14 @@ async def serve_sessions(
                 "rollover_blocked",
                 {"trade_date": day.isoformat(), "to": session.contract.symbol, "detail": str(exc)},
             )
-        result = await serve(
-            path, session, gateway, events_for(session), clock, collect, poll_seconds=poll_seconds
-        )
+        try:
+            result = await serve(
+                path, session, gateway, events_for(session), clock, collect,
+                poll_seconds=poll_seconds,
+            )
+        except Exception as exc:  # crash: page the operator, then let the supervisor restart
+            alert("service_error", {"trade_date": day.isoformat(), "error": repr(exc)[:300]})
+            raise
         summary = _summary(session, result)
         out.sessions.append(summary)
         for source in ("decisions", "observations"):
