@@ -36,9 +36,11 @@ def test_costs_charge_turnover_once_for_a_constant_position():
     p = _panel(n=50)
     w = ev.clean_weights(p, pd.DataFrame({"SPY": 1.0}, index=p.close.index))
     net = ev.net_returns(p, w, "close_to_close")
-    gross = (p.close["SPY"].shift(-1) / p.close["SPY"] - 1).dropna()
+    gross = (w["SPY"] * (p.close["SPY"].shift(-1) / p.close["SPY"] - 1)).dropna()
     diff = (gross - net).round(10)
-    assert diff.iloc[0] == pytest.approx(3e-4) and (diff.iloc[1:] == 0).all()
+    first = int(w["SPY"].to_numpy().nonzero()[0][0])  # liquidity warm-up: 5 bars
+    assert first == 4 and diff.iloc[first] == pytest.approx(3e-4)
+    assert (diff.drop(diff.index[first]) == 0).all()
 
 
 def test_gross_exposure_is_capped_at_one():
@@ -68,7 +70,7 @@ def test_crypto_load_stops_before_sealed_and_long_pays_funding(tmp_path, monkeyp
     raw.mkdir()
     ts = pd.date_range("2024-11-30 20:00", periods=8, freq="h", tz="UTC")
     pd.DataFrame({"ts": ts, "symbol": "BTCUSDT", "open": 100.0, "high": 101.0, "low": 99.0,
-                  "close": 100.0, "quote_volume": 1.0, "taker_buy_quote": 0.5}).to_parquet(
+                  "close": 100.0, "quote_volume": 1e9, "taker_buy_quote": 0.5}).to_parquet(
         raw / "crypto_1h.parquet")
     funding_at = pd.Timestamp("2024-11-30 23:00", tz="UTC")
     pd.DataFrame({"ts": [funding_at], "symbol": "BTCUSDT", "rate": [0.001]}).to_parquet(
