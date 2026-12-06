@@ -24,7 +24,9 @@ from algua.operator.source_selection import (
 )
 from algua.registry.campaign_read import read_campaign_scorecard
 from algua.registry.campaign_selection import menu_from_history
+from algua.registry.db import registry_conn
 from algua.registry.ideas import IdeaRepository
+from algua.registry.inspirations import InspirationRepository
 from algua.registry.read_snapshot import registry_snapshot
 from algua.tracking.bounded_local_read import read_local_file
 
@@ -34,7 +36,10 @@ source_app = typer.Typer()
 @source_app.command("feedback")
 @json_errors
 def feedback(categories: str = typer.Option(..., help="Comma-separated search categories")) -> None:
-    emit(ok(source_feedback(get_settings(), {c.strip() for c in categories.split(",")})))
+    with registry_conn() as conn:
+        result = source_feedback(get_settings(), {c.strip() for c in categories.split(",")},
+                                 notes=InspirationRepository(conn))
+    emit(ok(result))
 
 
 @source_app.command("refill")
@@ -63,7 +68,10 @@ def plan(
     profile = load_research_profile(settings.data_dir)
     if profile is None:
         raise ValueError("source_selection:configured_profile_required")
-    emit(ok(source_plan(settings, profile, code=code, limit=limit, force=force)))
+    with registry_conn() as conn:
+        result = source_plan(settings, profile, notes=InspirationRepository(conn), code=code,
+                             limit=limit, force=force)
+    emit(ok(result))
 
 
 @source_app.command("preflight")

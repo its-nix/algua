@@ -1,13 +1,9 @@
+"""The note FORMAT (validation, URL canonicalisation) and the vault's sources registry.
+
+Storage of the notes themselves (accept/list/mark) moved to the registry in v55; see
+tests/test_registry_inspirations.py."""
 from algua.config.settings import Settings
-from algua.knowledge.inspirations import (
-    accept_new_notes,
-    canonical_url,
-    list_notes,
-    load_note,
-    mark_exhausted,
-    mark_used,
-    validate_note,
-)
+from algua.knowledge.inspirations import canonical_url, read_staged_note, validate_note
 from algua.knowledge.sources_registry import SourcesRegistry
 
 CATS = {"momentum", "mean_reversion"}
@@ -50,74 +46,6 @@ def test_validate_note_reports_every_problem():
             "market: mars"} <= set(problems)
 
 
-def test_accept_new_notes_copies_valid_rejects_invalid_and_records_seen(tmp_path):
-    s = _settings(tmp_path)
-    staged = tmp_path / "wt" / "kb" / "inspirations"
-    staged.mkdir(parents=True)
-    (staged / "2026-09-08-quiet-turnover-drift.md").write_text(GOOD)
-    (staged / "BAD NAME.md").write_text(GOOD)
-    (staged / "2026-09-08-too-big.md").write_text(GOOD + "x" * 20000)
-    seen = tmp_path / "data" / "inspirations-seen.jsonl"
-    out = accept_new_notes(staged_dir=staged, settings=s, seen_path=seen, categories=CATS,
-                           run_stamp="f1", max_notes=10)
-    assert out["accepted"] == ["2026-09-08-quiet-turnover-drift"]
-    reasons = {r["file"]: r["reasons"] for r in out["rejected"]}
-    assert "bad filename" in reasons["BAD NAME.md"][0]
-    assert "too large" in reasons["2026-09-08-too-big.md"][0]
-    assert (s.knowledge_dir / "inspirations" / "2026-09-08-quiet-turnover-drift.md").exists()
-    assert "https://example.com/post?id=7" in seen.read_text() or seen.read_text()  # hash line
-    # second run: same URL is already seen, and the id already exists
-    out2 = accept_new_notes(staged_dir=staged, settings=s, seen_path=seen, categories=CATS,
-                            run_stamp="f2", max_notes=10)
-    assert out2["accepted"] == []
-    assert any("already seen" in r for rej in out2["rejected"] for r in rej["reasons"])
-
-
-def test_accept_new_notes_rejects_dangling_symlink_without_aborting_batch(tmp_path):
-    s = _settings(tmp_path)
-    staged = tmp_path / "staged"
-    staged.mkdir()
-    (staged / "2026-09-08-quiet-turnover-drift.md").write_text(GOOD)
-    dangling = staged / "2026-09-08-dangling-note.md"
-    dangling.symlink_to(staged / "does-not-exist.md")
-    seen = tmp_path / "data" / "inspirations-seen.jsonl"
-
-    out = accept_new_notes(staged_dir=staged, settings=s, seen_path=seen, categories=CATS,
-                           run_stamp="f1", max_notes=10)
-
-    assert out["accepted"] == ["2026-09-08-quiet-turnover-drift"]
-    reasons = {r["file"]: r["reasons"] for r in out["rejected"]}
-    assert reasons["2026-09-08-dangling-note.md"] == ["not a regular file"]
-
-
-def test_accept_new_notes_copies_staged_bytes_exactly(tmp_path):
-    s = _settings(tmp_path)
-    staged = tmp_path / "staged"
-    staged.mkdir()
-    staged_file = staged / "2026-09-08-quiet-turnover-drift.md"
-    staged_file.write_text(GOOD)
-    seen = tmp_path / "data" / "inspirations-seen.jsonl"
-
-    accept_new_notes(staged_dir=staged, settings=s, seen_path=seen, categories=CATS,
-                     run_stamp="f1", max_notes=10)
-
-    vault_file = s.knowledge_dir / "inspirations" / "2026-09-08-quiet-turnover-drift.md"
-    assert vault_file.read_bytes() == staged_file.read_bytes()
-
-
-def test_mark_used_and_exhausted_edit_frontmatter_only(tmp_path):
-    s = _settings(tmp_path)
-    d = s.knowledge_dir / "inspirations"
-    d.mkdir(parents=True)
-    (d / "2026-09-08-quiet-turnover-drift.md").write_text(GOOD)
-    mark_used(s, "2026-09-08-quiet-turnover-drift", idea_id=42)
-    (note,) = list_notes(s, status="used")
-    note_path = (d / note["id"]).with_suffix(".md")
-    assert note["leaps"] == [42] and "quiet ones drift" in note_path.read_text()
-    mark_exhausted(s, "2026-09-08-quiet-turnover-drift")
-    assert list_notes(s, status="exhausted")[0]["leaps"] == [42]
-
-
 def test_sources_registry_yield_and_propose_roundtrip(tmp_path):
     s = _settings(tmp_path)
     path = s.knowledge_dir / "inspirations" / "_sources.yaml"
@@ -141,59 +69,6 @@ def test_sources_registry_yield_and_propose_roundtrip(tmp_path):
 
 BAD_YAML = "---\nid: [unclosed\n  broken: :\n---\nbody\n"
 LIST_FRONTMATTER = "---\n- a\n- b\n---\nbody\n"
-
-
-def test_accept_new_notes_rejects_unparseable_frontmatter_without_aborting_the_batch(tmp_path):
-    # A single malformed staged note used to raise out of accept_new_notes (yaml error, or an
-    # AttributeError on a non-dict frontmatter) and abort the WHOLE batch — every good note the
-    # forage agent wrote alongside it was lost. Each note now fails on its own.
-    s = _settings(tmp_path)
-    staged = tmp_path / "staged"
-    staged.mkdir()
-    (staged / "2026-09-08-quiet-turnover-drift.md").write_text(GOOD)
-    (staged / "2026-09-08-broken-yaml-note.md").write_text(BAD_YAML)
-    (staged / "2026-09-08-list-frontmatter.md").write_text(LIST_FRONTMATTER)
-    seen = tmp_path / "data" / "inspirations-seen.jsonl"
-
-    out = accept_new_notes(staged_dir=staged, settings=s, seen_path=seen, categories=CATS,
-                           run_stamp="f1", max_notes=10)
-
-    assert out["accepted"] == ["2026-09-08-quiet-turnover-drift"]
-    reasons = {r["file"]: r["reasons"] for r in out["rejected"]}
-    assert any("unparseable frontmatter" in r
-               for r in reasons["2026-09-08-broken-yaml-note.md"])
-    assert any("unparseable frontmatter" in r
-               for r in reasons["2026-09-08-list-frontmatter.md"])
-
-
-def test_list_notes_exclude_status(tmp_path):
-    s = _settings(tmp_path)
-    d = s.knowledge_dir / "inspirations"
-    d.mkdir(parents=True)
-    (d / "2026-09-08-quiet-turnover-drift.md").write_text(GOOD)
-    (d / "2026-09-07-spent-note.md").write_text(
-        GOOD.replace("2026-09-08-quiet-turnover-drift", "2026-09-07-spent-note")
-            .replace("status: fresh", "status: exhausted"))
-
-    ids = [n["id"] for n in list_notes(s, exclude_status="exhausted")]
-    assert ids == ["2026-09-08-quiet-turnover-drift"]
-    assert len(list_notes(s)) == 2
-    assert list_notes(s, exclude_status="exhausted", limit=1)[0]["id"] == \
-        "2026-09-08-quiet-turnover-drift"
-
-
-def test_load_note_returns_frontmatter_or_none(tmp_path):
-    s = _settings(tmp_path)
-    d = s.knowledge_dir / "inspirations"
-    d.mkdir(parents=True)
-    (d / "2026-09-08-quiet-turnover-drift.md").write_text(GOOD)
-
-    fm = load_note(s, "2026-09-08-quiet-turnover-drift")
-    assert fm is not None and fm["venue"] == "blog/example" and fm["obscurity"] == "niche"
-    assert load_note(s, "2026-09-08-does-not-exist") is None
-    assert load_note(s, "../escape") is None           # bad id: never raises, never escapes
-    (d / "2026-09-08-broken-yaml-note.md").write_text(BAD_YAML)
-    assert load_note(s, "2026-09-08-broken-yaml-note") is None
 
 
 def test_sources_registry_writes_are_atomic_and_locked(tmp_path):
@@ -246,30 +121,31 @@ def test_validate_note_accepts_human_kind_and_reserved_category_only_for_human()
         fm, stem="2026-11-12-inbox-buy-dips-abc123", categories=CATS)
 
 
-def test_list_notes_puts_human_first_and_filters_source_kind(tmp_path):
-    s = _settings(tmp_path)
-    d = s.knowledge_dir / "inspirations"
-    d.mkdir(parents=True)
-    (d / "2026-11-10-a-paper-note.md").write_text(
-        GOOD.replace("2026-09-08-quiet-turnover-drift", "2026-11-10-a-paper-note"))
-    (d / "2026-11-01-inbox-b-idea.md").write_text(_human("2026-11-01-inbox-b-idea"))
-    assert [n["id"] for n in list_notes(s)] == [
-        "2026-11-01-inbox-b-idea", "2026-11-10-a-paper-note"]
-    assert [n["id"] for n in list_notes(s, source_kind="human")] == ["2026-11-01-inbox-b-idea"]
-
-
-def test_accept_new_notes_rejects_owner_provenance_claims(tmp_path):
+def test_read_staged_note_rejects_owner_provenance_claims(tmp_path):
     # Only `research inbox intake` writes owner notes: a staged (web-derived) note claiming
     # `source_kind: human` or an `inbox_item_id` would let forage hijack an owner's inbox item.
-    s = _settings(tmp_path)
-    staged = tmp_path / "staged"
-    staged.mkdir()
-    (staged / "2026-11-12-inbox-fake-abc123.md").write_text(
-        _human("2026-11-12-inbox-fake-abc123"))
-    (staged / "2026-09-08-quiet-turnover-drift.md").write_text(
-        GOOD.replace("status: fresh", "status: fresh\ninbox_item_id: 1"))
-    out = accept_new_notes(staged_dir=staged, settings=s, seen_path=tmp_path / "seen.jsonl",
-                           categories=CATS, run_stamp="r", max_notes=10)
-    assert out["accepted"] == []
-    assert len(out["rejected"]) == 2 and all(
-        "reserved for inbox intake" in " ".join(r["reasons"]) for r in out["rejected"])
+    fake = tmp_path / "2026-11-12-inbox-fake-abc123.md"
+    fake.write_text(_human("2026-11-12-inbox-fake-abc123"))
+    claim = tmp_path / "2026-09-08-quiet-turnover-drift.md"
+    claim.write_text(GOOD.replace("status: fresh", "status: fresh\ninbox_item_id: 1"))
+    for path in (fake, claim):
+        _, _, reasons = read_staged_note(path, categories=CATS)
+        assert any("reserved for inbox intake" in r for r in reasons)
+
+
+def test_read_staged_note_contains_every_bad_input(tmp_path):
+    good = tmp_path / "2026-09-08-quiet-turnover-drift.md"
+    good.write_text(GOOD)
+    fm, body, reasons = read_staged_note(good, categories=CATS)
+    assert reasons == [] and fm["venue"] == "blog/example" and "quiet ones drift" in body
+    cases = {"BAD NAME.md": (GOOD, "bad filename"),
+             "2026-09-08-too-big.md": (GOOD + "x" * 20000, "too large"),
+             "2026-09-08-broken-yaml-note.md": (BAD_YAML, "unparseable frontmatter"),
+             "2026-09-08-list-frontmatter.md": (LIST_FRONTMATTER, "unparseable frontmatter")}
+    for name, (text, reason) in cases.items():
+        (tmp_path / name).write_text(text)
+        fm, _, reasons = read_staged_note(tmp_path / name, categories=CATS)
+        assert fm is None and reason in reasons[0], name
+    dangling = tmp_path / "2026-09-08-dangling-note.md"
+    dangling.symlink_to(tmp_path / "does-not-exist.md")
+    assert read_staged_note(dangling, categories=CATS)[2] == ["not a regular file"]

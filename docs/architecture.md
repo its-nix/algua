@@ -131,7 +131,7 @@ research database, MLflow instance, execution fork or speculative service split.
 | `risk` | limits, breaches, kill-switch, global halt, peaks, book breaker | cli or live-lane imports |
 | `operator` | the autonomous loop: session gating, merge-back saga, loop health | cli imports |
 | `evaluation` | shared task bodies (`backtest_run`, `sweep_run`) + input resolution, importable by BOTH cli and registry | cli imports |
-| `knowledge` | the Obsidian vault sync; inspirations domain (`algua-kb/inspirations/`), including the owner-Inbox note builder (`inbox_notes`) | imports of cli/registry/backtest/live/execution |
+| `knowledge` | the Obsidian vault sync; the inspiration-note format (validation; notes are stored in the registry `inspirations` table since v55) and the vault sources registry (`algua-kb/inspirations/_sources.yaml`), including the owner-Inbox note builder (`inbox_notes`) | imports of cli/registry/backtest/live/execution |
 | `tracking` | experiment provenance and artifacts; the default MLflow SQLite backend | treating recorded results as promotion authority |
 | `audit` / `observability` | operational events and structured telemetry | granting permissions from runtime evidence |
 | `cli` | typer commands, the JSON envelope, flag resolution | domain logic — extract it |

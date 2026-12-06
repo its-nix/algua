@@ -647,8 +647,8 @@ def test_leap_dry_run_prints_the_material_gate():
     assert out.index("would check material: ") < out.index("would create worktree: ")
 
 
-def test_leap_with_an_empty_vault_exits_zero_and_creates_no_worktree(tmp_path):
-    # --force clears the depth gate; the vault is a fresh empty dir, so the material gate must
+def test_leap_with_an_empty_queue_exits_zero_and_creates_no_worktree(tmp_path):
+    # --force clears the depth gate; the registry queue is empty, so the material gate must
     # stop the run before the flock, the worktree, the uv sync and the codex call.
     runs_before = set((REPO / ".runs").glob("leap-*")) if (REPO / ".runs").exists() else set()
     env = {**os.environ, "ALGUA_KNOWLEDGE_DIR": str(tmp_path / "empty-kb"),
@@ -809,6 +809,16 @@ def test_forage_search_receives_review_feedback_or_visible_read_error(tmp_path, 
     assert result.returncode == 0, result.stderr
     assert "conceptual feedback, not empirical refutations" in result.stdout
     assert ("read_error" if failed else "missing estimator FIXTURE") in result.stdout
+
+
+def test_leap_exports_inspirations_from_the_registry_instead_of_copying_the_vault():
+    src = LEAP.read_text()
+    assert "research inspirations export" in src
+    assert '--dir "${SCRATCH}/kb/inspirations"' in src
+    assert "for item in principles strategies; do" in src
+    assert "for item in inspirations" not in src
+    out = _dry(LEAP, "--max-ideas", "5", "--force")
+    assert "would export inspirations via: uv run algua research inspirations export" in out
 
 
 def test_driver_vault_default_equals_the_settings_default():

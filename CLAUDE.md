@@ -186,14 +186,16 @@ The [Algua KB](algua-kb/README.md) is the source for project knowledge; [its Dri
   critic-refuted ideas, import/reclassify from the leap scratch pool, and roll up the scorecard.
   **Driver-facing** — the research/leap drivers and the merge-back drainer run these against
   authority; an agent never does.
-- `uv run algua research inspirations accept/list/mark-used/mark-exhausted/propose/write-yield` —
-  the forage and leap drivers' vault-side commands over `algua-kb/inspirations/`: accept a foraged
-  inspiration note, list/mark its lifecycle, propose one from a driver, and write the leap yield
-  back to the vault.
+- `uv run algua research inspirations accept/list/mark-used/mark-exhausted/export/import-vault/propose/write-yield`
+  — the forage and leap drivers' commands over the inspirations queue, the registry
+  `inspirations` table (v55): accept a foraged note (validated, then inserted), list/mark its
+  lifecycle (`leaps` is derived from the idea pool's inspiration links), `export --dir` notes as
+  Markdown (leap's scratch copy), and `import-vault` the pre-v55 vault notes once (idempotent,
+  never overwrites). `propose`/`write-yield` still edit the vault's `inspirations/_sources.yaml`.
 - Three timers drive the ideation engine unattended: `algua-research.timer` (every 6h, claims ideas
   and runs the research loop), `algua-leap.timer` (every 2h at `:30`, inspirations → structured
   hypotheses, depth-gated), `algua-forage.timer` (hourly checks at `:05`; its trusted driver bounds
-  actual launches for refill/03:00 UTC refresh, web search → `algua-kb/inspirations/` notes).
+  actual launches for refill/03:00 UTC refresh, web search → notes in the registry queue).
   Source schedules are not proof of installed timer state. A human steers the engine through two files: `.opencode/categories.txt`
   (the ideation category list) and `algua-kb/inspirations/_sources.yaml` (the venue registry).
 - **Owner Inbox and dashboard:** the owner drops ideas into the registry Inbox with
