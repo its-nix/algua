@@ -189,3 +189,14 @@ def backtest_overnight() -> None:
     from algua.futures.overnight_ideas import run
 
     emit(ok(run(DataStore(get_settings().data_dir))))
+
+
+@futures_app.command("backtest-gold")
+@json_errors
+def backtest_gold(
+    raw_dir: Path = typer.Option(..., "--raw-dir", help="Private Databento gold CSV folder."),
+) -> None:
+    """Run the preregistered gold Europe-to-US test (train/validation; sealed unread)."""
+    from algua.futures.gold_research import run
+
+    emit(ok(run(raw_dir)))
