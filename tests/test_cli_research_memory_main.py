@@ -35,7 +35,7 @@ def test_public_memory_commands_preserve_real_fixture_evidence_after_cleanup(cli
         "capture", "--run", run, "--worker-root", str(worker),
         "--worker-exit", "0", "--source-commit", "b" * 40,
     ], capsys)
-    assert code == 0 and captured["receipt"]["reference"].startswith("mlflow:")
+    assert code == 0 and captured["receipt"]["reference"].startswith(f"archive:{run}/")
     code, checked = _invoke([
         "cleanup-check", "--run", run, "--worker-root", str(worker),
     ], capsys)

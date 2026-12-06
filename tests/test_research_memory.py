@@ -6,7 +6,6 @@ import json
 import shutil
 import sqlite3
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
 
 import pytest
 
@@ -37,7 +36,7 @@ def memory_case(tmp_path, request):
     source.parent.mkdir(parents=True)
     with sqlite3.connect(source) as destination:
         authority.backup(destination)
-    archive = LocalResearchArchive(f"sqlite:///{tmp_path / 'tracking.db'}")
+    archive = LocalResearchArchive(tmp_path / "research-archive")
     memory = ResearchMemory(cycle, archive)
     memory.seed(worker)
     yield authority, cycle, worker, source, archive, memory
@@ -61,8 +60,12 @@ def _explore(source: Path) -> list[int]:
 
 
 def _artifact(archive, receipt):
-    uri = archive.client.get_run(receipt["run_id"]).info.artifact_uri
-    return Path(unquote(urlsplit(uri).path)) / "public-evidence.json"
+    return archive.root / receipt["research_cycle_id"] / "public-evidence.json"
+
+
+def _publications(archive) -> list[Path]:
+    """Every file the write-once store holds; one per published cycle, no temporaries."""
+    return sorted(path for path in archive.root.rglob("*") if not path.is_dir())
 
 
 def test_capture_readback_and_cleanup_preserve_negative_variants(memory_case):
@@ -106,7 +109,7 @@ def test_seed_and_capture_are_immutable_and_retryable(memory_case, tmp_path):
     assert json.loads(cycle.path.read_text())["research_memory"]["seed"] == seed
     first = memory.capture(worker, worker_exit=0, source_commit="b" * 40)
     assert memory.capture(worker, worker_exit=0, source_commit="b" * 40) == first
-    assert len(archive.client.search_runs([archive.experiment_id])) == 1
+    assert _publications(archive) == [_artifact(archive, first)]
     other = tmp_path / "different-worker"
     with pytest.raises(ValueError):
         memory.seed(other)
@@ -131,7 +134,7 @@ def test_tracking_publish_without_receipt_recovers_without_duplicate(memory_case
     monkeypatch.setattr(memory, "_append", append)
     receipt = memory.capture(worker, worker_exit=0, source_commit="b" * 40)
     assert memory.cleanup_allowed(worker)
-    assert len(archive.client.search_runs([archive.experiment_id])) == 1
+    assert _publications(archive) == [_artifact(archive, receipt)]
     assert receipt["sha256"]
 
 
@@ -264,7 +267,14 @@ def test_disabled_or_remote_tracking_cannot_admit_cleanup(memory_case, monkeypat
     with pytest.raises(ValueError):
         LocalResearchArchive("https://tracking.invalid")
     with pytest.raises(ValueError):
-        LocalResearchArchive("unused.db", backend="noop")
+        LocalResearchArchive("sqlite:///unused.db")
+    # A read-only (existing-only) archive is the disabled store: it can never admit cleanup.
+    monkeypatch.undo()
+    disabled = ResearchMemory(memory.cycle, LocalResearchArchive(archive.root, existing_only=True))
+    with pytest.raises(ValueError):
+        disabled.capture(worker, worker_exit=0, source_commit="b" * 40)
+    assert not disabled.cleanup_allowed(worker)
+    assert not archive.root.exists()
 
 
 def test_missing_seed_never_imports_inherited_history(memory_case):
@@ -333,15 +343,15 @@ def test_existing_sweep_truncation_is_not_reported_as_complete(memory_case):
     assert coverage["unrecorded_variant_failures"] == "UNKNOWN"
 
 
-@pytest.mark.parametrize("location", ["database", "artifacts", "metadata"])
+@pytest.mark.parametrize("location", ["archive", "nested-archive", "metadata"])
 def test_retention_cannot_delete_its_own_evidence(memory_case, location):
     _, cycle, worker, source, _, _ = memory_case
     _explore(source)
-    disposable = LocalResearchArchive(f"sqlite:///{worker.parent / 'other.db'}")
-    if location == "database":
-        disposable = LocalResearchArchive(f"sqlite:///{worker / 'scratch-tracking.db'}")
-    elif location == "artifacts":
-        disposable.artifact_root = worker / "disposable-artifacts"
+    disposable = LocalResearchArchive(worker.parent / "other-archive")
+    if location == "archive":
+        disposable = LocalResearchArchive(worker / "scratch-archive")
+    elif location == "nested-archive":
+        disposable = LocalResearchArchive(worker / ".funnel-scratch/data/research-archive")
     else:
         destination = worker / "disposable-cycle.json"
         cycle.path.rename(destination)
@@ -351,7 +361,7 @@ def test_retention_cannot_delete_its_own_evidence(memory_case, location):
     with pytest.raises(ValueError):
         memory.capture(worker, worker_exit=0, source_commit="b" * 40)
     assert not memory.cleanup_allowed(worker)
-    assert not disposable.database.exists()
+    assert not disposable.root.exists()
 
 
 def test_actual_sweep_parent_mean_survives_truncated_trial_round_trip(memory_case, monkeypatch):

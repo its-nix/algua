@@ -28,8 +28,8 @@ def interrupted(tmp_path, monkeypatch):
     database = data / "algua.db"
     monkeypatch.setenv("ALGUA_DB_PATH", str(database))
     monkeypatch.setenv("ALGUA_DATA_DIR", str(data))
-    monkeypatch.setenv("ALGUA_TRACKING_BACKEND", "mlflow-sqlite")
-    monkeypatch.setenv("ALGUA_MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'absent-tracking.db'}")
+    monkeypatch.setenv("ALGUA_TRACKING_BACKEND", "noop")
+    monkeypatch.setenv("ALGUA_MLFLOW_TRACKING_URI", "unsupported://must-not-open")
     conn = connect(database)
     migrate(conn)
     add_idea(conn, "SYNTHETIC_FIXTURE opening auction pressure", family="auction")
@@ -93,7 +93,8 @@ def test_prior_recovery_precedes_real_chooser_and_memory_admission(
         assert context["coverage"]["cycles_without_receipt"] == 1
         assert context["evidence_mode"] == "UNVERIFIED_WORKER" and context["authority"] == "none"
         assert checkpoint["request"]["context"]["public_research_memory"] == context
-    assert not (tmp_path / "absent-tracking.db").exists()
+    # No receipt-bearing cycle exists, so no archive is ever created.
+    assert not (data / "research-archive").exists()
 
 
 def test_recovered_attempt_is_not_reoffered_and_empty_pool_is_a_safe_noop(

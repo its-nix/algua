@@ -83,7 +83,7 @@ def select_cycles(menu: dict, *, protocol: str = COMPARISON_SELECTION_PROTOCOL,
             cycle_id, reference = row["run_stamp"], row["evidence_ref"]
             require(isinstance(cycle_id, str), "request_invalid")
             grouped.setdefault(cycle_id, []).append(row)
-            if (isinstance(reference, str) and reference.startswith("mlflow:")
+            if (isinstance(reference, str) and reference.startswith(("mlflow:", "archive:"))
                     and "/public-evidence.json" in reference):
                 require(memory_reference(reference) and re.fullmatch(CYCLE, cycle_id),
                         "receipt_invalid")
@@ -125,8 +125,8 @@ def _wire(raw: bytes) -> dict:
         raise MemoryContextError("worker_result_invalid") from exc
 
 
-def capture_public_memory(menu: dict, *, cycle_directory: Path, tracking_uri: str,
-                          tracking_backend: str, phase: str = "capture") -> dict:
+def capture_public_memory(menu: dict, *, cycle_directory: Path, archive_root: Path,
+                          phase: str = "capture") -> dict:
     """One20s work/result-acceptance deadline; blocking full teardown may overhang it."""
     deadline = time.monotonic() + 20.0
     require(phase in ("capture", "revalidate"), "request_invalid")
@@ -142,7 +142,7 @@ def capture_public_memory(menu: dict, *, cycle_directory: Path, tracking_uri: st
             "selection_protocol": protocol,
             "database": menu["request"]["database"],
             "cycle_directory": str(cycle_directory.resolve()),
-            "tracking_uri": tracking_uri, "tracking_backend": tracking_backend,
+            "archive_root": str(archive_root.resolve()),
             "cycles": cycles, "coverage": coverage,
             "cutoff": max((row["id"] for row in rows), default=0)}
         raw = canonical(request)
@@ -154,7 +154,6 @@ def capture_public_memory(menu: dict, *, cycle_directory: Path, tracking_uri: st
             env = {"PATH": os.defpath, "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "TZ": "UTC",
                 "HOME": scratch, "TMPDIR": scratch, "PYTHONDONTWRITEBYTECODE": "1",
                 "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "NUMBA_NUM_THREADS": "1",
-                "MLFLOW_DISABLE_TELEMETRY": "true",
                 "NUMBA_CACHE_DIR": scratch + "/numba", "MPLCONFIGDIR": scratch + "/mpl",
                 "XDG_CACHE_HOME": scratch + "/cache", "XDG_CONFIG_HOME": scratch + "/config"}
             result = _run_contained(

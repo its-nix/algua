@@ -29,7 +29,7 @@ def admission(memory_case):
     old.finish(phase="completed", worker_exit=0, report=report, evidence_ref=receipt["reference"])
     snapshot = project_snapshot([{"receipt": receipt, "payload": memory.read()}],
         coverage={"candidate_attempts_considered": 1, "candidate_cycles": 1,
-                  "cycles_without_receipt": 0}, cutoff=1, tracking_uri=archive.tracking_uri)
+                  "cycles_without_receipt": 0}, cutoff=1, archive_root=str(archive.root))
     add_idea(authority, "SYNTHETIC_FIXTURE retention hypothesis", family="retention",
         duplicate_of_idea_id=1, source_ref="SYNTHETIC_FIXTURE archived-input-v2",
         override_reason="changed_fields=source_ref; ideas:1 idea_attempts:1; "
@@ -226,7 +226,7 @@ def test_unavailable_snapshot_is_explicit_and_valid(admission):
     response, _, _ = admission
     empty = project_snapshot([], coverage={"candidate_attempts_considered": 0,
         "candidate_cycles": 0, "cycles_without_receipt": 0}, cutoff=0,
-        tracking_uri="sqlite:////fixture-unused-store.db")
+        archive_root="/fixture-unused-archive")
     response["campaign"]["menu"]["request"]["context"]["public_research_memory"] = empty
     reseal(response)
     assert decode(admission)["snapshot"] == empty

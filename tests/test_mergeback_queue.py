@@ -878,8 +878,9 @@ def retained_cleanup(monkeypatch, tmp_path):
     repo = tmp_path / "repo"
     monkeypatch.setenv("ALGUA_DB_PATH", str(repo / "data/algua.db"))
     monkeypatch.setenv("ALGUA_DATA_DIR", str(repo / "data"))
-    monkeypatch.setenv("ALGUA_TRACKING_BACKEND", "mlflow-sqlite")
-    monkeypatch.setenv("ALGUA_MLFLOW_TRACKING_URI", f"sqlite:///{repo / 'tracking.db'}")
+    # The retained archive is <ALGUA_DATA_DIR>/research-archive; tracking cannot redirect it.
+    monkeypatch.setenv("ALGUA_TRACKING_BACKEND", "noop")
+    monkeypatch.setenv("ALGUA_MLFLOW_TRACKING_URI", "unsupported://must-not-open")
     return prepare_memory
 
 

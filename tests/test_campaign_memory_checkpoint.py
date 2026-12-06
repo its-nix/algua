@@ -104,13 +104,13 @@ def test_large_completed_checkpoint_is_readable_by_bounded_consumers(memory_case
     database = authority.execute('PRAGMA database_list').fetchone()[2]
     if adapter == 'index':
         result = read_retained_research(cycle.cycle_id, database=Path(database),
-            data_dir=cycle.directory.parent, tracking_uri=archive.tracking_uri,
-            tracking_backend='mlflow-sqlite')
+            data_dir=cycle.directory.parent)
+        assert archive.root == cycle.directory.parent / 'research-archive'
         assert len(result['evaluations']) == 4
     else:
         result = read_batch({'schema_version': 'campaign-public-memory-request/v1',
             'phase': 'capture', 'database': database, 'cycle_directory': str(cycle.directory),
-            'tracking_uri': archive.tracking_uri, 'tracking_backend': 'mlflow-sqlite',
+            'archive_root': str(archive.root),
             'cutoff': 1, 'cycles': [{'research_cycle_id': cycle.cycle_id,
                 'evidence_ref': receipt['reference'], 'attempts': [
                     {'evidence_id': 'idea_attempts:1', 'idea_id': 1}]}],

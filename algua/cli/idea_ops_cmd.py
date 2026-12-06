@@ -37,6 +37,7 @@ from algua.registry.idea_scorecard import scorecard as _scorecard
 from algua.registry.ideas import IdeaRepository
 from algua.registry.store import SqliteStrategyRepository
 from algua.research.categories import load_categories
+from algua.tracking.research_archive import research_archive_root
 
 
 def _critic_rows(critic_file: Path) -> tuple[list[dict], int]:
@@ -107,8 +108,7 @@ def cycle_start(
         if public_memory_context:
             args["context"], captured_menu = prepare_memory_context(
                 cycle, request=args, manual=campaign is not None, choose=choose,
-                tracking_uri=s.mlflow_tracking_uri, tracking_backend=s.tracking_backend,
-                choice_directory=choice_dir)
+                archive_root=research_archive_root(s.data_dir), choice_directory=choice_dir)
         if menu_only:
             return emit(ok({"menu": captured_menu if captured_menu is not None
                             else cycle.campaign_menu(**args)}))
@@ -124,8 +124,7 @@ def cycle_start(
             if public_memory_context:
                 assert captured_menu is not None
                 repeated = revalidate_memory_context(
-                    cycle, captured_menu, tracking_uri=s.mlflow_tracking_uri,
-                    tracking_backend=s.tracking_backend)
+                    cycle, captured_menu, archive_root=research_archive_root(s.data_dir))
             args["context"] = _cycle_context(s.data_dir)
             if public_memory_context:
                 args["context"]["public_research_memory"] = repeated

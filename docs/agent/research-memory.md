@@ -1,10 +1,18 @@
 # Public experiment retention before research cleanup
 
-This bounded increment retains operational research evidence in the configured local MLflow
-SQLite store. It neither imports worker registry rows nor changes gate, search-count, lifecycle,
-approval or economic authority. Archives are labelled `UNVERIFIED_WORKER`, `authority=none`.
-MLflow artifacts remain mutable operational evidence; their SHA receipt detects subsequent
-changes. They must never become promotion authority.
+This bounded increment retains operational research evidence in a local, write-once file
+archive at `<data_dir>/research-archive/<cycle>/public-evidence.json`. It neither imports worker
+registry rows nor changes gate, search-count, lifecycle, approval or economic authority. Archives
+are labelled `UNVERIFIED_WORKER`, `authority=none`. Each file is published with an atomic
+hard-link (never replaced) and its SHA-256 receipt detects any later change. It must never become
+promotion authority. MLflow is not involved: the archive works with the optional `mlflow` extra
+uninstalled.
+
+Archives retained before this change live in MLflow (`mlflow:` receipts). Run
+`research memory migrate-archive --mlflow-db PATH` once: it reads the MLflow store read-only,
+verifies each artifact's SHA-256 and envelope, and copies it into the file archive. Old `mlflow:`
+receipts then resolve by cycle and SHA-256 against the file archive. The MLflow store is never
+modified, so it remains the rollback copy until parity is confirmed.
 
 The implemented modules are `operator/research_memory.py`,
 `operator/research_memory_projection.py`, `tracking/research_archive.py` and the shared
@@ -22,9 +30,9 @@ the existing trusted cleanup callers require a successful fresh `cleanup-check` 
    `capture(worker_root, worker_exit=actual_exit, source_commit=actual_commit)`. The bounded
    snapshot verifies the inherited run prefix before excluding its IDs. A registry reset,
    deletion, mutation or reused ID refuses capture rather than masquerading as zero experiments.
-3. Capture publishes canonical JSON, reads the actual MLflow artifact, verifies its SHA and
-   content, and only then appends an immutable receipt. A retry after publication but before the
-   receipt recovers the same MLflow run; a different payload for the cycle refuses replacement.
+3. Capture publishes canonical JSON, reads the stored file back, verifies its SHA and content,
+   and only then appends an immutable receipt. A retry after publication but before the receipt
+   finds the identical file; a different payload for the cycle refuses replacement.
 4. Pass `receipt['reference']` through the existing cycle finish `evidence_ref`. This supplies
    provenance for an attempt outcome without granting the evidence any decision authority.
 5. Immediately before any removal, under the caller's existing worker/queue serialization,
@@ -32,9 +40,8 @@ the existing trusted cleanup callers require a successful fresh `cleanup-check` 
    receipt and seed, and compares a fresh public snapshot with the archived payload. A metadata
    boolean or the existence of a receipt is insufficient. Any uncertainty retains the source.
 
-The cycle metadata, MLflow database and artifact root must resolve outside the disposable worker.
-Only a configured local `mlflow-sqlite` backend is supported. Disabled, remote, incompatible or
-unavailable tracking refuses cleanup. Archiving failure is an operational failure, never an
+The cycle metadata and archive root must resolve outside the disposable worker. A missing,
+changed or unreadable archive file refuses cleanup. Archiving failure is an operational failure, never an
 economic rejection of the hypothesis. Missing seed checkpoints cannot be reconstructed after
 the worker has run: retain those legacy worktrees for an explicit recovery decision.
 
@@ -77,7 +84,7 @@ The namespace-specific allowance makes the existing 8,086-byte two-sleeve pilot 
 by size inside the unchanged 24 KiB context. Earlier records and final whole-tail trimming still
 determine inclusion; no metric controls selection and no per-idea result attribution is inferred.
 
-No raw registry, MLflow or knowledge-vault blobs, claim credentials, gate rows, holdout metrics,
+No raw registry, tracking-store or knowledge-vault blobs, claim credentials, gate rows, holdout metrics,
 private result diagnostics or unknown overflow values are archived. Inherited rows contribute
 only a bounded checkpoint digest/count, never a row export. The digest covers inherited run rows
 and their known public sweep overflow; it supplies continuity evidence, never authority.
@@ -129,7 +136,7 @@ These are semantic anchors in the existing driver; line numbers move with root c
 | --- | --- |
 | `run-research-loop.sh`, authority DB and tracking configuration capture | Preserve the authority tracking URI before worker scratch environment overrides. Construct this archive only from that trusted configuration. |
 | Successful scratch DB backup, before worker launch and after cycle context verification | Seed the actual copied registry once. A failed seed prevents launch; do not mint a later watermark. |
-| Worker result and trusted authored-files commit, before `record_outcomes` | Preserve the actual worker exit separately from postprocessing status. Capture/readback with that exit and result commit; supply the MLflow reference to cycle finish. Retention failure records `driver_failed`, exits nonzero, keeps scratch and publishes no completed success/candidates. |
+| Worker result and trusted authored-files commit, before `record_outcomes` | Preserve the actual worker exit separately from postprocessing status. Capture/readback with that exit and result commit; supply the archive reference to cycle finish. Retention failure records `driver_failed`, exits nonzero, keeps scratch and publishes no completed success/candidates. |
 | `cleanup_setup` EXIT trap | If a scratch source exists, require verified retention before removal. A setup failure before a valid seed/source must retain any possibly meaningful scratch; claims still reconcile through the existing controller. |
 | Zero-candidate reclaim | Revalidate the stored artifact and current source immediately before both `git worktree remove` and its recursive-delete fallback. |
 | Mtime backstop, modern `.runs/<stamp>` and legacy sibling worktrees | Load the original cycle/checkpoint and revalidate. Missing, stale, changed or corrupt archive/metadata means retain. Never synthesize a seed or receipt. |
@@ -151,12 +158,12 @@ uv run algua research memory cleanup-check --run ID --worker-root PATH
 
 `cleanup-check` exits zero only after actual archive/source verification and model-retention
 admission; refusals emit JSON with `ok: false`, a retain-worktree error and nonzero exit. The driver invokes these
-commands from the main CWD with authority DB/data/tracking values captured before scratch
+commands from the main CWD with authority DB/data values captured before scratch
 exports; worker environment and `.env` files never supply their routing. Both supported cleanup
 layouts must resolve exactly to the cycle's expected modern or legacy worktree path.
 
 Acceptance evidence uses synthetic fixture databases with actual SQLite/WAL snapshots, the
-actual run recorder (including capped sweep children), and actual local MLflow publication and
+actual run recorder (including capped sweep children), and actual archive publication and
 readback. It covers negative results, inherited exclusion, reset/reused IDs, privacy sentinels,
 publication/metadata crashes, retry identity, corrupt/missing/changed artifacts and source,
 unsupported schemas/inputs and resource bounds. No fixture result is market evidence.
@@ -258,15 +265,10 @@ guarantee or a strategy sandbox.
 Artifact and checkpoint reads preflight a nonblocking, no-follow regular-file descriptor before
 materializing content. They read capped chunks up to the captured size, verify file/path change
 stamps and reject oversized, changed, symlink, special-file or unsupported locations. There is
-no MLflow whole-file download/copy or cap-plus-one body read. The selected store, experiment,
-run, receipt tags, SHA, envelope, original seed and controller context are verified. Lookup
-creates no missing store, experiment or run; publication remains a separate producer operation.
-
-MLflow metadata lookup uses a private DB/WAL snapshot to avoid source-side SQLite SHM writes,
-with a 128 MiB source-size preflight ceiling per lookup and a five-second SQL query deadline.
-Those are distinct from strict artifact/checkpoint read-byte limits: concurrent database growth
-can increase copy I/O before the change check refuses. The outer batch deadline includes that
-work. No claim is made that all filesystem/database/kernel I/O fits the 32 MiB artifact budget.
+no whole-file copy or cap-plus-one body read. The selected archive root, cycle, receipt, SHA,
+envelope, original seed and controller context are verified. Lookup creates no missing archive
+directory or file; publication remains a separate producer operation. The outer batch deadline
+includes that work. No claim is made that all filesystem/database/kernel I/O fits the 32 MiB artifact budget.
 
 After choosing, the selected receipts and deterministic context must match the captured snapshot
 before the existing controller/CAS admits claims. The exact five-field choice grammar, offered

@@ -1,4 +1,4 @@
-"""Operative retention adapters with real SQLite/MLflow/git and explicit fixture workers.
+"""Operative retention adapters with real SQLite/file archive/git and explicit fixture workers.
 
 These are integration fixtures, never model calls or autonomous-cycle acceptance evidence.
 """
@@ -14,7 +14,6 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
 
 import pytest
 
@@ -22,7 +21,7 @@ from algua.operator.research_cycle import CycleLimits, ResearchCycle
 from algua.operator.research_memory import ResearchMemory
 from algua.registry.db import connect, migrate
 from algua.registry.store import SqliteStrategyRepository
-from algua.tracking.research_archive import LocalResearchArchive
+from algua.tracking.research_archive import LocalResearchArchive, research_archive_root
 from tests.campaign_fixtures import add_idea
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,7 +50,7 @@ def prepare_memory(repo, worker, *, stamp=STAMP, claimed=False, retained=True):
     source.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(source) as destination:
         conn.backup(destination)
-    archive = LocalResearchArchive(f"sqlite:///{repo / 'tracking.db'}")
+    archive = LocalResearchArchive(research_archive_root(data))
     memory = ResearchMemory(cycle, archive)
     if retained:
         memory.seed(worker)
@@ -133,15 +132,15 @@ def driver_memory(tmp_path, monkeypatch, request):
                                        retained=getattr(request, "param", None) != "fresh")
     monkeypatch.setenv("ALGUA_DB_PATH", str(repo / "data/algua.db"))
     monkeypatch.setenv("ALGUA_DATA_DIR", str(repo / "data"))
-    monkeypatch.setenv("ALGUA_TRACKING_BACKEND", "mlflow-sqlite")
-    monkeypatch.setenv("ALGUA_MLFLOW_TRACKING_URI", f"sqlite:///{repo / 'tracking.db'}")
+    # Tracking settings are irrelevant to the archive (<data>/research-archive).
+    monkeypatch.setenv("ALGUA_TRACKING_BACKEND", "noop")
+    monkeypatch.setenv("ALGUA_MLFLOW_TRACKING_URI", "unsupported://must-not-open")
     return repo, worker, metadata, archive
 
 
 def _artifact(metadata, archive):
     receipt = json.loads(metadata.read_text())["research_memory"]["receipt"]
-    uri = archive.client.get_run(receipt["run_id"]).info.artifact_uri
-    return Path(unquote(urlsplit(uri).path)) / "public-evidence.json"
+    return archive.root / receipt["research_cycle_id"] / "public-evidence.json"
 
 
 def _function(text, name, end):
@@ -165,8 +164,7 @@ def _preamble(repo, worker):
         "REPO_ROOT": str(repo), "RUNS_DIR": str(repo / ".runs"), "WORKTREE": str(worker),
         "STAMP": STAMP, "FINAL_BRANCH": f"research-run/{STAMP}",
         "DIGEST_BRANCH": f"research-run/{STAMP}", "AUTH_DB": str(repo / "data/algua.db"),
-        "AUTH_DATA_DIR": str(repo / "data"), "AUTH_TRACKING_BACKEND": "mlflow-sqlite",
-        "AUTH_TRACKING_URI": f"sqlite:///{repo / 'tracking.db'}", "N_ENQUEUED": "0",
+        "AUTH_DATA_DIR": str(repo / "data"), "N_ENQUEUED": "0",
         "RETENTION_DAYS": "7", "PYTHON": sys.executable,
         "AUTH_DIGEST": str(repo / "data/digest.jsonl"),
         "AUTH_QUEUE": str(repo / "data/queue.json"),
@@ -279,7 +277,8 @@ def test_zero_candidate_path_refuses_other_unverified_states(driver_memory, faul
                  text.index('\necho\necho "Done. Review')]
     command = _preamble(repo, worker)
     if fault == "bad-config":
-        command += 'AUTH_TRACKING_BACKEND=noop\n'
+        # The memory CLI finds checkpoint and archive only through the authority data dir.
+        command += f'AUTH_DATA_DIR={shlex.quote(str(repo / "wrong-data"))}\n'
 
     result = _bash(command + block, repo)
 
@@ -507,7 +506,7 @@ def test_actual_seed_worker_capture_finish_cleanup_and_show(
         else:
             assert evaluation["metrics"]["total_return_is"] == -0.2
         assert payload["authority"] == "none"
-        assert attempt["evidence_ref"].startswith("mlflow:")
+        assert attempt["evidence_ref"].startswith(f"archive:{STAMP}/public-evidence.json#")
         assert attempt["outcome"] == ("sweep_unstable" if worker_exit == 0 else "run_error")
         assert digest["exit_code"] == worker_exit
     assert not (repo / "data/queue.json").exists()

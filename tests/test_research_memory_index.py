@@ -16,6 +16,10 @@ from tests.campaign_fixtures import add_idea
 REFERENCE = "mlflow:legacy-run/public-evidence.json#sha256=" + "a" * 64
 
 
+def archive_ref(cycle):
+    return f"archive:{cycle}/public-evidence.json#sha256=" + "c" * 64
+
+
 def terminal(conn, title, run, reference=REFERENCE):
     idea = add_idea(conn, title)
     repository = IdeaAttemptsRepository(conn)
@@ -81,6 +85,8 @@ def test_missing_or_incompatible_database_is_not_created_or_migrated(tmp_path):
 @pytest.mark.parametrize("run,reference", [
     ("../escape", REFERENCE),
     ("valid-cycle", "mlflow:bad/public-evidence.json#sha256=bad"),
+    ("valid-cycle", "archive:valid-cycle/public-evidence.json#sha256=bad"),
+    ("valid-cycle", "archive:../escape/public-evidence.json#sha256=" + "c" * 64),
 ])
 def test_malformed_matching_metadata_refuses_whole_index(tmp_path, run, reference):
     database = tmp_path / "authority.db"
@@ -97,4 +103,20 @@ def test_empty_registry_is_a_successful_empty_index(tmp_path):
     conn = connect(database)
     migrate(conn)
     assert list_retained_research(database)["attempts"] == []
+    conn.close()
+
+
+def test_archive_and_legacy_mlflow_references_are_listed_together_newest_first(tmp_path):
+    """New ``archive:`` receipts and immutable legacy ``mlflow:`` evidence_refs share one index."""
+    database = tmp_path / "authority.db"
+    conn = connect(database)
+    migrate(conn)
+    terminal(conn, "legacy", "cycle-legacy")
+    terminal(conn, "migrated", "cycle-new", archive_ref("cycle-new"))
+    terminal(conn, "report-only", "cycle-report", "legacy-note")
+    payload = list_retained_research(database, limit=5)
+    assert payload["count"] == 2 and payload["has_more"] is False
+    assert [(row["research_cycle_id"], row["archive_reference"])
+            for row in payload["attempts"]] == [
+        ("cycle-new", archive_ref("cycle-new")), ("cycle-legacy", REFERENCE)]
     conn.close()

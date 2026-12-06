@@ -74,7 +74,7 @@ class ResearchMemory:
     def _payload(self, worker_root: Path, *, worker_exit: int,
                  source_commit: str) -> dict[str, Any]:
         if any(path.resolve().is_relative_to(worker_root.resolve()) for path in (
-            self.cycle.path, self.archive.database, self.archive.artifact_root,
+            self.cycle.path, self.archive.root,
         )):
             raise ValueError("research memory must survive outside the disposable worker")
         if type(worker_exit) is not int or not -255 <= worker_exit <= 255:
