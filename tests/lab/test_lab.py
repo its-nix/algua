@@ -68,7 +68,7 @@ def test_crypto_load_stops_before_sealed_and_long_pays_funding(tmp_path, monkeyp
     data._load_full.cache_clear()
     raw = tmp_path / "raw"
     raw.mkdir()
-    ts = pd.date_range("2024-11-30 20:00", periods=8, freq="h", tz="UTC")
+    ts = pd.date_range("2024-11-30 16:00", periods=12, freq="h", tz="UTC")
     pd.DataFrame({"ts": ts, "symbol": "BTCUSDT", "open": 100.0, "high": 101.0, "low": 99.0,
                   "close": 100.0, "quote_volume": 1e9, "taker_buy_quote": 0.5}).to_parquet(
         raw / "crypto_1h.parquet")
@@ -82,7 +82,7 @@ def test_crypto_load_stops_before_sealed_and_long_pays_funding(tmp_path, monkeyp
     w = ev.clean_weights(p, pd.DataFrame({"BTCUSDT": 1.0}, index=p.close.index))
     net = ev.net_returns(p, w, "close_to_close", cost_mult=0)
     assert net.loc[pd.Timestamp("2024-11-30 21:00", tz="UTC")] == pytest.approx(-0.001)
-    assert len(data.load("crypto_1h", sealed=True).close) == 8
+    assert len(data.load("crypto_1h", sealed=True).close) == 12
     data._load_full.cache_clear()
 
 
