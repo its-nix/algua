@@ -230,7 +230,8 @@ def _load_full(name: str, sealed: bool = False) -> Panel:
         idx = pd.read_parquet(raw / "indexes.parquet")
         idx.index = pd.DatetimeIndex(idx.index).tz_localize("UTC")
         index = frames["close"].index
-        extra = {"index": idx.reindex(index).ffill(), "fred": _fred_on(index, sealed)}
+        # CBOE indexes close at 16:15 ET, after the 16:00 ETF close: lag one bar.
+        extra = {"index": idx.reindex(index).ffill().shift(1), "fred": _fred_on(index, sealed)}
         return Panel(name, extra=extra, **frames)
     long = pd.read_parquet(raw / "crypto_1h.parquet")
     long["volume"] = long["quote_volume"]
