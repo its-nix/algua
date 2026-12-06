@@ -19,6 +19,30 @@ current statement.
 > 4. **You may never put a strategy or desk live.** Real money always requires the owner's signed
 >    package (§12).
 
+> **Owner research mandate (2026-12-06) — overrides any narrower research scope below.**
+> Profit is the objective; MES-only intraday research produced no edge in about 90 variants, and the
+> funnel was narrow by construction rather than by evidence. From now on:
+> 1. **Research is not restricted** to MES, intraday, gold, crypto or funded-account compatibility.
+>    Any market, instrument, horizon or method (statistical, ML, agentic) may be researched. Judge
+>    each by its economic potential, accessibility, cost, scalability and fit to our capital.
+> 2. **Execution constraints apply at deployment, not at research.** Flat-by-end-of-day, IBKR and
+>    funded-account rules decide where a qualified edge can trade, not what may be studied. A
+>    qualified edge in a market we can't yet trade justifies building its execution path.
+> 3. **Throughput is a first-class goal.** One hypothesis is one small file in the research lab
+>    (`docs/research/lab.md`), scored by one honest evaluator; parallel agents on heterogeneous
+>    models generate and test genuinely distinct mechanisms continuously.
+> 4. **Validation stays ruthless.** Every variant and neighbour is a counted trial (deflated Sharpe on
+>    the global count). Costs, cost stress, look-ahead detection, placebo controls, benchmark alpha,
+>    plateau and validation checks apply. The latest two years stay sealed, judged once per survivor
+>    after independent review.
+> 5. **Agents own research decisions** within approved budgets: choose markets and families, run
+>    campaigns, drop dead directions, expand promising ones and improve the harness where it is the
+>    bottleneck. Escalate only spending beyond approved limits, credentials, material financial
+>    exposure or irreversible external actions. Paper trading is autonomous; real money still
+>    requires the owner's signed approval.
+> 6. **Measure outcomes:** distinct hypotheses tested, breadth covered, cost per experiment,
+>    validated knowledge, survivors of independent validation, out-of-sample and paper profit.
+
 ---
 
 ## 1. North star
@@ -240,7 +264,7 @@ facts rather than tracked separately.
 
 ## 8. Markets and data
 
-- **Instruments:** CME micro futures. Version 1 trades **MES only**; MNQ, M2K, MYM, MGC, MCL and micro
+- **Instruments (execution):** CME micro futures. Version 1 *executes* **MES only** (research scope: see the 2026-12-06 mandate); MNQ, M2K, MYM, MGC, MCL and micro
   rates/FX follow. MES/MNQ/MYM/M2K are close to one bet (MES and MNQ move together ~90% of the time);
   breadth comes from rates, metals, energy, FX and distinct mechanisms. **After version 1**, one
   economically different market (rates, gold or oil) is admitted to research and paper observation
@@ -538,7 +562,7 @@ entries. Seed from the Algovibes review: the Zarattini/Aziz/Barbon (2024) noise-
 (survived its random-direction control on NQ only, 1,564 trades, 41% win rate; failed on S&P, Dow and
 Russell; profit concentrated in a few days, so it must pass deletion survival; its −$3,601 drawdown on one
 micro would breach a $2,000 funded trailing limit), retested on **MES research windows only**, with a
-daily-stop variant. Other markets wait until after version 1.
+daily-stop variant. (Superseded 2026-12-06: research now spans all markets through the lab.)
 
 **Agent runtime:** research agents run through OpenCode via the single invocation seam
 (`.opencode/scripts/run_agent.sh`); the owner steers through the category list and the source registry.
