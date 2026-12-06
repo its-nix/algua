@@ -161,7 +161,7 @@ search hit carries gate, qualification or trading authority.
 | `risk` | limits, breaches, kill-switch, global halt, peaks, book breaker | cli or live-lane imports |
 | `operator` | the autonomous loop: session gating, merge-back saga, loop health | cli imports |
 | `evaluation` | shared task bodies (`backtest_run`, `sweep_run`) + input resolution, importable by BOTH cli and registry | cli imports |
-| `knowledge` | pure Markdown parsing/rendering: the optional Obsidian export (`strategy doc`), the one-shot vault importers (`vault_import`), inspiration note format and the owner-Inbox note builder (`inbox_notes`) | imports of cli/registry/backtest/live/execution; anything research or trading reads back |
+| `knowledge` | pure Markdown parsing/rendering: the optional Obsidian export (`strategy doc`), the one-shot vault importers (`vault_import`), the inspiration-note format (validation; notes live in the registry `inspirations` table) and the sources registry (`algua-kb/inspirations/_sources.yaml`), and the owner-Inbox note builder (`inbox_notes`) | imports of cli/registry/backtest/live/execution; anything research or trading reads back |
 | `tracking` | the `ExperimentTracker` seam (optional MLflow backend behind `--track`) and the hash-verified research-memory file archive (`research_archive`) | treating recorded results as promotion authority; making ordinary research depend on MLflow |
 | `audit` / `observability` | operational events and structured telemetry | granting permissions from runtime evidence |
 | `cli` | typer commands, the JSON envelope, flag resolution | domain logic — extract it |

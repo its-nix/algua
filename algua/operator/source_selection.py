@@ -7,10 +7,11 @@ import json
 from pathlib import Path
 
 from algua.config.settings import Settings
-from algua.knowledge.inspirations import NOTE_ID_RE, inspirations_dir, parse_note
+from algua.knowledge.inspirations import NOTE_ID_RE
 from algua.operator.research_memory_checkpoint import canonical, strict_json
 from algua.operator.source_recipe import assess_recipe
 from algua.primitives.atomic_io import write_bytes_durable
+from algua.registry.inspirations import InspirationRepository
 from algua.tracking.bounded_local_read import read_local_file
 
 
@@ -62,22 +63,19 @@ def _state(directory: Path) -> dict:
 
 
 def source_plan(
-    settings: Settings, profile: dict, *, code: str | None = None, limit: int = 3,
-    force: bool = False
+    settings: Settings, profile: dict, *, notes: InspirationRepository, code: str | None = None,
+    limit: int = 3, force: bool = False
 ) -> dict:
     if type(limit) is not int or not 1 <= limit <= 3:
         raise ValueError("source_selection:invalid_limit")
     progress = _state(settings.data_dir)
     environment = _digest({"profile": profile, "capabilities": code or capability_fingerprint()})
     rows = []
-    folder = inspirations_dir(settings)
-    paths = sorted(folder.glob("*.md"), reverse=True)
-    for path in [p for p in paths if NOTE_ID_RE.fullmatch(p.stem)][:200]:
-        identity = path.stem
-        raw = read_local_file(path, root=folder.parent.absolute(), max_bytes=16384)
-        frontmatter, body = parse_note(raw.decode())
-        if frontmatter.get("id") != identity:
-            raise ValueError("source_selection:note_identity_mismatch")
+    # The 200 newest notes (exhausted ones included in that window, then skipped).
+    newest: list[tuple[dict, str]] = sorted(
+        notes.list_with_body(), key=lambda n: str(n[0]["id"]), reverse=True)[:200]
+    for frontmatter, body in newest:
+        identity = str(frontmatter["id"])
         if frontmatter.get("status") == "exhausted":
             continue
         frontmatter = json.loads(json.dumps(frontmatter, default=str))
@@ -142,17 +140,15 @@ def source_plan(
     }
 
 
-def source_feedback(settings: Settings, categories: set[str]) -> dict:
+def source_feedback(settings: Settings, categories: set[str], *,
+                    notes: InspirationRepository) -> dict:
     """Bounded prior review gaps for the next search, never an empirical verdict or veto."""
     state = _state(settings.data_dir)
-    folder = inspirations_dir(settings)
     reviews = []
     for identity in sorted(state, reverse=True):
-        path = folder / f"{identity}.md"
-        if not path.exists() and not path.is_symlink():
+        metadata = notes.get(identity)
+        if metadata is None:
             continue
-        raw = read_local_file(path, root=folder.parent.absolute(), max_bytes=16384)
-        metadata, _ = parse_note(raw.decode())
         if metadata.get("category") not in categories:
             continue
         reviews.append({"source_id": identity, "category": metadata["category"],

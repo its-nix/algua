@@ -266,7 +266,7 @@ def import_(
                 seeded_max_id = auth.execute(
                     "SELECT COALESCE(MAX(id),0) FROM ideas").fetchone()[0]
             result = ({"imported": [], "skipped": []} if critic_only else
-                      import_ideas(auth, scratch, settings=s, categories=categories,
+                      import_ideas(auth, scratch, categories=categories,
                                    run_stamp=run, max_new=max_new, ceiling=ceiling,
                                    seeded_max_id=seeded_max_id))
             critic_rows, critic_errors = 0, 0

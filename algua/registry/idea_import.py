@@ -8,7 +8,8 @@ check, one BEGIN IMMEDIATE per row. `import_critic_rejections`: DB-only negative
 EVERY field crossing this seam is MODEL OUTPUT written into a scratch DB the agent owns, so this
 module is where it stops being trusted: the category must be in the human's
 `.opencode/categories.txt`
-vocabulary, each inspiration link's `venue`/`obscurity` is re-derived from the vault note itself
+vocabulary, each inspiration link's `venue`/`obscurity` is re-derived from the registry's
+`inspirations` row itself
 (the agent's own labels are discarded), and every free-text field is length-capped.
 """
 from __future__ import annotations
@@ -16,11 +17,10 @@ from __future__ import annotations
 import sqlite3
 from datetime import UTC, datetime
 
-from algua.config.settings import Settings
 from algua.contracts.idea import Idea, IdeaStatus, Obscurity
-from algua.knowledge.inspirations import load_note
 from algua.registry.idea_eligibility import idea_eligibility
 from algua.registry.ideas import IdeaRepository, InspirationLink
+from algua.registry.inspirations import InspirationRepository
 from algua.registry.negative_results import record_negative_result
 
 #: Per-field character budgets for imported free text. A field over its limit is TRUNCATED with a
@@ -53,9 +53,10 @@ def _oversized(idea: Idea) -> bool:
     return any(len(t) > MAX_TAG * ABSURD_FACTOR for t in idea.tags)
 
 
-def _resolve_links(settings: Settings, links: list[InspirationLink]
+def _resolve_links(auth: sqlite3.Connection, links: list[InspirationLink]
                    ) -> tuple[list[InspirationLink], list[str]]:
-    """Re-derive each link's venue/obscurity from its vault note; drop links with no readable note.
+    """Re-derive each link's venue/obscurity from its authority `inspirations` row; drop links
+    with no such row.
 
     The agent supplied `id|venue|obscurity` itself, and those two fields feed the per-venue yield
     scorecard that steers future foraging — trusting them would let a mislabeled `rare` inflate a
@@ -64,8 +65,9 @@ def _resolve_links(settings: Settings, links: list[InspirationLink]
     """
     kept: list[InspirationLink] = []
     dropped: list[str] = []
+    notes = InspirationRepository(auth)
     for link in links:
-        fm = load_note(settings, link.inspiration_id)
+        fm = notes.get(link.inspiration_id)
         venue = str((fm or {}).get("venue") or "")
         raw_obscurity = str((fm or {}).get("obscurity") or "")
         if not fm or not venue or raw_obscurity not in {o.value for o in Obscurity}:
@@ -75,7 +77,7 @@ def _resolve_links(settings: Settings, links: list[InspirationLink]
     return kept, dropped
 
 
-def import_ideas(auth: sqlite3.Connection, scratch: sqlite3.Connection, *, settings: Settings,
+def import_ideas(auth: sqlite3.Connection, scratch: sqlite3.Connection, *,
                  categories: set[str], run_stamp: str, max_new: int, ceiling: int,
                  seeded_max_id: int) -> dict:
     if auth.in_transaction:
@@ -96,7 +98,7 @@ def import_ideas(auth: sqlite3.Connection, scratch: sqlite3.Connection, *, setti
         if _oversized(idea):
             skipped.append({"scratch_id": idea.id, "reason": "oversized"})
             continue
-        links, dropped = _resolve_links(settings, src.inspirations_of(idea.id))
+        links, dropped = _resolve_links(auth, src.inspirations_of(idea.id))
         source_note = idea.source_note
         if dropped:
             marker = f"dropped_links: {','.join(dropped)}"

@@ -80,6 +80,38 @@ def _run(*args):
     return runner.invoke(app, ["research", "inspirations", *args])
 
 
+def _seed(*texts):
+    """Insert notes straight into the registry queue (what `accept` / intake would have done)."""
+    from algua.knowledge.frontmatter import parse_doc
+    from algua.registry.db import registry_conn
+    from algua.registry.inspirations import InspirationRepository
+    with registry_conn() as conn:
+        for text in texts:
+            InspirationRepository(conn).insert(*parse_doc(text))
+
+
+def _link(note_id, title="quiet turnover drift idea"):
+    """An idea in the pool that leapt from `note_id` (what `research idea import` records)."""
+    from algua.contracts.idea import (
+        DataCapability,
+        Horizon,
+        IdeaStatus,
+        Market,
+        Obscurity,
+        SourceType,
+    )
+    from algua.registry.db import registry_conn
+    from algua.registry.ideas import IdeaRepository, InspirationLink
+    with registry_conn() as conn:
+        return IdeaRepository(conn).add(
+            title=title, hypothesis=f"{title} hypothesis", family=None, tags=[],
+            source_type=SourceType.INSPIRATION, source_ref=None, source_date=None,
+            source_note=None, required_data=[DataCapability.OHLCV], status=IdeaStatus.OPEN,
+            category="momentum", market=Market.US_EQUITIES, horizon=Horizon.DAILY,
+            falsification="refuted if y", created_by_run="t",
+            inspirations=[InspirationLink(note_id, "blog/example", Obscurity.NICHE)]).id
+
+
 def _json(r):
     return json.loads(r.output)
 
@@ -99,8 +131,8 @@ def test_accept_copies_valid_and_rejects_invalid(tmp_path, categories_file):
     reasons = {row["file"]: row["reasons"] for row in out["rejected"]}
     assert "bad filename" in reasons[BAD_NAME][0]
 
-    kb_dir = tmp_path / "kb" / "inspirations"
-    assert (kb_dir / "2026-09-08-quiet-turnover-drift.md").exists()
+    assert [n["id"] for n in _json(_run("list"))] == ["2026-09-08-quiet-turnover-drift"]
+    assert not (tmp_path / "kb" / "inspirations").exists()  # the vault is never written
 
 
 def test_list_rare_first_orders_by_obscurity_then_newest(tmp_path, categories_file):
@@ -129,13 +161,17 @@ def test_mark_used_then_list_status_used(tmp_path, categories_file):
     assert r.exit_code == 0, r.output
 
     r = _run("mark-used", "2026-09-08-quiet-turnover-drift", "--idea", "42")
+    assert r.exit_code == 1 and "not linked" in _json(r)["error"]
+    idea_id = _link("2026-09-08-quiet-turnover-drift")
+
+    r = _run("mark-used", "2026-09-08-quiet-turnover-drift", "--idea", str(idea_id))
     assert r.exit_code == 0, r.output
-    assert _json(r)["leaps"] == [42]
+    assert _json(r)["leaps"] == [idea_id]
 
     r = _run("list", "--status", "used")
     assert r.exit_code == 0, r.output
     (note,) = _json(r)
-    assert note["id"] == "2026-09-08-quiet-turnover-drift" and note["leaps"] == [42]
+    assert note["id"] == "2026-09-08-quiet-turnover-drift" and note["leaps"] == [idea_id]
 
 
 def test_mark_exhausted(tmp_path, categories_file):
@@ -232,7 +268,9 @@ def test_list_exclude_status_combines_with_rare_first_and_limit(tmp_path, catego
     r = _run("accept", "--from", str(staged), "--run", "f1",
              "--categories-file", str(categories_file))
     assert r.exit_code == 0, r.output
-    assert _run("mark-used", "2026-09-08-quiet-turnover-drift", "--idea", "1").exit_code == 0
+    idea_id = _link("2026-09-08-quiet-turnover-drift")
+    assert _run("mark-used", "2026-09-08-quiet-turnover-drift", "--idea",
+                str(idea_id)).exit_code == 0
     assert _run("mark-exhausted", "2026-09-07-rare-one").exit_code == 0
 
     r = _run("list", "--exclude-status", "exhausted", "--rare-first", "--limit", "20")
@@ -251,13 +289,10 @@ def test_list_exclude_status_combines_with_rare_first_and_limit(tmp_path, catego
 
 
 def test_cli_list_source_kind_flag(tmp_path):
-    d = tmp_path / "kb" / "inspirations"
-    d.mkdir(parents=True)
-    (d / "2026-09-08-quiet-turnover-drift.md").write_text(GOOD)
     human = (GOOD.replace("2026-09-08-quiet-turnover-drift", "2026-09-09-inbox-mine-abc123")
                  .replace("source_kind: blog", "source_kind: human")
                  .replace("obscurity: niche", "obscurity: human"))
-    (d / "2026-09-09-inbox-mine-abc123.md").write_text(human)
+    _seed(GOOD, human)
     r = _run("list", "--source-kind", "human")
     assert r.exit_code == 0, r.output
     assert [n["id"] for n in _json(r)] == ["2026-09-09-inbox-mine-abc123"]
@@ -266,14 +301,39 @@ def test_cli_list_source_kind_flag(tmp_path):
 def test_cli_list_found_since_bounds_by_found_at(tmp_path):
     """Review I7: the leap depth-gate bypass only counts RECENT owner ideas, so one the critic
     rejected (it stays fresh) cannot keep bypassing the gate forever."""
-    d = tmp_path / "kb" / "inspirations"
-    d.mkdir(parents=True)
     for note_id, found in (("2026-11-01-inbox-old-aaaaaa", "2026-11-01"),
                            ("2026-11-11-inbox-new-bbbbbb", "2026-11-11")):
-        (d / f"{note_id}.md").write_text(
-            GOOD.replace("2026-09-08-quiet-turnover-drift", note_id)
-                .replace("found_at: 2026-09-08", f"found_at: {found}")
-                .replace("source_kind: blog", "source_kind: human"))
+        _seed(GOOD.replace("2026-09-08-quiet-turnover-drift", note_id)
+                  .replace("found_at: 2026-09-08", f"found_at: {found}")
+                  .replace("source_kind: blog", "source_kind: human"))
     r = _run("list", "--source-kind", "human", "--found-since", "2026-11-10")
     assert r.exit_code == 0, r.output
     assert [n["id"] for n in _json(r)] == ["2026-11-11-inbox-new-bbbbbb"]
+
+
+def test_import_vault_then_export_roundtrip(tmp_path):
+    vault = tmp_path / "kb" / "inspirations"
+    vault.mkdir(parents=True)
+    (vault / "2026-09-08-quiet-turnover-drift.md").write_text(GOOD)
+    (vault / "2026-09-07-rare-one.md").write_text(
+        RARE.replace("status: fresh", "status: exhausted"))
+    (vault / "_sources.yaml").write_text("venues: []\n")
+
+    r = _run("import-vault", "--dry-run")
+    assert r.exit_code == 0, r.output
+    assert _json(r)["imported"] == 2 and _json(_run("list")) == []
+
+    r = _run("import-vault")
+    assert r.exit_code == 0, r.output
+    assert (_json(r)["imported"], _json(r)["scanned"]) == (2, 2)
+    r = _run("import-vault")
+    assert (_json(r)["imported"], _json(r)["already_present"]) == (0, 2)
+    assert {n["id"]: n["status"] for n in _json(_run("list"))} == {
+        "2026-09-08-quiet-turnover-drift": "fresh", "2026-09-07-rare-one": "exhausted"}
+
+    out = tmp_path / "scratch"
+    r = _run("export", "--dir", str(out), "--exclude-status", "exhausted")
+    assert r.exit_code == 0, r.output
+    assert _json(r)["exported"] == ["2026-09-08-quiet-turnover-drift"]
+    assert "quiet ones drift" in (out / "2026-09-08-quiet-turnover-drift.md").read_text()
+    assert _run("export", "--dir", str(out), "--exclude-status", "bogus").exit_code == 1
