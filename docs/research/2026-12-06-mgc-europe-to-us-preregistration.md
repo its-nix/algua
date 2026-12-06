@@ -68,3 +68,20 @@ All must hold to become a holdout candidate:
 
 A pass earns a blind holdout submission (§9.2) and paper observation only. A fail ends this idea:
 no rescue variants.
+
+## Amendment 1 (2026-12-06, before any scoring)
+
+The first run stopped at the risk-band check. On validation the median 07:00–14:55 CT range was
+231 ticks, so a 50-tick stop was under 25% of it. The spread check passed with a 2-tick median.
+That fit check is the only result seen; no profit or loss of any variant has been computed.
+
+The owner approved a **$100 per-trade risk band for this research only**. It does not change paper or
+live limits, the $600 pilot or the $1,500 halt.
+
+- Changed: `stop` is now 100 ticks ($100, about 43% of the median range) and `target` is now 300
+  ticks, keeping 1:3.
+- Unchanged: everything else, including the neighbours (80%/120% of each parameter, 9 variants), costs,
+  the checks and the pass criteria.
+
+This is the only amendment. If the test fails, it ends the idea, with no rescue variants, and paid
+discovery pauses until the PRD §19 review.

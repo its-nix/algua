@@ -23,7 +23,8 @@ from algua.futures.continuation_real import _peers, _report
 from algua.futures.price_partitions import PartitionDates
 
 SPLIT = PartitionDates(date(2010, 6, 7), date(2023, 11, 26), date(2024, 11, 26), date(2026, 11, 26))
-BASE = {"lookback": 20, "k_pct": 100, "stop": 50, "target": 150}
+# Amendment 1 (2026-12-06): $100 research-only risk band, 1:3 kept. See the preregistration.
+BASE = {"lookback": 20, "k_pct": 100, "stop": 100, "target": 300}
 FEE_CENTS = 100  # per side, MGC all-in rounded up
 TICK_CENTS = 100  # MGC: $1 per $0.10 tick
 STRESS_TICKS = 1  # extra slippage on every fill
