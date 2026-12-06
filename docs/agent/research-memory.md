@@ -11,8 +11,8 @@ uninstalled.
 Archives retained before this change live in MLflow (`mlflow:` receipts). Run
 `research memory migrate-archive --mlflow-db PATH` once: it reads the MLflow store read-only,
 verifies each artifact's SHA-256 and envelope, and copies it into the file archive. Old `mlflow:`
-receipts then resolve by cycle and SHA-256 against the file archive. The MLflow store is never
-modified, so it remains the rollback copy until parity is confirmed.
+receipts then resolve by cycle and SHA-256 against the file archive, so the MLflow store can be
+deleted once parity is confirmed (done on the research host on 2026-12-06).
 
 The implemented modules are `operator/research_memory.py`,
 `operator/research_memory_projection.py`, `tracking/research_archive.py` and the shared
