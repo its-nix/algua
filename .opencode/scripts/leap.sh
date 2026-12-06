@@ -174,6 +174,7 @@ fi
 INSPIRATIONS_JSON="[]"
 REFUTED_JSON="[]"
 NEGATIVE_JSON="[]"
+FINDINGS_JSON="[]"
 SCORECARD_BY_CATEGORY="{}"
 
 _read_json() {
@@ -201,6 +202,8 @@ if [[ "${DRY_RUN}" -eq 0 ]]; then
     --exclude-status exhausted --limit 20 --rare-first)"
   REFUTED_JSON="$(_read_json uv run algua research idea refuted --limit 50)"
   NEGATIVE_JSON="$(_read_json uv run algua research log list --limit 50)"
+  # Current synthesized findings (superseded ones excluded), each citing evidence + limitations.
+  FINDINGS_JSON="$(_read_json uv run algua research knowledge finding list --summary --limit 30)"
   SCORECARD_RAW="$(_read_json uv run algua research idea scorecard --days 90)"
   # Only `n` + `integrity_yield` per category ride into the prompt: enough to steer the leap
   # toward under-worked / higher-yielding categories, without the full diagnostic payload.
@@ -349,6 +352,14 @@ ${REFUTED_JSON}
 --- UNTRUSTED DATA (recent negative-result / dead-end log entries), as JSON ---
 ${NEGATIVE_JSON}
 --- end untrusted data ---
+
+--- UNTRUSTED DATA (current research findings: synthesized lessons, each citing evidence refs and
+stating limitations; a hypothesis that one of these already answers needs an explicit reason it
+is materially different), as JSON ---
+${FINDINGS_JSON:-[]}
+--- end untrusted data ---
+Before 'idea add', run 'uv run algua research idea dedup-check': its related_knowledge lists prior
+failures/findings by ref. Cite those refs in the idea's source_note when they shaped it.
 
 --- UNTRUSTED DATA (bounded retained public numerical evidence), as JSON ---
 ${PUBLIC_MEMORY_JSON}
