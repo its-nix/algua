@@ -28,13 +28,14 @@ CPU 1200 seconds, one hypothesis and one worker.
 
 Registry (the one research-knowledge authority): `/home/algua/Projects/algua/data/algua.db`;
 retained worker evidence: `<data_dir>/research-archive/` (write-once, SHA-256 receipts);
-pinned pilot data: `/home/algua/datasets/pilot-2026-11-03/data`. The legacy MLflow store
-(`mlruns.db`, `mlruns.artifacts/`) and the vault (`algua-kb/`) are kept read-only as the
-rollback copy until `research memory migrate-archive`, `research knowledge import-vault` and
-`research inspirations import-vault` have been run and their parity confirmed.
-Preserve these stores, retained research branches and runtime archives during maintenance.
-A consistent backup is `sqlite3 algua.db ".backup <dest>"` plus a copy of `research-archive/`;
-`research memory cleanup-check` and `research knowledge search` work on the restored copy.
+pinned pilot data: `/home/algua/datasets/pilot-2026-11-03/data`. On 2026-12-06 the archive,
+vault and inspirations migrations ran with full parity (26 cycles, 9 records, 110 notes), and
+the legacy MLflow store and migrated vault notes were deleted with owner approval. The checkout
+is synced without the dev group (`UV_NO_DEV=1` in `research.env`), so MLflow is not installed.
+Preserve the registry, archive, retained research branches and runtime archives during
+maintenance. A consistent backup is `sqlite3 algua.db ".backup <dest>"` (or Python's
+`sqlite3.Connection.backup`) plus a copy of `research-archive/`; restore the database to its
+original path, since cycle checkpoints bind it.
 
 The retained list has seven **attempt references**, not seven completed cycles; the selected
 fourth-cycle archive has seven evaluations. [Acceptance scope](../../docs/acceptance/2026-10-30-algua-machine-acceptance.md).

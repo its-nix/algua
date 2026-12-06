@@ -72,6 +72,18 @@ Run on the production host from the deployed checkout, after `uv sync`:
 Rollback: deploy the previous revision. It still reads its MLflow store and vault, which the
 migration never modifies. The v55 tables are additive and ignored by the previous revision.
 
+## Production outcome (2026-12-06)
+
+PR #858 was deployed to the research host with the timers paused and a pre-v55 database backup
+taken. Results matched the rehearsal: archive 26 imported (dry run 26, rerun 26 already
+present, 0 failed), vault 9 imported, inspirations 110 imported, schema v55, integrity ok, all 26
+retained cycles verified by `research memory show`, dashboard search answering. With owner
+approval the rollback window was then closed: `mlruns.db`, `mlruns.artifacts/` and the migrated
+inspiration notes were deleted from the host, the checkout was synced without the dev group
+(MLflow not installed), the 26 cycles re-verified, and the eight migrated run reports were
+removed from `algua-kb/research-runs/` (their text is in `research_findings`, and each finding's
+`git:` ref still names the blob in history). The pre-v55 database backup is retained.
+
 ## Verification
 
 Rehearsed on a read-only copy of production (registry, MLflow store, vault, cycle checkpoints)
