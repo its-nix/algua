@@ -1,9 +1,47 @@
 # Lab loop: the persistent research cycle
 
-One cycle runs per day. An orchestrator agent (scheduled task) owns the cycle; up to five child
-agents do the research. Each cycle must leave the system a better researcher than it found it.
+The lab runs **continuously on the VPS** through the existing agent harness. A daily review on the
+operator's Mac verifies, judges and steers it.
 
-## Cycle
+## Continuous cycle (VPS, `algua-lab.timer`)
+
+- **Where it runs.** The units are `algua-lab.service` and `algua-lab.timer`, under user `algua`, in
+  the checkout `/home/algua/Projects/algua-lab`, which is on its local branch `lab/vps`.
+- **Data.** The lake and ledger live in `/home/algua/algua-data/lab`.
+- **Cadence.** The next cycle starts 5 minutes after the previous one ends. A provider quota error
+  pauses the loop for 60 minutes. There is no daily cap: the deflated-Sharpe bar rises with every
+  counted trial, so volume cannot buy a survivor.
+- **What one cycle does** (driver: `.opencode/scripts/lab-cycle.sh`):
+  1. Merges harness updates from `origin/roadmap/futures-20261126` and runs `uv sync`.
+  2. Runs the lab agent (`run_agent.sh --mode lab`, OpenCode, model from `opencode.json`) in a
+     throwaway worktree. The bwrap write wall is on, the sealed store is masked, and there are no
+     web tools. The agent writes about six new hypothesis files plus a note, steered by a rotating
+     focus (12 lenses) and the ledger summary. It never computes performance itself.
+  3. The trusted driver imports only new, well-formed, lint-clean files.
+  4. The driver scores them with `algua lab run` in a jail with no network, a read-only host and
+     the sealed store masked.
+  5. The driver writes `docs/research/lab-cycles/<stamp>.md`, updates `loop/cycles.jsonl` and
+     `loop/survivors.json`, and commits locally.
+- **One ledger.** `/home/algua/algua-data/lab/ledger.db` on the VPS is the only trial count. Every
+  cycle scores every new or changed hypothesis file, including ones merged from upstream, so a
+  manual campaign is pushed to the research branch and the VPS scores it. A local Mac ledger is
+  never used for decisions.
+- **What it never does.** It never runs `algua lab judge` and never pushes. The VPS has no GitHub
+  credentials.
+
+## Daily review (operator Mac, scheduled task)
+
+1. Fetch the VPS lab branch, review the new cycle notes, merge them into the research branch and
+   push.
+2. For every flagged survivor, a different provider reviews the code for look-ahead and leakage,
+   then independently reimplements it and must reproduce its train numbers. Only then run
+   `algua lab judge` (once, on the VPS).
+3. Improve the harness when it is the bottleneck (data, modes, lab bugs), with tests, then push.
+   The VPS picks the change up on its next cycle.
+4. Update the scoreboard and priorities below. Re-rank the focus list in `lab-cycle.sh` when the
+   lessons change.
+
+## Earlier manual campaign procedure (still valid for large fan-outs)
 
 1. **Orient.**
    - Read `algua lab report`, the latest `docs/research/lab-campaign-*/` lessons, and the open items
@@ -37,7 +75,8 @@ agents do the research. Each cycle must leave the system a better researcher tha
 
 ## Budget and limits
 
-- At most one cycle per day and at most five child agents per cycle.
+- The VPS loop is continuous, within the operator's existing OpenCode subscription. Manual fan-out
+  campaigns run at most once per day, with at most five child agents.
 - Data must be free unless the purchase fits the approved data cap and is recorded.
 - Escalate to the owner only for spending beyond approved limits, credentials, material financial
   exposure, irreversible external actions or real money.
