@@ -84,7 +84,8 @@ in a Linux container synced with `--no-dev`, so MLflow was not installed:
 | archive bytes vs legacy MLflow `archive_sha256` tags | 26 of 26 match |
 | `research memory list`, `show` for every retained cycle | 26 attempts; 26 of 26 cycles verified against checkpoint and archive |
 | `research knowledge import-vault`: run / rerun | 9 imported (8 reports, 1 operations note) / 9 already present |
-| search, brief, injection-shaped query | hits across attempts, ideas and reports; FTS syntax inert |
+| `research inspirations import-vault`: dry run / run / rerun | 110 / 110 imported / 110 already present (all 110 note files; 0 conflicts) |
+| search, brief, injection-shaped query | hits across inspirations, attempts, ideas and reports; brief returns findings, failures, similar ideas and sources; FTS syntax inert |
 | backup (`sqlite3` online backup + archive copy), simulated loss, restore | 26 of 26 cycles verify; findings intact |
 | one archive byte changed | refused: `research memory artifact digest mismatch` |
 | `backtest run --demo --track` without MLflow | result returned, registry row written, clear extra-missing error |
@@ -92,6 +93,10 @@ in a Linux container synced with `--no-dev`, so MLflow was not installed:
 
 Cycle checkpoints bind the absolute authority database path, so a restore must return the
 database to its original path; restoring elsewhere is refused as `checkpoint_invalid`.
+
+Rehearsal commands: migrate-archive, `research knowledge import-vault`, `research inspirations
+import-vault`, `memory list/show`, search, brief, an online-backup restore, a one-byte tamper,
+and `backtest run --demo --track`, all in that container.
 
 Automated: focused suites for findings, search, vault import, archive (including legacy import,
 crash/idempotency and tamper cases), campaign memory, research-memory CLI, strategy export,
