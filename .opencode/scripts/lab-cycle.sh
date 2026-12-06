@@ -55,9 +55,10 @@ jail() {
     local mask=()
     [ -d "$ALGUA_LAB_DIR/raw/full" ] && mask=(--tmpfs "$ALGUA_LAB_DIR/raw/full")
     bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --bind "$ALGUA_LAB_DIR" "$ALGUA_LAB_DIR" \
-      "${mask[@]}" --unshare-net --unshare-pid --new-session --die-with-parent "$@"
+      "${mask[@]}" --unshare-net --unshare-pid --new-session --die-with-parent \
+      --setenv NUMBA_CACHE_DIR /tmp/numba "$@"
   else
-    "$@"
+    NUMBA_CACHE_DIR="${TMPDIR:-/tmp}/numba" "$@"
   fi
 }
 
@@ -165,12 +166,11 @@ mapfile -t NEW < <("$PY" -c 'import json,sys; print("\n".join(json.load(open(sys
 [ "${#NEW[@]}" -eq 1 ] && [ -z "${NEW[0]}" ] && NEW=()
 for hid in "${NEW[@]}"; do cp "$RUN/algua/lab/hypotheses/$hid.py" "$REPO/algua/lab/hypotheses/"; done
 
-# 5. Score them (sealed store masked, read-only host, network off). Every variant is counted in the ledger.
+# 5. Score (sealed store masked, read-only host, network off). Every variant is counted in the ledger.
+# Scores every new or changed file, so hypotheses merged from upstream (manual campaigns) are
+# scored here too: this ledger is the single trial count.
 RESULTS="$STATE/logs/run-$STAMP.json"
-if [ "${#NEW[@]}" -gt 0 ]; then
-  only=(); for hid in "${NEW[@]}"; do only+=(--only "$hid"); done
-  jail "$ALGUA" lab run --workers "$WORKERS" "${only[@]}" > "$RESULTS" 2>"$STATE/logs/run-$STAMP.err"
-fi
+jail "$ALGUA" lab run --workers "$WORKERS" > "$RESULTS" 2>"$STATE/logs/run-$STAMP.err"
 "$ALGUA" lab report --top 10 > "$STATE/report.json" 2>/dev/null
 
 # 6. Record: cycle note (agent's note + driver results), survivors flag, scoreboard line, commit.
@@ -214,7 +214,8 @@ PY
 git add "$NOTE"
 for hid in "${NEW[@]}"; do git add "algua/lab/hypotheses/$hid.py"; done
 SURV="$("$PY" -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$STATE/survivors.json")"
+SCORED="$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1])).get("scored", 0))' "$RESULTS" 2>/dev/null || echo 0)"
 git -c user.name=algua-lab -c user.email=algua-lab@localhost commit -q \
-  -m "lab(cycle $CYCLE): ${#NEW[@]} hypotheses scored, $SURV survivors" >/dev/null 2>&1 || true
+  -m "lab(cycle $CYCLE): ${#NEW[@]} new hypotheses, $SCORED scored, $SURV survivors" >/dev/null 2>&1 || true
 find "$STATE/logs" -type f -mtime +14 -delete 2>/dev/null
-log "cycle $CYCLE done: ${#NEW[@]} scored, $SURV survivors (agent rc $rc)"
+log "cycle $CYCLE done: ${#NEW[@]} new, $SCORED scored, $SURV survivors (agent rc $rc)"
