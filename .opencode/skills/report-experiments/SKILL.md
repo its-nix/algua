@@ -5,6 +5,12 @@ description: Generate an organized, plotted experiment report for a strategy (sw
 
 # Reporting experiments
 
+> **Optional workload tooling.** MLflow is an optional extra (`uv sync --extra mlflow`) used only
+> by runs made with `--track`. The registry `runs` table is the authoritative run record and
+> ordinary research, retrieval and archival never need MLflow. If the extra is not installed or
+> the strategy has no tracked runs, skip this skill. To make a report's conclusions retrievable,
+> record them with `uv run algua research knowledge finding add` citing the `runs:<id>` rows.
+
 Turn a strategy's raw MLflow runs into a **curated, interpreted, graph-linked** report in the kb:
 plots + your reading of the results, living at `algua-kb/strategies/<name>/reports/<stamp>/`, wikilinked
 into the strategy and family notes. Read `operating-algua` first for the golden rules.
