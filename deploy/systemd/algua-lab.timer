@@ -1,0 +1,10 @@
+[Unit]
+Description=Algua research lab — continuous: next cycle starts 5 minutes after the last one ends
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=5min
+Unit=algua-lab.service
+
+[Install]
+WantedBy=timers.target
