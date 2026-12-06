@@ -56,6 +56,11 @@ exclude = [".claude/worktrees"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
+[tool.ruff.lint.per-file-ignores]
+# Hypothesis files are hashed as preregistered variants: reformatting one would create a new
+# counted trial, so long META strings are tolerated instead of rewrapped.
+"algua/lab/hypotheses/*" = ["E501"]
+
 [tool.ruff.lint.flake8-bugbear]
 # Typer's declarative API requires Option/Argument calls as parameter defaults;
 # treat them as immutable so B008 stops firing (drops the scattered per-line noqas).

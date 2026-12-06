@@ -46,7 +46,52 @@ agents do the research. Each cycle must leave the system a better researcher tha
 
 | Date | Cycle | Distinct hypotheses (cumulative) | Trials (cumulative) | Families × datasets covered | Survivors | Sealed passes | Paper candidates |
 |---|---|---|---|---|---|---|---|
-| 2026-12-06 | 1 | see `algua lab report` after campaign 1 | | | | | |
+| 2026-12-06 | 1 | 55 | 230 | 14 families × 3 datasets (ETF daily 1995–2024, crypto daily and hourly 2020–2024) | 0 | — | 0 |
+
+## Lessons so far (cycle 1, 55 hypotheses, 230 trials)
+
+1. **The near misses form one cluster:** slow trades, paid by participants who must trade regardless
+   of price, that trade rarely. Examples: month-end rebalancing, Halloween, the 2-day RSI oversold
+   bounce, pre-FOMC drift, volatility-managed equity and crypto funding carry.
+   - Each beats its placebo and is positive in validation.
+   - Each alone has a Sharpe of 0.4–0.7, which cannot clear the deflated-Sharpe bar at about 230
+     trials.
+2. **Fast signals carry information but lose to costs.** PCA residuals, size lead-lag and crypto
+   taker flow all beat their placebos before costs.
+3. **Classic price-only premia are weak or dead** in diversified ETFs after 2000: cross-sectional
+   momentum, betting against beta, 5-year reversal as value, and carry estimated from prices.
+   Macro timing alpha was mostly the choice of asset, which the placebo exposed.
+4. **Data, not ideas, limits carry, value and macro.** These need futures curves, FX forward points,
+   point-in-time macro vintages and fundamentals.
+5. **Agents caught six lab defects before they could mislead:**
+   - train/validation bleed;
+   - trial undercount;
+   - sealed rows in memory;
+   - daily crypto bar order;
+   - same-bar VIX;
+   - funding timestamp jitter.
+
+   In addition, the stale 1990s prices that created a fake crypto liquidity edge are now blocked by
+   a lab-wide liquidity floor.
+
+## Next-cycle priorities (ranked by expected information per cost)
+
+1. **Combine independent slow edges.** Write ONE preregistered hypothesis: an equal-risk portfolio
+   of the cycle-1 mechanisms that beat their placebo on train. Fix the inclusion rule before running
+   it.
+   - Why: weak, uncorrelated edges combine (several Sharpe-0.5 streams at correlation near 0 can
+     reach about 1).
+   - The selection bias is real, so validation and the sealed screen are the guard.
+2. **Next-open decision mode.** Gap fades and trades decided at the open cannot be expressed today.
+3. **Free data that unlocks new mechanisms:**
+   - Binance futures metrics (open interest, long/short ratios);
+   - CFTC Commitments of Traders;
+   - Kenneth French factors;
+   - ALFRED macro vintages.
+4. **Month-end reversal:** test rebalancing pressure reversing early the next month, a distinct
+   prediction from the same mechanism.
+5. **Low-turnover versions of the fast signals.** Use them as signals with banded rebalancing, not
+   as new ideas.
 
 ## Open directions (maintained by the orchestrator)
 

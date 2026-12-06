@@ -33,14 +33,14 @@ def weights(panel, entry, trend, exit_ma):
         c = panel.close[s]
         rsi = _rsi(c).to_numpy()
         sma = c.rolling(trend, min_periods=trend).mean().to_numpy()
-        ema = c.rolling(exit_ma, min_periods=exit_ma).mean().to_numpy()
+        exit_sma = c.rolling(exit_ma, min_periods=exit_ma).mean().to_numpy()
         px = c.to_numpy()
         held, pos = False, np.zeros(len(c))
         for i in range(len(c)):
             if np.isnan(px[i]):
                 held = False
                 continue
-            if held and px[i] > ema[i]:
+            if held and px[i] > exit_sma[i]:
                 held = False
             elif not held and rsi[i] < entry and px[i] > sma[i]:
                 held = True

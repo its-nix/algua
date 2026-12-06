@@ -2,6 +2,20 @@
 
 Five parallel areas: `etfx` cross-asset premia (Claude), `cal` calendar and event effects (Codex), `macro` macro and volatility timing (Claude), `cry` crypto perpetuals (Codex), `rv` relative value and mean reversion (Claude). Each area writes `<prefix>.md` here.
 
+**Outcome:** 55 distinct hypotheses and 230 counted trials across 14 families and 3 datasets.
+
+- 0 survivors after a final re-score under the corrected lab.
+- The closest results by train alpha t:
+
+  | Hypothesis | Train Sharpe | Train alpha t | Validation Sharpe | What failed |
+  |---|---|---|---|---|
+  | `cry_funding_carry` | 1.78 | 2.75 | 1.18 | placebo p 0.059; DSR 0.59 |
+  | `rv_month_end_rebalance` | 0.47 | 2.43 | 1.80 | DSR 0.38 |
+  | `cal_halloween` | 0.69 | 2.25 | 1.52 | DSR 0.79 |
+  | `rv_rsi2_index` | 0.54 | 2.08 | 1.07 | DSR 0.52 |
+
+- Lessons and next priorities are in `../lab-loop.md`.
+
 ## Common brief given to every child agent
 
 > You are one of five parallel research agents in Algua's first broad lab campaign. Algua is a small personal quant-trading project whose goal is real, sustainable net trading profit. Your job is to write and score ~10 GENUINELY DISTINCT strategy hypotheses in your assigned area. Do the work yourself; do not start subagents.
