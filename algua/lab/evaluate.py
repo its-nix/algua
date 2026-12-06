@@ -34,9 +34,20 @@ def forward_returns(panel: Panel, mode: str) -> pd.DataFrame:
     return r
 
 
+# Minimum 20-bar median traded value (USD) before a symbol may be held: stale, thin prices
+# (e.g. 1990s country ETFs) otherwise manufacture reversal and lead-lag "edges".
+MIN_DOLLAR_VOLUME = {"etf_1d": 5e6, "crypto_1d": 2e7, "crypto_1h": 1e6}
+
+
+def tradable(panel: Panel) -> pd.DataFrame:
+    dollars = panel.volume if panel.name.startswith("crypto") else panel.close * panel.volume
+    liquid = dollars.rolling(20, min_periods=5).median() >= MIN_DOLLAR_VOLUME[panel.name]
+    return liquid & panel.close.notna()
+
+
 def clean_weights(panel: Panel, weights: pd.DataFrame) -> pd.DataFrame:
     w = weights.reindex(index=panel.close.index, columns=panel.close.columns)
-    w = w.astype(float).fillna(0.0).where(panel.close.notna(), 0.0)  # cannot trade a missing bar
+    w = w.astype(float).fillna(0.0).where(tradable(panel), 0.0)  # missing or illiquid: no trade
     gross = w.abs().sum(axis=1)
     return w.div(gross.where(gross > 1, 1.0), axis=0)
 

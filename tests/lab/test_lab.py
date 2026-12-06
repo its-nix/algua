@@ -13,7 +13,7 @@ def _panel(n=400, name="etf_1d", drift=0.001, seed=0):
     rets = pd.DataFrame(rng.normal(drift, 0.01, (n, 2)), index=idx, columns=["SPY", "TLT"])
     close = 100 * (1 + rets).cumprod()
     frames = {k: close for k in ("open", "high", "low", "close")}
-    return Panel(name, volume=close * 0 + 1, **frames)
+    return Panel(name, volume=close * 0 + 1e6, **frames)
 
 
 def _momentum(panel, lookback):
@@ -128,3 +128,12 @@ def test_survivor_status_tightens_as_global_trials_grow():
     result = {"checks": {"other": True, ev.DSR_CHECK: True}, "dsr_inputs": ev.dsr_inputs(r)}
     assert ev.decide(result, 1)[0] == "survivor"
     assert ev.decide(result, 10_000)[0] == "rejected"
+
+
+def test_illiquid_symbols_cannot_be_held():
+    p = _panel(n=60)
+    thin = p.volume.copy()
+    thin["TLT"] = 10.0  # ~$1k a day
+    p = Panel(p.name, p.open, p.high, p.low, p.close, thin)
+    w = ev.clean_weights(p, pd.DataFrame({"SPY": 0.5, "TLT": 0.5}, index=p.close.index))
+    assert (w["TLT"] == 0).all() and (w["SPY"].iloc[10:] == 0.5).all()

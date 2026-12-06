@@ -30,7 +30,8 @@ Rules for `weights`:
   full-sample statistics. The lab recomputes weights on truncated data and rejects any file
   whose past weights change.
 - **Values.** Positive is long, negative is short. The lab caps gross exposure at 1 per bar and
-  ignores weights on symbols without a price that bar.
+  ignores weights on symbols without a price that bar or below a liquidity floor (20-bar median
+  traded value: ETF $5M/day, crypto $20M/day or $1M/hour).
 - **Pandas.** Use `pct_change(fill_method=None)`. Leave NaN where a symbol has not started trading.
 - **Pure function.** No network, files or randomness. The lab runs with the network switched off.
 
