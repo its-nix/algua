@@ -4,10 +4,8 @@ The sqlite backend rewrites a bare filesystem ``tracking_uri`` on the way IN, so
 READS the store back has to apply the same rewrite or it opens the wrong path -- and, since MLflow
 3.15 turned the FileStore into a hard error, raises rather than returning nothing.
 
-Lives in its own module because its consumers sit on opposite sides of a layering wall:
-``algua.tracking.sqlite_tracker`` (which imports the backtest result types) and
-``algua.knowledge.metrics`` (which is contractually forbidden from reaching ``algua.backtest``).
-A pure string function has no reason to carry the backtest dependency to the second caller.
+Lives in its own module so a reader of the store can import it without the backtest result
+types ``algua.tracking.sqlite_tracker`` needs.
 
 Imports nothing from algua.
 """
@@ -32,8 +30,3 @@ def sqlite_tracking_uri(tracking_uri: str) -> str:
     path = Path(tracking_uri)
     db_path = path if path.suffix == ".db" else path.with_name(path.name + ".db")
     return f"sqlite:///{db_path}"
-
-
-def resolved_tracking_uri(tracking_uri: str, backend: str) -> str:
-    """The tracking URI a READER must open to find what ``backend`` wrote."""
-    return sqlite_tracking_uri(tracking_uri) if backend == SQLITE_BACKEND else tracking_uri

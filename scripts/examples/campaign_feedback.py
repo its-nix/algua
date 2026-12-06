@@ -8,7 +8,6 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from algua.config.settings import Settings
 from algua.contracts.idea import (
     AttemptOutcome,
     DataCapability,
@@ -17,7 +16,7 @@ from algua.contracts.idea import (
     Market,
     SourceType,
 )
-from algua.knowledge.experience import render_campaign_experience, write_experience_note
+from algua.knowledge.experience import render_campaign_experience
 from algua.registry.campaign_read import read_campaign_scorecard
 from algua.registry.db import connect, migrate
 from algua.registry.idea_attempts import IdeaAttemptsRepository
@@ -101,7 +100,7 @@ def main() -> None:
         record = {"kind": "dead_end", "verdict": "UNTESTED", "actor": "system",
                   "source": "manual", "reason": "SYNTHETIC_FIXTURE: unavailable input file",
                   "hypothesis": error.hypothesis, "created_at": "2026-01-01T00:00:00+00:00"}
-        record_id = record_negative_result(conn, **record)
+        record_negative_result(conn, **record)
         # A justification must be created AFTER the evidence it responds to.
         rejection_id = attempts.attempts_of(rejected.id)[-1]["id"]
         add(rejected.title, "a", duplicate_of_idea_id=rejected.id,
@@ -115,11 +114,9 @@ def main() -> None:
         conn.close()
     after = menu(path, directory / "menu-after.json")
     history = read_campaign_scorecard(path)
-    # Only the KB path is consumed by the note writer. Do not load operator env/.env secrets.
-    settings = Settings.model_construct(knowledge_dir=directory / "kb", db_path=path)
-    # Exercise the existing per-result experience surface and a derived consolidated family note.
-    write_experience_note(settings, record, record_id=record_id)
+    # A derived consolidated family note (an optional export; the registry stays the authority).
     note = directory / "kb" / "experience" / "SYNTHETIC_FIXTURE-campaign.md"
+    note.parent.mkdir(parents=True, exist_ok=True)
     note.write_text(render_campaign_experience(history))
     result = {
         "provenance": "SYNTHETIC_FIXTURE; no autonomous cycles or market qualification",

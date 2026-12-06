@@ -9,15 +9,14 @@ from typing import Any
 from algua.config.settings import Settings
 from algua.contracts.lifecycle import Stage
 from algua.knowledge.frontmatter import parse_doc, render_doc, replace_block
-from algua.knowledge.metrics import latest_run_metrics
-from algua.knowledge.templates import scaffold_strategy_doc
+from algua.knowledge.templates import scaffold_family_doc, scaffold_strategy_doc
 from algua.primitives.atomic_io import write_text_atomic
 from algua.primitives.flock import file_lock
 
-# Every vault write goes through write_text_atomic so no reader — Obsidian, `doctor`'s
-# ``kb_check``, or a concurrent sync's roster/index scan — ever observes a half-written doc. Not
-# power-loss durable: the vault is regenerable curation, not the binding audit (that is the
-# ``gate_evaluations`` row + result JSON).
+# The vault is an OPTIONAL export (``strategy doc``) for reading in Obsidian. Nothing in research,
+# gating or trading reads it, and no command writes it implicitly. The registry is the authority;
+# these docs are regenerable projections of it plus human prose. Every write goes through
+# write_text_atomic so a reader never observes a half-written doc.
 
 
 @contextmanager
@@ -168,12 +167,12 @@ def render_results_block(metrics: dict[str, Any] | None) -> str:
     Beyond the latest-run head + metric table, this carries the reproduction stamp (#333):
     universe (PIT — resolved as-of the period against the named universe + bars snapshot),
     period, and the config/code/dependency hashes, so the always-on doc is self-sufficient to
-    re-run the exact experiment without the optional report-experiments output or MLflow."""
+    re-run the exact experiment from the registry alone."""
     if not metrics:
         return "_No tracked runs yet._"
     head = (
         f"Latest run: `{metrics['kind']}` · snapshot `{metrics.get('snapshot_id')}` · "
-        f"seed `{metrics.get('seed')}` · run `{metrics['run_id'][:8]}`"
+        f"seed `{metrics.get('seed')}` · run `{metrics['run_id']}`"
     )
     lines = [head, ""]
     repro = _reproduce_lines(metrics)
@@ -235,13 +234,15 @@ def sync_strategy_doc(
     *,
     stage: str | None,
     metadata: dict[str, Any] | None = None,
+    metrics: dict[str, Any] | None = None,
     scaffold: bool = False,
 ) -> bool:
     """Rewrite the synced parts of one strategy doc. Returns False if the doc is absent.
 
-    ``stage`` and ``metadata`` are read by the caller at the CLI seam so this layer never touches
-    the registry. ``metadata`` carries the registry-owned organizational fields; only those keys
-    (plus ``stage``/``mlflow_run``) are overwritten — any other frontmatter key is preserved.
+    ``stage``, ``metadata`` and ``metrics`` are read by the caller at the CLI seam so this layer
+    never touches the registry. ``metadata`` carries the registry-owned organizational fields;
+    only those keys (plus ``stage``/``latest_run``) are overwritten — any other frontmatter key is
+    preserved. ``metrics`` is ``registry.strategy_doc_metrics.latest_public_run_metrics`` output.
 
     ``scaffold=True`` CREATES the doc (and its parent directory) from the standard template when it
     is absent, then syncs it as usual. ``strategy new`` used to be the only thing that ever created
@@ -262,14 +263,20 @@ def sync_strategy_doc(
             family=_unwikilink((metadata or {}).get("family")),
             derived_from=_unwikilink((metadata or {}).get("derived_from")),
         ), path)
+        family = _unwikilink((metadata or {}).get("family"))
+        if family:
+            family_path = family_doc_path(settings, family)
+            if not family_path.exists():
+                family_path.parent.mkdir(parents=True, exist_ok=True)
+                write_text_atomic(scaffold_family_doc(family), family_path)
     fm, body = parse_doc(path.read_text())
     if stage is not None:
         fm["stage"] = stage
     if metadata is not None:
         _apply_owned_metadata(fm, metadata)
-    metrics = latest_run_metrics(name, tracking_uri=settings.mlflow_tracking_uri)
+    fm.pop("mlflow_run", None)  # legacy key from the MLflow-backed projection
     if metrics:
-        fm["mlflow_run"] = metrics["run_id"][:8]
+        fm["latest_run"] = metrics["run_id"]
     body = replace_block(body, "RESULTS", render_results_block(metrics))
     write_text_atomic(render_doc(fm, body), path)
     return True
@@ -392,42 +399,11 @@ def generate_indexes(settings: Settings) -> None:
     write_text_atomic(router, base / "_index.md")
 
 
-def sync_strategy_and_dependents(
-    settings: Settings,
-    name: str,
-    *,
-    stage: str | None,
-    metadata: dict[str, Any] | None = None,
-) -> dict[str, list[str]]:
-    """Sync ONE strategy's doc, its family roster, and the indexes — the single-strategy unit
-    re-run after a command mutates one strategy's stage (the transactional-side-effect entry, #331).
-
-    The single-strategy analog of ``sync_all``, serialized under ``kb_sync_lock`` so a concurrent
-    sync never interleaves the roster/index scan with another sync's writes. Returns the same
-    ``{"strategies": [...], "families": [...]}`` shape.
-
-    An absent doc is SCAFFOLDED here rather than skipped. This is the transactional-side-effect
-    entry every stage-mutating gate command routes through, so it is the one place that sees a
-    strategy the registry gained without ``strategy new`` — which, since the factory, is every
-    strategy: the research loop authors a module and ``paper merge-back`` registers it. Skipping
-    left ALL of them undocumented and ``doctor``'s REQUIRED knowledge_base check permanently red.
-    """
-    with kb_sync_lock(settings):
-        synced = sync_strategy_doc(
-            settings, name, stage=stage, metadata=metadata, scaffold=True)
-        families: list[str] = []
-        if synced:
-            family = strategy_family(settings, name)
-            if family and sync_family_doc(settings, family):
-                families.append(family)
-            generate_indexes(settings)
-    return {"strategies": [name] if synced else [], "families": families}
-
-
 def sync_all(
     settings: Settings,
     stages: dict[str, str],
     metadata: dict[str, dict[str, Any]] | None = None,
+    metrics: dict[str, dict[str, Any] | None] | None = None,
 ) -> dict[str, list[str]]:
     """Sync each registered strategy's doc (stage + optional metadata), every family doc, then
     indexes. ``metadata`` maps strategy name -> its registry metadata dict.
@@ -438,11 +414,12 @@ def sync_all(
     ever calling ``strategy new``.
     """
     metadata = metadata or {}
+    metrics = metrics or {}
     synced: list[str] = []
     with kb_sync_lock(settings):
         for name, stage in stages.items():
             if sync_strategy_doc(settings, name, stage=stage, metadata=metadata.get(name),
-                                 scaffold=True):
+                                 metrics=metrics.get(name), scaffold=True):
                 synced.append(name)
         families: list[str] = []
         fam_dir = strategies_dir(settings) / "families"
@@ -454,22 +431,3 @@ def sync_all(
                     families.append(fam_name)
         generate_indexes(settings)
     return {"strategies": synced, "families": families}
-
-
-def kb_check(settings: Settings, stages: dict[str, str]) -> tuple[bool, str]:
-    """Flag registered strategies with no doc or a stale synced stage. For `doctor`.
-
-    `stages` is the registry name->stage mapping, read by the caller at the CLI seam.
-    """
-    issues: list[str] = []
-    for name, stage in stages.items():
-        path = strategy_doc_path(settings, name)
-        if not path.exists():
-            issues.append(f"{name}: no doc")
-            continue
-        fm, _ = parse_doc(path.read_text())
-        if fm.get("stage") != stage:
-            issues.append(f"{name}: doc stage {fm.get('stage')} != registry {stage}")
-    if issues:
-        return False, "; ".join(issues)
-    return True, f"{len(stages)} strategies in sync"

@@ -10,13 +10,11 @@ import json
 
 import pytest
 
-from algua.knowledge.experience import render_experience_note
 from algua.registry.db import connect, migrate
 from algua.registry.negative_results import (
     build_gate_fail_record,
     list_negative_results,
     record_negative_result,
-    sanitize_record,
 )
 
 _SECRET = "sk-abcdefghij1234567890"  # provider-style key shape the redactor must mask
@@ -107,18 +105,6 @@ def test_boundary_validation_rejects_bad_fields(tmp_path, bad):
     kwargs.update(bad)
     with pytest.raises(ValueError):
         record_negative_result(conn, **kwargs)
-
-
-def test_sanitize_record_scrubs_note_surface():
-    # The vault note is rendered from the SANITIZED record (call-site contract), so a secret in
-    # reason/hypothesis/params never reaches kb markdown even though the ledger is redacted too.
-    raw = {"strategy_name": "s", "kind": "discard", "verdict": "DISCARD", "actor": "agent",
-           "source": "manual", "created_at": "2026-07-01T00:00:00+00:00",
-           "reason": f"key {_SECRET}", "hypothesis": f"token {_SECRET}",
-           "params": {"k": _SECRET}, "tags": None, "gate_evaluation_id": None}
-    note = render_experience_note(sanitize_record(raw), record_id=7)
-    assert _SECRET not in note
-    assert "[REDACTED]" in note
 
 
 def test_build_gate_fail_record_shape():

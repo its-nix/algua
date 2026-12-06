@@ -6,11 +6,11 @@ Moved out of ``algua.cli.research_cmd`` so ``paper_cmd``'s merge-back saga can r
 promote body via a legal static import instead of a dynamic ``importlib`` dodge around the
 cli-independence contract (issue #165) — the last cli->cli escape on this seam. This package is
 importable by both ``cli`` and ``registry`` without ``algua.registry`` importing
-``algua.cli`` itself. ``promote_task`` opens+closes its own registry connection, re-syncs the kb
-doc, and records the advisory negative-result capture exactly as it did in ``research_cmd``, via the
-shared ``algua.registry.db.registry_conn`` and ``algua.registry.kb_sync.sync_kb_doc`` — the owning
-leaves — so none of those idioms is duplicated here. ``actor`` is an audit label: every gate below
-applies to every actor (spec 2026-11-13, go-live is the only approval).
+``algua.cli`` itself. ``promote_task`` opens+closes its own registry connection and records the
+advisory negative-result capture exactly as it did in ``research_cmd``, via the shared
+``algua.registry.db.registry_conn`` — the owning leaf — so that idiom is not duplicated here.
+``actor`` is an audit label: every gate below applies to every actor (spec 2026-11-13, go-live is
+the only approval).
 """
 
 from __future__ import annotations
@@ -28,15 +28,12 @@ from algua.evaluation.inputs import (
     resolve_eval_inputs,
     resolve_universe_inputs,
 )
-from algua.knowledge.experience import write_experience_note
 from algua.observability.log import get_logger
 from algua.primitives.timeparse import now_iso
 from algua.registry.db import registry_conn
-from algua.registry.kb_sync import sync_kb_doc
 from algua.registry.negative_results import (
     build_gate_fail_record,
     record_negative_result,
-    sanitize_record,
 )
 from algua.registry.promotion import promotion_preflight, run_gate
 from algua.registry.store import SqliteStrategyRepository
@@ -58,13 +55,13 @@ def capture_gate_fail_experience(
 ) -> dict[str, Any]:
     """Best-effort advisory capture of a FAILED gate into the negative-result log (#332).
 
-    Writes the queryable ledger row (primary) and a graph-linked vault note (secondary), reporting
-    each independently. Every failure mode is caught: this is knowledge-capture, so it must NEVER
-    propagate and break the promote it is describing. ``gate_evaluation_id`` is an advisory
-    back-link resolved by a read-only lookup on the just-written gate_evaluations row.
+    Writes the queryable ledger row, retrievable through ``research knowledge search`` (the
+    vault experience note that mirrored it was removed with the automatic vault sync). Every
+    failure mode is caught: this is knowledge-capture, so it must NEVER propagate and break the
+    promote it is describing. ``gate_evaluation_id`` is an advisory back-link resolved by a
+    read-only lookup on the just-written gate_evaluations row.
     """
     ledger: dict[str, Any] = {"status": "skipped", "id": None, "error": None}
-    note: dict[str, Any] = {"status": "skipped", "path": None, "error": None}
     created_at = now_iso()
     record = build_gate_fail_record(
         name, decision.to_dict(), actor=actor.value,
@@ -80,16 +77,8 @@ def capture_gate_fail_experience(
             conn, gate_evaluation_id=gate_eval_id, created_at=created_at, **record)
         ledger = {"status": "recorded", "id": rid, "error": None}
     except Exception as e:  # noqa: BLE001 - advisory capture must never break the promote
-        return {"ledger": {"status": "error", "id": None, "error": f"{type(e).__name__}: {e}"},
-                "note": note}
-    try:
-        note_record = sanitize_record(
-            {**record, "created_at": created_at, "gate_evaluation_id": gate_eval_id})
-        path = write_experience_note(get_settings(), note_record, record_id=rid)
-        note = {"status": "written", "path": str(path), "error": None}
-    except Exception as e:  # noqa: BLE001 - the vault note is a best-effort secondary surface
-        note = {"status": "error", "path": None, "error": f"{type(e).__name__}: {e}"}
-    return {"ledger": ledger, "note": note}
+        return {"ledger": {"status": "error", "id": None, "error": f"{type(e).__name__}: {e}"}}
+    return {"ledger": ledger}
 
 
 def promote_task(  # noqa: PLR0913, PLR0915
@@ -262,7 +251,4 @@ def promote_task(  # noqa: PLR0913, PLR0915
     }
     if experience_log is not None:
         payload["experience_log"] = experience_log
-    # Re-sync the kb doc to the (possibly) new stage (#331): best-effort, out-of-transaction —
-    # the `with registry_conn() as conn:` block above has already committed and closed.
-    sync_kb_doc(name)
     return payload

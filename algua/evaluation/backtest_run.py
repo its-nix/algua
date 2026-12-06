@@ -6,11 +6,11 @@ Moved out of ``algua.cli.backtest_cmd`` so ``paper_cmd``'s merge-back saga can r
 backtest body via a legal static import instead of a dynamic ``importlib`` dodge around the
 cli-independence contract (issue #165): this package is importable by both ``cli`` and ``registry``
 without either importing the other (see ``algua/evaluation/__init__.py``), so it must not import
-``algua.cli`` itself. ``run_backtest_task`` opens its own registry connection, re-syncs the kb doc,
-writes the series file, and records tracking exactly as it did in ``backtest_cmd``, via the shared
-``algua.registry.db.registry_conn``, ``algua.registry.kb_sync.sync_kb_doc``,
-``algua.evaluation.series.emit_series_file``, and ``algua.tracking.record.record_tracking`` — the
-owning leaves — so none of those idioms is duplicated here.
+``algua.cli`` itself. ``run_backtest_task`` opens its own registry connection, writes the series
+file, and records optional tracking exactly as it did in ``backtest_cmd``, via the shared
+``algua.registry.db.registry_conn``, ``algua.evaluation.series.emit_series_file`` and
+``algua.tracking.record.record_tracking`` — the owning leaves — so none of those idioms is
+duplicated here.
 """
 
 from __future__ import annotations
@@ -30,7 +30,6 @@ from algua.evaluation.inputs import (
 from algua.evaluation.research_scope import development_scope
 from algua.evaluation.series import emit_series_file
 from algua.registry.db import registry_conn
-from algua.registry.kb_sync import sync_kb_doc
 from algua.registry.runs import record_backtest_run
 from algua.registry.store import SqliteStrategyRepository
 from algua.registry.transitions import transition_strategy
@@ -107,8 +106,6 @@ def run_backtest_task(  # noqa: PLR0913
                 f"ret={result.metrics['total_return']:.2%}"
             )
             transition_strategy(repo, name, Stage.BACKTESTED, Actor.AGENT, reason)
-        # Re-sync the kb doc to the new `backtested` stage (#331): best-effort, out-of-transaction.
-        sync_kb_doc(name)
 
     # Persist the backtest return series (run views' series_backtest_id; the merge-back intake's
     # evidence precondition). Originally added for #222 family clustering, since removed.
