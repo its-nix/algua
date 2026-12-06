@@ -51,6 +51,13 @@ MAX_SERIES_RUN_IDS = 16
 RESEARCH_CYCLE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,95}")
 
 
+# `algua research knowledge search --kind` vocabulary (algua/registry/knowledge_search.py KINDS),
+# mirrored so a bad kind is a 422 before any subprocess.
+KNOWLEDGE_KINDS = frozenset({"idea", "attempt", "negative_result", "strategy", "gate", "finding",
+                             "report", "note", "inspiration"})
+MAX_KNOWLEDGE_QUERY = 200
+
+
 class InvalidParam(Exception):
     """A user-supplied parameter failed validation (rendered as HTTP 422)."""
 
@@ -63,6 +70,21 @@ def validate_research_cycle(value: str) -> str:
     if RESEARCH_CYCLE_RE.fullmatch(value) is None:
         raise InvalidParam("invalid retained research cycle identifier")
     return value
+
+
+def validate_knowledge_query(query: str) -> str:
+    """Free-text search: bounded, printable. Passed after a literal ``--`` so it is never a flag;
+    the CLI quotes every word, so FTS syntax in it is inert."""
+    text = query.strip()
+    if not text or len(text) > MAX_KNOWLEDGE_QUERY or not text.isprintable():
+        raise InvalidParam(f"q must be 1-{MAX_KNOWLEDGE_QUERY} printable characters")
+    return text
+
+
+def validate_knowledge_kind(kind: str) -> str:
+    if kind not in KNOWLEDGE_KINDS:
+        raise InvalidParam("kind must be one of: " + ", ".join(sorted(KNOWLEDGE_KINDS)))
+    return kind
 
 
 def validate_strategy_name(name: str) -> str:

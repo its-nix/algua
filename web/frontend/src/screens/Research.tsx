@@ -4,6 +4,7 @@ import type { UseFetchResult } from '../api'
 import { useSetFetchedAt } from '../App'
 import EvidenceDisclosure from '../components/EvidenceDisclosure'
 import EvidenceStatus from '../components/EvidenceStatus'
+import KnowledgeSearch from '../components/KnowledgeSearch'
 import RetainedExperiments from '../components/RetainedExperiments'
 import { ScatterISOOSView } from '../components/ScatterISOOS'
 import StaleNotice from '../components/StaleNotice'
@@ -85,6 +86,7 @@ export default function Research() {
       <h1>Research</h1>
     </header>
     <RetainedExperiments />
+    <KnowledgeSearch />
     <details className="research-diagnostics" open={diagnosticsOpen}
       onToggle={event => setDiagnosticsOpen(event.currentTarget.open)}>
       <summary>Diagnostics</summary>

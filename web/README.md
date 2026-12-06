@@ -26,6 +26,9 @@ Endpoints:
 - `GET /healthz` — backend liveness.
 - `GET /api/research-memory?limit=20` — retained attempt references, including failed/excluded runs.
 - `GET /api/research-memory/<cycle>` — archive/checkpoint-verified public worker observations.
+- `GET /api/knowledge/search?q=TEXT[&kind=K][&family=F][&limit=N]` — one FTS5 search over
+  every research record (`research knowledge search`); advisory, grants no authority.
+- `GET /api/knowledge/findings[?family=F][&limit=N]` — current evidence-backed findings.
 - `GET /api/equity?lane=paper|live` — `algua fleet equity`, the P&L-indexed portfolio curve
   (30s cache, like `/api/book`).
 - `GET /api/inbox?limit=N` — `algua research inbox list`, items with their journeys (no cache).
