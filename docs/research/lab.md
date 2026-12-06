@@ -43,6 +43,8 @@ Rules for `weights`:
 | `crypto_1d` | UTC days, 2019-09+ | 28 Binance USDT perpetuals (2020-era large caps, incl. delisted LUNA/MATIC) | 6 bps | `funding` (rate paid per bar; long pays when positive, charged automatically), `taker_buy_quote`, `fred` |
 | `crypto_1h` | UTC hours, 2019-09+ | same | 6 bps | same |
 
+Known limitation: a bar with no next price (delisting, data gap) earns no price P&L, and the forced exit still pays costs.
+
 Data caveats: `index` (VIX family) is lagged one bar because those indexes close after the ETFs. FRED's ICE BofA credit spreads only cover the last ~3 years (licensing), so use LQD/HYG vs IEF as the credit proxy in train. FRED values are latest revisions, not point-in-time vintages (material for NFCI, claims, unemployment, CPI).
 
 Prices: `panel.open/high/low/close/volume` (crypto volume is quote volume in USDT). The benchmark

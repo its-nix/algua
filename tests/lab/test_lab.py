@@ -72,7 +72,7 @@ def test_crypto_load_stops_before_sealed_and_long_pays_funding(tmp_path, monkeyp
     pd.DataFrame({"ts": ts, "symbol": "BTCUSDT", "open": 100.0, "high": 101.0, "low": 99.0,
                   "close": 100.0, "quote_volume": 1e9, "taker_buy_quote": 0.5}).to_parquet(
         raw / "crypto_1h.parquet")
-    funding_at = pd.Timestamp("2024-11-30 23:00", tz="UTC")
+    funding_at = pd.Timestamp("2024-11-30 23:00:00.007", tz="UTC")  # jittered settlement
     pd.DataFrame({"ts": [funding_at], "symbol": "BTCUSDT", "rate": [0.001]}).to_parquet(
         raw / "funding.parquet")
     p = data.load("crypto_1h")

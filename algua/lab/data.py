@@ -247,7 +247,10 @@ def _load_full(name: str, sealed: bool = False) -> Panel:
     index = frames["close"].index
     # A funding event at time t is paid by the position decided at the close of the bar before
     # the bar that contains t: label = floor(t - 1ms) - one bar.
-    funding["ts"] = (funding["ts"] - pd.Timedelta(milliseconds=1)).dt.floor(step) - step
+    # Settlement stamps jitter by milliseconds; snap to the minute first so 08:00:00.005 is the
+    # 08:00 settlement, paid by the position held through 08:00.
+    stamp = funding["ts"].dt.round("min")
+    funding["ts"] = (stamp - pd.Timedelta(milliseconds=1)).dt.floor(step) - step
     paid = funding.groupby(["ts", "symbol"])["rate"].sum().unstack().reindex(index).fillna(0.0)
     extra = {"funding": paid, "taker_buy_quote": _wide(long, "taker_buy_quote"),
              "fred": _fred_on(index, sealed)}
