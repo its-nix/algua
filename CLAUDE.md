@@ -40,7 +40,10 @@ it changes runtime controls or permissions.
 
 ## Knowledgebase and Drive assets
 
-The [Algua KB](algua-kb/README.md) is the source for project knowledge; [its Drive asset bridge](algua-kb/drive-assets.md) links the access-controlled commercial-assets folder and the canonical private [Nix company KB](https://github.com/its-nix/knowledgebase/blob/main/START-HERE.md). This repository is public: do not publish private Drive file links, credentials, trade or account records, or other restricted data. Do not duplicate notes in Drive or treat any document or company summary as permission to bypass runtime/trading gates.
+**Research knowledge lives in the SQLite registry**, the one authority: retrieve it with
+`research knowledge search`/`brief` before starting research (see the command surface). The
+[Algua KB](algua-kb/README.md) holds reviewed documents (principles, operations records) and an
+optional Obsidian export; nothing in research, gating or trading reads it. [Its Drive asset bridge](algua-kb/drive-assets.md) links the access-controlled commercial-assets folder and the canonical private [Nix company KB](https://github.com/its-nix/knowledgebase/blob/main/START-HERE.md). This repository is public: do not publish private Drive file links, credentials, trade or account records, or other restricted data. Do not duplicate notes in Drive or treat any document or company summary as permission to bypass runtime/trading gates.
 
 ## Golden rules
 - Drive the system through `uv run algua ...`. Never reach into modules to bypass the CLI.
@@ -180,6 +183,20 @@ The [Algua KB](algua-kb/README.md) is the source for project knowledge; [its Dri
 - `uv run algua data verify [--snapshot-id ID]` — power-loss backstop: read each snapshot's
   payload back from disk (full read-back) and check it against its record; emits per-snapshot
   JSON and exits non-zero if any snapshot is damaged.
+- `uv run algua research knowledge search QUERY [--kind K] [--family F]` — one FTS5 search over
+  every research record (hypotheses, attempts, negative results, gate verdicts, strategies,
+  findings, run reports, sources). `research knowledge brief --idea ID | --text T` groups prior
+  findings, failures, similar ideas and sources for a hypothesis: run it before authoring.
+  `research knowledge finding add --title --statement --evidence REF... --limitations` records a
+  synthesized finding (evidence refs and limitations required; correct with `--supersedes`, never
+  edit). `finding list/show` read them. `record-cycle` (driver-facing) records a worker trailer's
+  findings as `UNVERIFIED_WORKER`; `import-vault` is the one-shot vault migration. All advisory:
+  no hit or finding carries gate, qualification or trading authority.
+- `uv run algua research memory migrate-archive --mlflow-db PATH [--dry-run]` — one-shot copy of
+  legacy MLflow-held research-memory archives into the write-once file archive
+  (`<data_dir>/research-archive/`), SHA-verified; never modifies MLflow.
+- MLflow is an optional extra (`uv sync --extra mlflow`) used only by `--track`; the registry
+  `runs` table is the authoritative run record.
 - `uv run algua research idea claim/record-outcome/link/depth/refuted/import/reclassify/scorecard`
   — the idea-pool ops the research loop runs each cycle: claim ideas off the pool before a run,
   record the outcome after, link an idea to the hypothesis that used it, read pool depth, list
