@@ -86,6 +86,7 @@ operator's Mac verifies, judges and steers it.
 | Date | Cycle | Distinct hypotheses (cumulative) | Trials (cumulative) | Families × datasets covered | Survivors | Sealed passes | Paper candidates |
 |---|---|---|---|---|---|---|---|
 | 2026-12-06 | 1 | 55 | 230 | 14 families × 3 datasets (ETF daily 1995–2024, crypto daily and hourly 2020–2024) | 0 | — | 0 |
+| 2026-12-07 | VPS cycle 1 | 61 | 268 | +6 (combination, flow, crypto crowding, credit, rates, event) | 1 (`port_slow_independent`) | 0 of 1 (fail) | 0 |
 
 ## Lessons so far (cycle 1, 55 hypotheses, 230 trials)
 
@@ -112,6 +113,27 @@ operator's Mac verifies, judges and steers it.
 
    In addition, the stale 1990s prices that created a fake crypto liquidity edge are now blocked by
    a lab-wide liquidity floor.
+
+## First sealed test (2026-12-07)
+
+`port_slow_independent` was the first continuous-loop survivor: an equal-risk combination of
+Halloween, month-end rebalancing and RSI(2).
+- **In-sample result:** train Sharpe 0.88, alpha t 3.55, validation 2.04, placebo p 0.01, deflated
+  Sharpe 0.957 at 268 trials.
+- **Independent check:** a Claude reimplementation reproduced every number and found no look-ahead.
+- **Sealed screen:** fail.
+
+Lessons:
+- **Selecting sleeves by their validation sign makes validation in-sample.** A combination's
+  validation Sharpe is not evidence. Only the sealed screen is.
+- **Diversity was overstated.** Two of the three sleeves are long US-equity timing, correlated 0.81
+  when both are invested. The latest train block (2018–22) already showed no alpha.
+- **The execution assumption flatters the result.** Filling at the signal's own close helps
+  month-end the most: train Sharpe falls from 0.88 to 0.76 with a one-day delay. The next-open
+  decision mode stays a priority.
+- **Harness fixes:**
+  - The code hash now covers imported sleeves.
+  - A judged hypothesis never re-enters the survivor list.
 
 ## Next-cycle priorities (ranked by expected information per cost)
 

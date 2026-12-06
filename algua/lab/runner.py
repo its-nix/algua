@@ -58,7 +58,17 @@ def discover() -> dict[str, Any]:
 
 
 def _code_hash(module) -> str:
-    return hashlib.sha256(inspect.getsource(module).encode()).hexdigest()[:16]
+    """Hash the file plus every other hypothesis it imports (a combination's sleeves), so editing
+    a sleeve makes the combination a new, counted variant. Plain files hash as before."""
+    source = inspect.getsource(module)
+    sleeves = sorted(
+        {v for v in vars(module).values()
+         if inspect.ismodule(v) and v.__name__.startswith(PACKAGE + ".") and v is not module},
+        key=lambda v: v.__name__,
+    )
+    for sleeve in sleeves:
+        source += "\n# sleeve " + sleeve.__name__ + "\n" + inspect.getsource(sleeve)
+    return hashlib.sha256(source.encode()).hexdigest()[:16]
 
 
 def _variant(code: str, params: dict) -> str:
@@ -172,6 +182,7 @@ def report(top: int = 30) -> dict:
                                    "dataset": dataset}, "verdict": verdict,
                                    "failed": failures, "result": res}))
     summaries.sort(key=lambda r: -(r["train_alpha_t"] or -99))
+    judged = dict(con.execute("select hypothesis, outcome from judged").fetchall())
     families: dict[str, int] = {}
     for s in summaries:
         families[s["family"]] = families.get(s["family"], 0) + 1
@@ -180,7 +191,9 @@ def report(top: int = 30) -> dict:
         "total_trials": con.execute("select count(*) from trials").fetchone()[0],
         "families": families,
         "datasets": sorted({s["dataset"] for s in summaries}),
-        "survivors": [s for s in summaries if s["verdict"] == "survivor"],
+        # A judged hypothesis is spent: it never returns to the survivor list.
+        "survivors": [s for s in summaries if s["verdict"] == "survivor" and s["id"] not in judged],
+        "judged": judged,
         "errors": [s["id"] for s in summaries if s["verdict"] == "error"],
         "top": summaries[:top],
     }

@@ -139,3 +139,23 @@ def test_illiquid_symbols_cannot_be_held():
     p = Panel(p.name, p.open, p.high, p.low, p.close, thin)
     w = ev.clean_weights(p, pd.DataFrame({"SPY": 0.5, "TLT": 0.5}, index=p.close.index))
     assert (w["TLT"] == 0).all() and (w["SPY"].iloc[10:] == 0.5).all()
+
+
+def test_code_hash_covers_imported_sleeves(tmp_path, monkeypatch):
+    import types
+
+    from algua.lab import runner
+
+    plain = runner.discover()["etf_tsmom_12m"]
+    combo = runner.discover()["port_slow_independent"]
+    import hashlib
+    import inspect
+
+    assert runner._code_hash(plain) == hashlib.sha256(
+        inspect.getsource(plain).encode()).hexdigest()[:16]  # unchanged for plain files
+    before = runner._code_hash(combo)
+    fake = types.ModuleType(runner.PACKAGE + ".cal_halloween")
+    monkeypatch.setattr(inspect, "getsource",
+                        lambda m, _o=inspect.getsource: "edited" if m is fake else _o(m))
+    monkeypatch.setattr(combo, "cal_halloween", fake)
+    assert runner._code_hash(combo) != before
