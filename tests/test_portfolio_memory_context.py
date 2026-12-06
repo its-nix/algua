@@ -56,7 +56,7 @@ def _project(rows):
             "model_bytes_preserved": False, "evaluated_worktree_verified": False}}
     return project_snapshot([{"receipt": receipt, "payload": payload}],
         coverage={"candidate_attempts_considered": 1, "candidate_cycles": 1,
-                  "cycles_without_receipt": 0}, cutoff=1, tracking_uri="sqlite:////fixture.db")
+                  "cycles_without_receipt": 0}, cutoff=1, archive_root="/fixture-archive")
 
 
 def _padded(config, size):
@@ -193,5 +193,5 @@ def test_large_valid_fixture_keeps_source_and_context_bounds_distinct(
     assert memory.cleanup_allowed(worker)
     view = project_snapshot([{"receipt": receipt, "payload": payload}],
         coverage={"candidate_attempts_considered": 1, "candidate_cycles": 1,
-                  "cycles_without_receipt": 0}, cutoff=1, tracking_uri=memory.archive.tracking_uri)
+                  "cycles_without_receipt": 0}, cutoff=1, archive_root=str(memory.archive.root))
     assert view["observations"] == [] and view["coverage"]["omitted_for_input_bytes"] == 1

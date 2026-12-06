@@ -24,13 +24,17 @@ add only `--choose-campaign` ([#780](https://github.com/its-nix/algua/pull/780))
 timers and isolation stay unchanged. Campaign defaults carry bounded recent public numerical
 context to the chooser and primary prompt. Installation itself started no service/model call.
 The private environment's research settings are memory 16384 MB (virtual AS, not RSS),
-CPU 1200 seconds, one hypothesis and one worker. `MLFLOW_DISABLE_TELEMETRY=true`
-disables anonymous usage telemetry, not experiment tracking.
+CPU 1200 seconds, one hypothesis and one worker.
 
-Registry: `/home/algua/Projects/algua/data/algua.db`; knowledge: checkout `algua-kb/`;
-tracking: checkout `mlruns.db` and `mlruns.artifacts/` (configured prefix `mlruns`);
-pinned pilot data: `/home/algua/datasets/pilot-2026-11-03/data`.
+Registry (the one research-knowledge authority): `/home/algua/Projects/algua/data/algua.db`;
+retained worker evidence: `<data_dir>/research-archive/` (write-once, SHA-256 receipts);
+pinned pilot data: `/home/algua/datasets/pilot-2026-11-03/data`. The legacy MLflow store
+(`mlruns.db`, `mlruns.artifacts/`) and the vault (`algua-kb/`) are kept read-only as the
+rollback copy until `research memory migrate-archive`, `research knowledge import-vault` and
+`research inspirations import-vault` have been run and their parity confirmed.
 Preserve these stores, retained research branches and runtime archives during maintenance.
+A consistent backup is `sqlite3 algua.db ".backup <dest>"` plus a copy of `research-archive/`;
+`research memory cleanup-check` and `research knowledge search` work on the restored copy.
 
 The retained list has seven **attempt references**, not seven completed cycles; the selected
 fourth-cycle archive has seven evaluations. [Acceptance scope](../../docs/acceptance/2026-10-30-algua-machine-acceptance.md).

@@ -1,11 +1,10 @@
-"""Standalone CLI adapter over actual fixture cycles, SQLite and local MLflow artifacts."""
+"""Standalone CLI adapter over actual fixture cycles, SQLite and the local file archive."""
 from __future__ import annotations
 
 import json
 import shutil
 import sqlite3
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
 
 import pytest
 from typer.testing import CliRunner
@@ -15,7 +14,7 @@ from algua.config.settings import Settings
 from algua.operator.research_cycle import CycleLimits, ResearchCycle
 from algua.registry.db import connect, migrate
 from algua.registry.store import SqliteStrategyRepository
-from algua.tracking.research_archive import LocalResearchArchive
+from algua.tracking.research_archive import LocalResearchArchive, research_archive_root
 from tests.campaign_fixtures import add_idea
 
 runner = CliRunner()
@@ -34,11 +33,13 @@ def cli_memory(tmp_path, monkeypatch):
     data = tmp_path / "authority-data"
     data.mkdir()
     database = data / "algua.db"
-    tracking = tmp_path / "configured-tracking.db"
+    # The retained archive is derived from the configured data dir; tracking settings are
+    # irrelevant to it (a hostile/unsupported tracking config must not matter).
+    tracking = research_archive_root(data)
     monkeypatch.setenv("ALGUA_DB_PATH", str(database))
     monkeypatch.setenv("ALGUA_DATA_DIR", str(data))
-    monkeypatch.setenv("ALGUA_TRACKING_BACKEND", "mlflow-sqlite")
-    monkeypatch.setenv("ALGUA_MLFLOW_TRACKING_URI", f"sqlite:///{tracking}")
+    monkeypatch.setenv("ALGUA_TRACKING_BACKEND", "noop")
+    monkeypatch.setenv("ALGUA_MLFLOW_TRACKING_URI", "https://tracking.invalid")
     authority = connect(database)
     migrate(authority)
     add_idea(authority, "SYNTHETIC_FIXTURE CLI retention hypothesis", family="cli-retention")
@@ -94,12 +95,15 @@ def test_seed_capture_show_and_cleanup_check_use_actual_configured_store(cli_mem
     assert result.exit_code == 0, result.output
     assert captured["ok"] is True
     receipt = captured["receipt"]
-    assert receipt["tracking_uri"] == f"sqlite:///{tracking}"
+    assert receipt["schema_version"] == "research-memory-receipt/v2"
+    assert receipt["reference"].startswith(f"archive:{_RUN}/public-evidence.json#sha256=")
     assert json.loads(cycle.path.read_text())["research_memory"]["receipt"] == receipt
     result, repeated = _capture(worker)
     assert result.exit_code == 0 and repeated == captured
-    archive = LocalResearchArchive(f"sqlite:///{tracking}")
-    assert len(archive.client.search_runs([archive.experiment_id])) == 1
+    archive = LocalResearchArchive(tracking, existing_only=True)
+    assert sorted(p for p in tracking.rglob("*") if p.is_file()) == [
+        tracking / _RUN / "public-evidence.json"]
+    assert archive.read(receipt)["research_cycle_id"] == _RUN
 
     result, shown = _invoke("show")
     assert result.exit_code == 0, result.output
@@ -119,6 +123,7 @@ def test_seed_capture_show_and_cleanup_check_use_actual_configured_store(cli_mem
     assert result.exit_code == 0 and after_cleanup == shown
     assert list(authority.iterdump()) == before
     assert not (tracking.parent / "DOTENV_MUST_NOT_BE_READ.db").exists()
+    assert not (Path.cwd() / "DOTENV_MUST_NOT_BE_READ.db").exists()
 
 
 @pytest.mark.parametrize("command", ["seed", "capture", "show", "cleanup-check"])
@@ -151,9 +156,7 @@ def test_cleanup_check_refuses_unverified_evidence_with_json_and_nonzero(cli_mem
                 SqliteStrategyRepository(conn).record_run("backtest", "new-unarchived-fixture")
             conn.close()
         else:
-            archive = LocalResearchArchive(f"sqlite:///{tracking}")
-            uri = archive.client.get_run(captured["receipt"]["run_id"]).info.artifact_uri
-            artifact = Path(unquote(urlsplit(uri).path)) / "public-evidence.json"
+            artifact = tracking / _RUN / "public-evidence.json"
             if fault == "missing-archive":
                 artifact.unlink()
             else:
@@ -171,8 +174,10 @@ def test_cleanup_check_refuses_unverified_evidence_with_json_and_nonzero(cli_mem
 
 @pytest.mark.parametrize("backend, uri", [
     ("noop", None), ("mlflow", None), ("mlflow-sqlite", "https://tracking.invalid"),
+    ("mlflow-sqlite", "sqlite:///elsewhere.db"),
 ])
-def test_unsupported_configured_tracking_refuses_capture(cli_memory, monkeypatch, backend, uri):
+def test_tracking_configuration_does_not_redirect_or_disable_the_archive(
+        cli_memory, monkeypatch, backend, uri):
     _, cycle, worker, source, tracking = cli_memory
     _seed_and_explore(worker, source)
     monkeypatch.setenv("ALGUA_TRACKING_BACKEND", backend)
@@ -181,17 +186,26 @@ def test_unsupported_configured_tracking_refuses_capture(cli_memory, monkeypatch
 
     result, payload = _capture(worker)
 
-    assert result.exit_code != 0
-    assert payload["ok"] is False and payload["code"] == "invalid_input"
-    assert "receipt" not in json.loads(cycle.path.read_text())["research_memory"]
-    assert not tracking.exists()
-    assert worker.exists()
+    assert result.exit_code == 0, result.output
+    assert payload["receipt"]["reference"].startswith(f"archive:{_RUN}/")
+    assert (tracking / _RUN / "public-evidence.json").is_file()
+    assert json.loads(cycle.path.read_text())["research_memory"]["receipt"] == payload["receipt"]
+    assert not (Path.cwd() / "elsewhere.db").exists()
 
 
-def test_actual_broken_local_store_returns_json_and_retains_source(cli_memory):
+@pytest.mark.parametrize("fault", ["root-is-file", "artifact-is-directory", "different-bytes"])
+def test_actual_broken_local_store_returns_json_and_retains_source(cli_memory, fault):
     _, cycle, worker, source, tracking = cli_memory
     _seed_and_explore(worker, source)
-    tracking.write_text("SYNTHETIC_FIXTURE not a SQLite database")
+    if fault == "root-is-file":
+        tracking.write_text("SYNTHETIC_FIXTURE not an archive directory")
+    elif fault == "artifact-is-directory":
+        (tracking / _RUN / "public-evidence.json").mkdir(parents=True)
+    else:
+        (tracking / _RUN).mkdir(parents=True)
+        (tracking / _RUN / "public-evidence.json").write_text(
+            '{"SYNTHETIC_FIXTURE":"an earlier, different publication"}')
+    before = sorted(str(p) for p in tracking.parent.rglob("*"))
 
     result, payload = _capture(worker)
 
@@ -200,6 +214,7 @@ def test_actual_broken_local_store_returns_json_and_retains_source(cli_memory):
     assert {"error", "code", "retryable"} <= payload.keys()
     assert "receipt" not in json.loads(cycle.path.read_text())["research_memory"]
     assert source.exists()
+    assert sorted(str(p) for p in tracking.parent.rglob("*")) == before
 
 
 @pytest.mark.parametrize("options", [

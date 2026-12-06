@@ -101,22 +101,6 @@ def _dump_params(params: dict[str, Any] | None) -> str | None:
     return js
 
 
-def sanitize_record(fields: dict[str, Any]) -> dict[str, Any]:
-    """Return a copy of a record field-dict with free text redacted and ``params`` scrubbed.
-
-    The SINGLE sanitizer shared by both durable surfaces — the ledger INSERT and the vault
-    experience note — so a secret masked from one can never leak through the other. Non-text
-    fields (kind/verdict/actor/source/ids/created_at) pass through untouched.
-    """
-    out = dict(fields)
-    for k in ("reason", "hypothesis", "tags"):
-        if k in out:
-            out[k] = _redact(out[k])
-    if out.get("params") is not None:
-        out["params"] = _scrub(out["params"])
-    return out
-
-
 def record_negative_result(
     conn: sqlite3.Connection,
     *,

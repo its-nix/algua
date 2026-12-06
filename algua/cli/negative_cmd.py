@@ -12,15 +12,12 @@ import typer
 from algua.cli._common import ok
 from algua.cli.app import emit
 from algua.cli.errors import json_errors
-from algua.config.settings import get_settings
 from algua.contracts.lifecycle import Actor
-from algua.knowledge.experience import write_experience_note
 from algua.primitives.timeparse import now_iso, utc
 from algua.registry.db import registry_conn
 from algua.registry.negative_results import (
     list_negative_results,
     record_negative_result,
-    sanitize_record,
 )
 
 log_app = typer.Typer(
@@ -41,8 +38,10 @@ def record(
     tags: str = typer.Option(None, "--tags", help="comma-separated tags"),
     actor: str = typer.Option("agent", "--actor", help="human | agent | system"),
 ) -> None:
-    """Manually capture a discarded idea or research dead-end into the advisory ledger + a vault
-    note. This is knowledge-capture only — it never gates promotion and never touches live/paper."""
+    """Manually capture a discarded idea or research dead-end into the advisory ledger.
+
+    Retrievable through ``research knowledge search``. This is knowledge capture only: it never
+    gates promotion and never touches live or paper."""
     Actor(actor)  # fail fast on a bad actor
     if kind == "gate_fail":
         raise ValueError("kind 'gate_fail' is reserved for auto-capture; use discard or dead_end")
@@ -55,20 +54,7 @@ def record(
             conn, kind=kind, verdict=verdict, actor=actor, reason=reason, source="manual",
             strategy_name=strategy, hypothesis=hypothesis, tags=tags, created_at=created_at)
 
-    note = {"status": "skipped", "path": None, "error": None}
-    try:
-        path = write_experience_note(
-            get_settings(),
-            sanitize_record(
-                {"strategy_name": strategy, "kind": kind, "verdict": verdict, "actor": actor,
-                 "reason": reason, "hypothesis": hypothesis, "tags": tags, "source": "manual",
-                 "created_at": created_at, "params": None, "gate_evaluation_id": None}),
-            record_id=rid)
-        note = {"status": "written", "path": str(path), "error": None}
-    except Exception as e:  # noqa: BLE001 - the note is a best-effort secondary surface
-        note = {"status": "error", "path": None, "error": f"{type(e).__name__}: {e}"}
-
-    emit(ok({"id": rid, "kind": kind, "strategy": strategy, "note": note}))
+    emit(ok({"id": rid, "ref": f"negative_results:{rid}", "kind": kind, "strategy": strategy}))
 
 
 @log_app.command("list")

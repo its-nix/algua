@@ -30,14 +30,13 @@ from algua.operator.research_memory_checkpoint import (
 from algua.operator.research_memory_inputs import context_input_limit
 from algua.tracking.bounded_local_read import ReadBudget
 from algua.tracking.research_archive import ArchiveReadError, LocalResearchArchive
-from algua.tracking.uri import sqlite_tracking_uri
 
 
-def normalized_store(uri: str) -> str:
-    uri = sqlite_tracking_uri(uri)
-    require(uri.startswith("sqlite:///") and uri[10:] not in ("", ":memory:")
-            and not any(c in uri[10:] for c in "?#"), "archive_store_unavailable")
-    return "sqlite:///" + str(Path(uri[10:]).resolve())
+def normalized_store(archive_root: str) -> str:
+    """The archive identity a snapshot binds: the resolved absolute archive root."""
+    require(isinstance(archive_root, str) and Path(archive_root).is_absolute(),
+            "archive_store_unavailable")
+    return str(Path(archive_root).resolve())
 
 
 class _Projection:
@@ -93,7 +92,7 @@ class _Projection:
         self.truncations.extend(dict(m) for m in payload["coverage"]["truncated_sweeps"]
                                 if m["source_ref"] in included)
 
-    def finish(self, coverage: dict, cutoff: int, tracking_uri: str,
+    def finish(self, coverage: dict, cutoff: int, archive_root: str,
                selection_protocol: str = LEGACY_SELECTION_PROTOCOL) -> dict:
         counts = {**coverage, "selected_cycles": len(self.receipts),
             "retained_public_observations": self.retained,
@@ -105,7 +104,7 @@ class _Projection:
             "evidence_mode": "UNVERIFIED_WORKER", "authority": "none", "association": "cycle_only",
             "scorecard_attempt_cutoff": cutoff,
             "archive_store_sha256": hashlib.sha256(
-                normalized_store(tracking_uri).encode()).hexdigest(),
+                normalized_store(archive_root).encode()).hexdigest(),
             "selection_protocol": selection_protocol, "receipts": self.receipts,
             "observations": self.observations, "coverage": counts}
         while True:
@@ -124,13 +123,13 @@ class _Projection:
 
 
 def project_snapshot(items: Iterable[dict], *, coverage: dict, cutoff: int,
-                     tracking_uri: str, selection_protocol: str = LEGACY_SELECTION_PROTOCOL,
+                     archive_root: str, selection_protocol: str = LEGACY_SELECTION_PROTOCOL,
                      ) -> dict:
     projection = _Projection(selection_protocol)
     for item in items:
         projection.add(item)
         del item  # Release the previous full payload before advancing a producer to its next read.
-    return projection.finish(coverage, cutoff, tracking_uri, selection_protocol)
+    return projection.finish(coverage, cutoff, archive_root, selection_protocol)
 
 
 def _verified_items(request: dict) -> Iterator[dict]:
@@ -148,8 +147,8 @@ def _verified_items(request: dict) -> Iterator[dict]:
         receipt = metadata["research_memory"]["receipt"]
         require(receipt.get("reference") == cycle["evidence_ref"], "receipt_invalid")
         if archive is None:
-            archive = LocalResearchArchive(request["tracking_uri"],
-                backend=request["tracking_backend"], existing_only=True)
+            archive = LocalResearchArchive(Path(normalized_store(request["archive_root"])),
+                                           existing_only=True)
         payload = archive.read(receipt, budget=archive_budget)
         try:
             validate_retained_payload(payload, metadata=metadata,
@@ -165,8 +164,8 @@ def _verified_items(request: dict) -> Iterator[dict]:
 
 
 def read_batch(request: dict) -> dict:
-    fields = {"schema_version", "phase", "database", "cycle_directory", "tracking_uri",
-              "tracking_backend", "cutoff", "cycles", "coverage"}
+    fields = {"schema_version", "phase", "database", "cycle_directory", "archive_root",
+              "cutoff", "cycles", "coverage"}
     require(exact(request, fields) or exact(request, fields | {"selection_protocol"}),
             "request_invalid")
     protocol = request.get("selection_protocol", LEGACY_SELECTION_PROTOCOL)
@@ -175,8 +174,8 @@ def read_batch(request: dict) -> dict:
             and request["phase"] in ("capture", "revalidate") and integer(request["cutoff"]),
             "request_invalid")
     require(all(isinstance(request[k], str) for k in (
-        "database", "cycle_directory", "tracking_uri", "tracking_backend")), "request_invalid")
-    require(request["tracking_backend"] == "mlflow-sqlite", "archive_store_unavailable")
+        "database", "cycle_directory", "archive_root")), "request_invalid")
+    normalized_store(request["archive_root"])
     cycles = request["cycles"]
     require(isinstance(cycles, list) and len(cycles) <= 2, "request_invalid")
     coverage = request["coverage"]
@@ -184,7 +183,7 @@ def read_batch(request: dict) -> dict:
                            "cycles_without_receipt"}) and all(integer(v) for v in coverage.values())
             and coverage["candidate_attempts_considered"] <= 64, "request_invalid")
     return project_snapshot(_verified_items(request), coverage=coverage, cutoff=request["cutoff"],
-                            tracking_uri=request["tracking_uri"], selection_protocol=protocol)
+                            archive_root=request["archive_root"], selection_protocol=protocol)
 
 
 def main() -> None:

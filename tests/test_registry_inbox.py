@@ -40,4 +40,4 @@ def test_taken_link_can_be_re_added(conn):
 
 
 def test_schema_version_is_54():
-    assert SCHEMA_VERSION == 54
+    assert SCHEMA_VERSION == 55

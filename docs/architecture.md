@@ -107,9 +107,39 @@ layer").
 
 Todoist is the shared execution board for engineering agents and Lior for this phase; GitHub holds
 code/review/evidence. Hermes retains its engineering role without a competing authoritative board.
-Research attempts remain in the existing registry/tracking/KB surfaces. This responsibility map
+Research knowledge has one authority, the SQLite registry (see "Research knowledge" below).
+This responsibility map
 does not expand agent operating permissions. It requires no second orchestrator,
 research database, MLflow instance, execution fork or speculative service split.
+
+---
+
+## Research knowledge
+
+One authority: the SQLite registry. Large immutable artifacts sit beside it as files whose
+SHA-256 the referencing rows record.
+
+| record | where | written by |
+|---|---|---|
+| hypotheses, attempts, outcomes | `ideas`, `idea_attempts` | leap driver, research driver |
+| evaluations (every variant) | `runs`, `run_metrics`, series tables | `backtest run/walk-forward/sweep` |
+| gate verdicts, holdout and trial accounting | `gate_evaluations`, holdout tables | `research promote`, `paper promote` |
+| failures and discarded ideas | `negative_results` | gate-fail capture, leap critic, `research log record` |
+| sources | `inspirations`, `idea_inspirations` | forage/leap drivers, owner Inbox intake |
+| synthesized findings, run reports, notes | `research_findings` (append-only; supersede to correct) | `research knowledge finding add`, worker trailer via the driver, `import-vault` |
+| retained worker evidence | `<data_dir>/research-archive/<cycle>/public-evidence.json` (write-once, SHA-256 in the receipt) | `research memory` archive |
+
+Retrieval is one interface: `research knowledge search` (an FTS5/BM25 index built in a TEMP
+table per query, so there is no persisted index to sync) and `research knowledge brief`, which
+the research prompt runs before authoring. `research idea dedup-check` returns
+`related_knowledge`. The dashboard exposes `/api/knowledge/search`. Embeddings were not added:
+FTS5 covers the current corpus, and an embedding store would be a second index to keep in sync.
+
+A finding cites typed evidence references (`negative_results:12`, `runs:40`,
+`archive:<cycle>/public-evidence.json#sha256=…`, `git:<path>@<blob>`) and states its
+limitations. Worker findings enter only through the trusted driver as `UNVERIFIED_WORKER`, with
+refs restricted to the cycle's own scratch runs or rows that predate its claim. No finding or
+search hit carries gate, qualification or trading authority.
 
 ---
 
@@ -131,8 +161,8 @@ research database, MLflow instance, execution fork or speculative service split.
 | `risk` | limits, breaches, kill-switch, global halt, peaks, book breaker | cli or live-lane imports |
 | `operator` | the autonomous loop: session gating, merge-back saga, loop health | cli imports |
 | `evaluation` | shared task bodies (`backtest_run`, `sweep_run`) + input resolution, importable by BOTH cli and registry | cli imports |
-| `knowledge` | the Obsidian vault sync; inspirations domain (`algua-kb/inspirations/`), including the owner-Inbox note builder (`inbox_notes`) | imports of cli/registry/backtest/live/execution |
-| `tracking` | experiment provenance and artifacts; the default MLflow SQLite backend | treating recorded results as promotion authority |
+| `knowledge` | pure Markdown parsing/rendering: the optional Obsidian export (`strategy doc`), the one-shot vault importers (`vault_import`), the inspiration-note format (validation; notes live in the registry `inspirations` table) and the sources registry (`algua-kb/inspirations/_sources.yaml`), and the owner-Inbox note builder (`inbox_notes`) | imports of cli/registry/backtest/live/execution; anything research or trading reads back |
+| `tracking` | the `ExperimentTracker` seam (optional MLflow backend behind `--track`) and the hash-verified research-memory file archive (`research_archive`) | treating recorded results as promotion authority; making ordinary research depend on MLflow |
 | `audit` / `observability` | operational events and structured telemetry | granting permissions from runtime evidence |
 | `cli` | typer commands, the JSON envelope, flag resolution | domain logic — extract it |
 
@@ -428,7 +458,9 @@ runtime would be a hazard, not a feature. Declare the host allowlist (`_ALLOWED_
 adapter — the base class enforces https + allowlisted host.
 
 ### An experiment tracker
-`algua/tracking/` — implement the `ExperimentTracker` Protocol in **its own module**, then
+MLflow is an **optional extra** (`uv sync --extra mlflow`), used only when a run passes `--track`.
+Without it, `--track` reports a tracking error in the JSON and the registry run row is still
+written; nothing else imports MLflow. `algua/tracking/` — implement the `ExperimentTracker` Protocol in **its own module**, then
 `register_tracker("mybackend", MyTracker)`. `tracking_backend` in settings selects it.
 Return `TRACKING_SKIPPED` from a no-op backend so the JSON reports "skipped", not a null run id.
 

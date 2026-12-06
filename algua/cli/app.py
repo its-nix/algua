@@ -72,24 +72,6 @@ def _calendar_detail() -> str:
     return get_calendar().code
 
 
-def _knowledge_base_detail() -> str:
-    """Knowledge-base drift probe: registry stage is read at the seam and passed in, so the
-    knowledge layer stays registry-free. Drift (a missing doc or a stale synced stage) raises,
-    so ``_check`` renders it as a failed check with the drift detail."""
-    from algua.knowledge.sync import kb_check
-    from algua.registry.db import registry_conn
-    from algua.registry.store import SqliteStrategyRepository
-
-    with registry_conn() as conn:
-        stages = {
-            rec.name: rec.stage.value for rec in SqliteStrategyRepository(conn).list_strategies()
-        }
-    healthy, detail = kb_check(get_settings(), stages)
-    if not healthy:
-        raise RuntimeError(detail)
-    return detail
-
-
 def _paper_credentials_detail() -> str:
     """Advisory: are Alpaca paper-trading credentials configured? Without them the paper loop can't
     reach the broker, so pre-flight should surface it even though research/backtest run fine."""
@@ -257,7 +239,6 @@ def doctor(
          "required": True, "detail": sys.version.split()[0], "skipped": False},
         _check("registry_db", _registry_db_detail),
         _check("calendar", _calendar_detail),
-        _check("knowledge_base", _knowledge_base_detail),
         _check("paper_credentials", _paper_credentials_detail, required=paper),
         _check("bars_snapshot", _bars_snapshot_detail, required=False),
         _check("generated_provenance", _generated_provenance_detail, required=False),

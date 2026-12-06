@@ -31,7 +31,7 @@ def checkpoint_context(cycle: ResearchCycle, context: dict[str, Any]) -> dict[st
 
 def prepare_memory_context(
     cycle: ResearchCycle, *, request: dict[str, Any], manual: bool, choose: bool,
-    tracking_uri: str, tracking_backend: str, choice_directory: Path | None = None,
+    archive_root: Path, choice_directory: Path | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Capture with no feedback transaction held, then verify the same feedback still applies."""
     from algua.operator.campaign_memory import capture_public_memory
@@ -46,8 +46,7 @@ def prepare_memory_context(
         return context, None
     base_menu = cycle.campaign_menu(**request)
     snapshot = capture_public_memory(
-        base_menu, cycle_directory=cycle.directory, tracking_uri=tracking_uri,
-        tracking_backend=tracking_backend)
+        base_menu, cycle_directory=cycle.directory, archive_root=archive_root)
     context = {**request["context"], "public_research_memory": snapshot}
     menu = cycle.campaign_menu(**{**request, "context": context})
     expected = menu_from_history(
@@ -58,14 +57,14 @@ def prepare_memory_context(
 
 
 def revalidate_memory_context(
-    cycle: ResearchCycle, menu: dict[str, Any], *, tracking_uri: str, tracking_backend: str,
+    cycle: ResearchCycle, menu: dict[str, Any], *, archive_root: Path,
 ) -> dict[str, Any]:
     """Recheck the originally selected receipts once, before the unchanged controller/CAS."""
     from algua.operator.campaign_memory import capture_public_memory
 
     snapshot = capture_public_memory(
-        menu, cycle_directory=cycle.directory, tracking_uri=tracking_uri,
-        tracking_backend=tracking_backend, phase="revalidate")
+        menu, cycle_directory=cycle.directory, archive_root=archive_root,
+        phase="revalidate")
     if snapshot != menu["request"]["context"]["public_research_memory"]:
         raise ValueError("public_memory_context:artifact_changed")
     return snapshot

@@ -51,7 +51,7 @@ def test_real_registered_pin_retains_worker_and_survives_context_and_primary_pro
     cli_memory, monkeypatch, capsys, cutoff,
 ):
     authority, cycle, worker, source, tracking = cli_memory
-    archive = LocalResearchArchive(f"sqlite:///{tracking}")
+    archive = LocalResearchArchive(tracking)
     memory = ResearchMemory(cycle, archive)
     memory.seed(worker)
     version = register("engineering-model-fixture", b"ENGINEERING_FIXTURE_NOT_A_TRAINED_MODEL",
@@ -114,7 +114,7 @@ def test_real_registered_pin_retains_worker_and_survives_context_and_primary_pro
     limits = CycleLimits(max_hypotheses=3)
     menu = following.campaign_menu(limits=limits, context={}, ttl_minutes=1440)
     snapshot = capture_public_memory(menu, cycle_directory=cycle.directory,
-        tracking_uri=archive.tracking_uri, tracking_backend="mlflow-sqlite")
+        archive_root=archive.root)
     assert snapshot["observations"][0]["model_refs"] == [ref]
     context = {"public_research_memory": snapshot}
     menu = following.campaign_menu(limits=limits, context=context, ttl_minutes=1440)

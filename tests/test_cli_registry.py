@@ -457,50 +457,19 @@ def test_set_changes_metadata_and_reports_before_after(monkeypatch, tmp_path):
     assert rec["tags"] == ["carry"]
 
 
-def test_set_survives_a_failing_kb_sync(monkeypatch, tmp_path):
-    """`registry set` commits its metadata write BEFORE the vault sync, so a vault failure must
-    not report the command as failed — the write already happened, and telling the caller it did
-    not is how an agent ends up retrying or believing the metadata was never set.
-
-    Regression guard: this call site used to invoke ``sync_strategy_doc`` directly, unguarded,
-    under a comment that claimed it was best-effort.
-    """
-    monkeypatch.setenv("ALGUA_KNOWLEDGE_DIR", str(tmp_path / "vault"))
-    runner.invoke(app, ["registry", "add", "a", "--hypothesis-status", "untested"])
-
-    def _boom(*_a, **_k):
-        raise OSError("vault is read-only")
-
-    # Patch the LEAF both paths traverse: sync_strategy_and_dependents calls sync_strategy_doc,
-    # so this fails the guarded seam and a bare per-strategy sync alike. Patching the wrapper
-    # instead would leave the unguarded path untouched and the test would pass against the bug.
-    monkeypatch.setattr("algua.knowledge.sync.sync_strategy_doc", _boom)
-    result = runner.invoke(app, ["registry", "set", "a", "--hypothesis-status", "supported"])
-
-    assert result.exit_code == 0, result.stdout
-    out = json.loads(result.stdout)
-    assert out["changed"]["hypothesis_status"] == {"before": "untested", "after": "supported"}
-    # and the write is genuinely durable, not just reported
-    assert _json(runner.invoke(app, ["registry", "show", "a"]))["hypothesis_status"] == "supported"
-
-
-def test_set_family_change_resyncs_the_family_roster(monkeypatch, tmp_path):
-    """`--family` moves a strategy between rosters, so the dependents sync (not just the strategy
-    doc) has to run — a bare per-strategy sync leaves the old and new family rosters stale."""
+def test_set_and_transition_never_write_the_vault(monkeypatch, tmp_path):
+    """The vault is an optional export (`strategy doc`); registry writes never touch it."""
     vault = tmp_path / "vault"
     monkeypatch.setenv("ALGUA_KNOWLEDGE_DIR", str(vault))
-    seen: list[str] = []
-    import algua.knowledge.sync as sync_mod
-
-    real = sync_mod.sync_strategy_and_dependents
-    monkeypatch.setattr(
-        sync_mod, "sync_strategy_and_dependents",
-        lambda *a, **k: (seen.append(a[1] if len(a) > 1 else k.get("name")), real(*a, **k))[1],
-    )
-    runner.invoke(app, ["registry", "add", "a", "--family", "momentum"])
-    seen.clear()
-    runner.invoke(app, ["registry", "set", "a", "--family", "mean-reversion"])
-    assert seen == ["a"], "family change must route through the dependents sync"
+    runner.invoke(app, ["registry", "add", "a", "--hypothesis-status", "untested"])
+    result = runner.invoke(app, ["registry", "set", "a", "--hypothesis-status", "supported",
+                                 "--family", "momentum"])
+    assert result.exit_code == 0, result.stdout
+    out = _json(runner.invoke(app, ["registry", "transition", "a", "--to", "backtested",
+                                    "--actor", "agent", "--reason", "r"]))
+    assert out["stage"] == "backtested"
+    assert _json(runner.invoke(app, ["registry", "show", "a"]))["hypothesis_status"] == "supported"
+    assert not vault.exists()
 
 
 def test_list_filters_compose():
@@ -800,61 +769,6 @@ def test_go_live_allows_second_live_strategy(monkeypatch, tmp_path):
     r = runner.invoke(app, ["registry", "transition", name, "--to", "live", "--actor", "human"])
     assert r.exit_code == 0  # a challenge is issued (no ≤1-live refusal)
     assert json.loads(r.stdout)["action"] == "go_live_challenge"
-
-
-def _seed_doc(vault, name, stage="idea"):
-    from algua.config.settings import Settings
-    from algua.knowledge.sync import strategy_doc_path
-    from algua.knowledge.templates import scaffold_strategy_doc
-
-    s = Settings(knowledge_dir=vault)
-    path = strategy_doc_path(s, name)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    from algua.knowledge.frontmatter import parse_doc, render_doc
-    fm, body = parse_doc(scaffold_strategy_doc(name, created="2026-06-03"))
-    fm["stage"] = stage
-    path.write_text(render_doc(fm, body))
-    return path
-
-
-def test_transition_auto_syncs_kb_doc(tmp_path, monkeypatch):
-    """#331: `registry transition` re-syncs the strategy doc as a side effect."""
-    vault = tmp_path / "vault"
-    monkeypatch.setenv("ALGUA_KNOWLEDGE_DIR", str(vault))
-    runner.invoke(app, ["registry", "add", "alpha"])
-    doc = _seed_doc(vault, "alpha", stage="idea")
-    out = _json(runner.invoke(
-        app, ["registry", "transition", "alpha", "--to", "backtested",
-              "--actor", "agent", "--reason", "r"]))
-    assert out["stage"] == "backtested"
-
-    from algua.knowledge.frontmatter import parse_doc
-    fm, _ = parse_doc(doc.read_text())
-    assert fm["stage"] == "backtested"  # vault no longer stale-by-default
-
-
-def test_transition_survives_kb_sync_failure(tmp_path, monkeypatch):
-    """A best-effort kb sync failure must NOT break or roll back the transition (#331)."""
-    vault = tmp_path / "vault"
-    monkeypatch.setenv("ALGUA_KNOWLEDGE_DIR", str(vault))
-    runner.invoke(app, ["registry", "add", "beta"])
-    _seed_doc(vault, "beta", stage="idea")
-
-    def _boom(*a, **k):
-        raise RuntimeError("disk full")
-
-    # Patch the LEAF both paths traverse: sync_strategy_and_dependents calls sync_strategy_doc,
-    # so this fails the guarded seam and a bare per-strategy sync alike. Patching the wrapper
-    # instead would leave the unguarded path untouched and the test would pass against the bug.
-    monkeypatch.setattr("algua.knowledge.sync.sync_strategy_doc", _boom)
-    result = runner.invoke(
-        app, ["registry", "transition", "beta", "--to", "backtested",
-              "--actor", "agent", "--reason", "r"])
-    # Transition still succeeds and the registry stage advanced despite the sync blowing up.
-    assert result.exit_code == 0, result.stdout
-    assert json.loads(result.stdout)["stage"] == "backtested"
-    show = json.loads(runner.invoke(app, ["registry", "show", "beta"]).stdout)
-    assert show["stage"] == "backtested"
 
 
 # ---------------------------------------------------------------------------

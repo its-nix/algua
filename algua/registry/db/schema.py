@@ -31,6 +31,7 @@ from algua.registry.db.ideas import SCHEMA as IDEAS_SCHEMA
 from algua.registry.db.inbox import SCHEMA as INBOX_SCHEMA
 from algua.registry.db.knowledge import SCHEMA as KNOWLEDGE_SCHEMA
 from algua.registry.db.mergeback import SCHEMA as MERGEBACK_SCHEMA
+from algua.registry.db.research_knowledge import SCHEMA as RESEARCH_KNOWLEDGE_SCHEMA
 from algua.registry.db.runs import SCHEMA as RUNS_SCHEMA
 
 SCHEMA = "\n".join([
@@ -53,4 +54,5 @@ SCHEMA = "\n".join([
     DRAWDOWN_SCHEMA,
     CAPPED_LIVE_SCHEMA,
     INBOX_SCHEMA,
+    RESEARCH_KNOWLEDGE_SCHEMA,
 ])

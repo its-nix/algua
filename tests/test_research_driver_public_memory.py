@@ -47,9 +47,7 @@ def _start(tmp_path, monkeypatch, *args):
     monkeypatch.setattr(driver, "FIXTURE_CLI", fixture)
     return driver._driver_start(
         tmp_path, *args, without_memory=False, REPO_ROOT=str(driver.ROOT),
-        PYTHON=sys.executable, PUBLIC_MEMORY_CONTEXT="0",
-        AUTH_TRACKING_BACKEND="mlflow-sqlite",
-        AUTH_TRACKING_URI=f"sqlite:///{tmp_path / 'authority-tracking.db'}")
+        PYTHON=sys.executable, PUBLIC_MEMORY_CONTEXT="0")
 
 
 def test_driver_rejects_memory_without_campaign_before_any_call(
@@ -72,7 +70,7 @@ def test_driver_forwards_opt_in_with_trusted_tracking_configuration(
     assert len(calls) == 1
     snapshot = calls[0]["menu"]["request"]["context"]["public_research_memory"]
     assert snapshot["status"] == "unavailable" and snapshot["authority"] == "none"
-    assert not (tmp_path / "authority-tracking.db").exists()
+    assert not (tmp_path / "data" / "research-archive").exists()
 
 
 def test_dry_run_memory_campaign_performs_no_claim_archive_or_model_call(tmp_path):
@@ -101,7 +99,7 @@ def test_legacy_driver_preserves_menu_without_memory_work(driver_pool, tmp_path,
     _, claimed = driver._started(result)
     assert [idea["id"] for idea in claimed] == [3]
     assert "public_research_memory" not in driver._calls(tmp_path)[0]["menu"]["request"]["context"]
-    assert not (tmp_path / "authority-tracking.db").exists()
+    assert not (tmp_path / "data" / "research-archive").exists()
 
 
 def test_campaign_default_admits_and_decodes_memory_without_extra_flags(

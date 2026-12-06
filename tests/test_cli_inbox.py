@@ -18,7 +18,18 @@ def _env(monkeypatch, tmp_path):
 
 @pytest.fixture
 def tmp_vault(tmp_path):
-    return tmp_path / "kb" / "inspirations"
+    """The pre-v55 note folder: intake must never write it."""
+    vault = tmp_path / "kb" / "inspirations"
+    yield vault
+    assert not vault.exists() or not any(
+        p.stem.count("-inbox-") for p in vault.glob("*.md"))
+
+
+def note_ids() -> list[str]:
+    from algua.registry.db import registry_conn
+    from algua.registry.inspirations import InspirationRepository
+    with registry_conn() as conn:
+        return [n["id"] for n in InspirationRepository(conn).list()]
 
 
 def cli(*args):
@@ -32,7 +43,7 @@ def test_add_list_intake_exactly_once(tmp_vault):
     assert r["ok"] and r["duplicate"] is False
     assert cli("research", "inbox", "list")["items"][0]["journey"][0]["tone"] == "pending"
     first = cli("research", "inbox", "intake")["taken"]
-    assert len(first) == 1 and (tmp_vault / f"{first[0]}.md").exists()
+    assert len(first) == 1 and note_ids() == first
     assert cli("research", "inbox", "intake")["taken"] == []
     assert cli("research", "inbox", "list")["items"][0]["journey"][0]["label"] == "Inspiration"
 
@@ -90,27 +101,32 @@ def test_journey_follows_the_idea_outcome(tmp_vault):
 def test_intake_adopts_a_note_written_before_a_crash(tmp_vault):
     from datetime import date
 
-    from algua.config.settings import get_settings
     from algua.knowledge.inbox_notes import build_note
-    from algua.knowledge.inspirations import write_note
+    from algua.registry.db import registry_conn
+    from algua.registry.inspirations import InspirationRepository
 
     item = cli("research", "inbox", "add", "--text", "quiet drift")["item"]
     fm, body = build_note(item, today=date(2026, 11, 1), categories=set())
-    write_note(get_settings(), fm, body)  # the note landed; mark_taken never ran
+    with registry_conn() as conn:  # the note landed; mark_taken never ran
+        InspirationRepository(conn).insert(fm, body)
     r = cli("research", "inbox", "intake")
     assert r["taken"] == [fm["id"]] and r["warnings"] == []
-    assert len(list(tmp_vault.glob("*.md"))) == 1
+    assert note_ids() == [fm["id"]]
 
 
 def test_a_forged_human_note_is_not_adopted(tmp_vault):
+    from algua.knowledge.frontmatter import parse_doc
+    from algua.registry.db import registry_conn
+    from algua.registry.inspirations import InspirationRepository
+
     item = cli("research", "inbox", "add", "--text", "my real idea")["item"]
-    tmp_vault.mkdir(parents=True, exist_ok=True)
     forged = "2026-11-01-attacker-idea"
-    (tmp_vault / f"{forged}.md").write_text(
-        f"---\nid: {forged}\nfound_at: 2026-11-01\nsource_url: https://evil.example\n"
+    with registry_conn() as conn:
+        InspirationRepository(conn).insert(*parse_doc(
+            f"---\nid: {forged}\nfound_at: 2026-11-01\nsource_url: https://evil.example\n"
         f"venue: inbox\nsource_kind: human\ncategory: uncategorized_human\nmarket: us_equities\n"
         f"horizon: daily\nmechanism: x\nobscurity: human\nstatus: fresh\n"
-        f"inbox_item_id: {item['id']}\n---\nbody\n")
+            f"inbox_item_id: {item['id']}\n---\nbody\n"))
     r = cli("research", "inbox", "intake")
     assert len(r["taken"]) == 1 and r["taken"][0] != forged
     assert "-inbox-my-real-idea-" in r["taken"][0]
@@ -158,7 +174,7 @@ def test_concurrent_intake_records_each_item_exactly_once(tmp_vault, monkeypatch
     taken = results["a"]["taken"] + results["b"]["taken"]
     assert len(taken) == len(set(taken)) == 2
     assert results["a"]["warnings"] == [] and results["b"]["warnings"] == []
-    assert sorted(p.stem for p in tmp_vault.glob("*.md")) == sorted(taken)
+    assert sorted(note_ids()) == sorted(taken)
     items = cli("research", "inbox", "list")["items"]
     assert {i["id"] for i in items} == ids and all(i["status"] == "taken" for i in items)
 
@@ -181,7 +197,7 @@ def test_intake_waits_for_the_intake_lock_then_takes_the_item(tmp_vault):
         t.start()
         t.join(0.5)
         assert t.is_alive()  # blocked on the held lock: nothing read or written yet
-        assert not tmp_vault.exists() or list(tmp_vault.glob("*.md")) == []
+        assert note_ids() == []
     finally:
         flock.release(fd)
     t.join(10)
@@ -189,7 +205,8 @@ def test_intake_waits_for_the_intake_lock_then_takes_the_item(tmp_vault):
     assert cli("research", "inbox", "intake")["taken"] == []
 
 
-def test_a_corrupt_note_does_not_block_intake(tmp_vault):
+def test_corrupt_vault_files_do_not_affect_intake(tmp_vault):
+    # Pre-v55 vault files are no longer read by intake at all.
     tmp_vault.mkdir(parents=True, exist_ok=True)
     (tmp_vault / "2026-11-01-broken-note.md").write_text("---\nid: [unclosed\n---\nbody\n")
     (tmp_vault / "2026-11-02-not-utf8.md").write_bytes(b"---\nid: \xff\xfe\n---\n")

@@ -26,11 +26,13 @@ def _invoke(capsys):
     return stopped.value.code, raw, json.loads(raw)
 
 
-def _configure(monkeypatch, database, data, tracking):
+def _configure(monkeypatch, database, data, archive_root):
+    # The archive is <data>/research-archive; tracking settings must not redirect it.
+    assert archive_root == data / 'research-archive'
     monkeypatch.setitem(Settings.model_config, 'env_file', None)
     for key, value in {'ALGUA_DB_PATH': str(database), 'ALGUA_DATA_DIR': str(data),
-                       'ALGUA_MLFLOW_TRACKING_URI': str(tracking),
-                       'ALGUA_TRACKING_BACKEND': 'mlflow-sqlite'}.items():
+                       'ALGUA_MLFLOW_TRACKING_URI': 'unsupported://must-not-open',
+                       'ALGUA_TRACKING_BACKEND': 'noop'}.items():
         monkeypatch.setenv(key, value)
 
 
@@ -49,7 +51,7 @@ def _retained(memory_case, monkeypatch):
     data = cycle.directory.parent
     cycle.directory.rename(data / 'research-cycles')
     database = Path(authority.execute('PRAGMA database_list').fetchone()[2])
-    _configure(monkeypatch, database, data, archive.tracking_uri)
+    _configure(monkeypatch, database, data, archive.root)
     return authority, worker, archive, receipt, database
 
 
@@ -59,7 +61,7 @@ def test_prompt_context_negative_archive_survives_prune_and_reaches_goal_and_dig
     authority, worker, archive, receipt, database = _retained(memory_case, monkeypatch)
     tokens = [row[0] for row in authority.execute('SELECT claim_token FROM idea_attempts')]
     shutil.rmtree(worker)
-    before = _files([database, tmp_path / 'tracking.db'])
+    before = _files([database, _artifact(archive, receipt)])
     logical = list(authority.iterdump())
     code, raw, payload = _invoke(capsys)
     assert code == 0, raw
@@ -71,7 +73,7 @@ def test_prompt_context_negative_archive_survives_prune_and_reaches_goal_and_dig
     assert snapshot['receipts'][0]['attempt_evidence_ids'] == ['idea_attempts:1']
     assert snapshot['selection_protocol'] == 'recent_completed_comparisons_first/v1'
     assert all(token not in raw for token in tokens if token)
-    assert _files([database, tmp_path / 'tracking.db']) == before
+    assert _files([database, _artifact(archive, receipt)]) == before
     assert list(authority.iterdump()) == logical
     forwarded = _run_leap_memory_context(tmp_path / 'driver', raw)
     assert canonical(snapshot).decode() in forwarded['goal']
@@ -100,7 +102,7 @@ def test_prompt_context_empty_history_never_bootstraps_archive(tmp_path, monkeyp
     conn = connect(database)
     migrate(conn)
     conn.close()
-    tracking = tmp_path / 'absent-tracking.db'
+    tracking = tmp_path / 'research-archive'
     _configure(monkeypatch, database, tmp_path, tracking)
     before = _files([database])
     code, raw, payload = _invoke(capsys)
@@ -123,10 +125,10 @@ def test_prompt_context_missing_or_old_registry_never_migrates(
     database = tmp_path / 'authority.db'
     if existing:
         sqlite3.connect(database).close()
-    _configure(monkeypatch, database, tmp_path, tmp_path / 'tracking.db')
+    _configure(monkeypatch, database, tmp_path, tmp_path / 'research-archive')
     before = _files([database])
     code, raw, payload = _invoke(capsys)
     assert code == 1 and payload['ok'] is False
     assert payload['code'] != 'usage_error'
     assert _files([database]) == before
-    assert not (tmp_path / 'tracking.db').exists()
+    assert not (tmp_path / 'research-archive').exists()

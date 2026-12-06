@@ -71,7 +71,7 @@ def test_actual_public_replay_survives_capture_cleanup_and_readback(
     assert json.loads(cycle.path.read_text())["research_memory"]["receipt"] == receipt
     snapshot = project_snapshot([{"receipt": receipt, "payload": payload}],
         coverage={"candidate_attempts_considered": 1, "candidate_cycles": 1,
-                  "cycles_without_receipt": 0}, cutoff=1, tracking_uri=archive.tracking_uri)
+                  "cycles_without_receipt": 0}, cutoff=1, archive_root=str(archive.root))
     assert snapshot["observations"][0]["inputs"] == stored
     assert len(canonical(snapshot)) <= 24 * 1024
     assert snapshot["coverage"]["omitted_observations"] == 0
@@ -101,7 +101,7 @@ loader._resolve_model_handle = forbidden
 """
     monkeypatch.setattr(module, "_BOOTSTRAP", prefix + module._BOOTSTRAP)
     snapshot = module.capture_public_memory(menu, cycle_directory=cycle.directory,
-        tracking_uri=archive.tracking_uri, tracking_backend="mlflow-sqlite")
+        archive_root=archive.root)
     observation = snapshot["observations"][0]
     assert observation["inputs"]["portfolio_replay"]["manifest"] == result["manifest"]
     assert observation["metrics"]["total_return_is"] == result["metrics"]["total_return"]
@@ -109,6 +109,6 @@ loader._resolve_model_handle = forbidden
     assert snapshot["coverage"]["evaluated_worktree_verified"] is False
     assert snapshot["authority"] == "none" and len(canonical(snapshot)) <= 24 * 1024
     assert module.capture_public_memory(menu, cycle_directory=cycle.directory,
-        tracking_uri=archive.tracking_uri, tracking_backend="mlflow-sqlite",
+        archive_root=archive.root,
         phase="revalidate") == snapshot
     assert list(authority.iterdump()) == before

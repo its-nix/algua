@@ -36,7 +36,7 @@ def test_new_protocol_keeps_complete_window_inputs_and_old_protocol_replays(memo
     archive, receipt, payload, identity = archive_case(memory_case)
     inputs = payload['evaluations'][-1]['inputs']
     assert 4096 < len(canonical(inputs)) < 16384
-    kwargs = dict(coverage=COVERAGE, cutoff=1, tracking_uri=archive.tracking_uri)
+    kwargs = dict(coverage=COVERAGE, cutoff=1, archive_root=str(archive.root))
     legacy = project_snapshot([dict(receipt=receipt, payload=payload)],
                                selection_protocol='recent_completed_attempts_desc/v1', **kwargs)
     assert [r['source_ref'].rsplit(':', 1)[1] for r in legacy['observations']] == ['2', '3']
@@ -76,7 +76,7 @@ def test_large_windows_omit_whole_or_malformed_refuse_before_budget(memory_case,
         # Pure projection fixture only: receipt SHA is not reverified after this mutation.
     else:
         row['inputs']['public_window_record']['windows'][0]['private_tail'] = 123
-    kwargs = dict(coverage=COVERAGE, cutoff=1, tracking_uri=archive.tracking_uri,
+    kwargs = dict(coverage=COVERAGE, cutoff=1, archive_root=str(archive.root),
                   selection_protocol=PROTOCOL)
     if fault == 'malformed':
         with pytest.raises(ValueError):
@@ -101,7 +101,7 @@ def test_complete_three_leg_comparison_fits_new_protocol_without_changing_old_co
     conn.close()
     receipt = memory.capture(worker, worker_exit=0, source_commit='b' * 40)
     payload = memory.read()
-    kwargs = dict(coverage=COVERAGE, cutoff=1, tracking_uri=archive.tracking_uri)
+    kwargs = dict(coverage=COVERAGE, cutoff=1, archive_root=str(archive.root))
     old = project_snapshot([dict(receipt=receipt, payload=payload)],
         selection_protocol='recent_completed_windows_first/v1', **kwargs)
     assert len(old['observations']) == 1

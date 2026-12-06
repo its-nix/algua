@@ -414,9 +414,19 @@ The system should automatically maintain synthesized knowledge such as:
 
 The accumulated experiment graph is part of Algua's long-term intellectual property.
 
-Retain one authoritative experiment/strategy ledger using the existing SQLite registry, MLflow,
-Git and linked KB records. Every attempted variant includes data tier and limitations, trial count,
-parent/family, costs, identities, decision and error reason. Do not build a parallel research database.
+Retain one authoritative experiment/strategy ledger: the SQLite registry. Large immutable
+artifacts (Parquet snapshots, retained worker evidence) live beside it as hash-verified files
+that registry rows reference. Hypotheses, attempts, runs, gate verdicts, negative results,
+sources and synthesized findings are registry rows, retrieved through one interface
+(`research knowledge search` / `brief`, and the dashboard). A finding is distinct from a raw
+result: it cites typed evidence references, states its limitations and is superseded, never
+edited. Every attempted variant includes data tier and limitations, trial count, parent/family,
+costs, identities, decision and error reason. Do not build a parallel research database.
+
+MLflow is an optional, workload-specific tracker for model-bearing (ML/DL/agentic) experiments
+that need its UI, artifact browsing or model registry. Ordinary backtesting, retrieval, worker
+archival, cleanup and qualification must not depend on it. The Obsidian vault is an optional
+human export (`strategy doc`); nothing in research, gating or trading reads it.
 
 Learning must affect subsequent work: cite prior outcome IDs and explain why a next-cycle choice
 changed. Measure attempted and valid trials per wall-hour/cost, family diversity, duplicates,
@@ -1187,9 +1197,10 @@ The correct compromise between architecture and shipping is:
 
 > **ship the simplest clean implementation.**
 
-Reuse the existing registry/tracking/KB and deterministic engine. Consolidate duplicate agent
-coordination and schedulers only after parity; do not add a second research database, MLflow
-instance, execution fork, optimizer framework or speculative microservice. A limited free dataset
+Reuse the existing registry and deterministic engine; the tracker abstraction keeps MLflow as
+an optional extra rather than a dependency. Consolidate duplicate agent coordination and
+schedulers only after parity; do not add a second research database, MLflow instance, execution
+fork, optimizer framework or speculative microservice. A limited free dataset
 justifies honest evidence limits, not a toy architecture.
 
 ---

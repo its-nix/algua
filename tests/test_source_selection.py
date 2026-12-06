@@ -26,16 +26,66 @@ def recipe(lookback=21, construction="top_k_equal_weight"):
     return {**leg, "controls": [dict(leg, construction="equal_weight_positive")]}
 
 
-def note(settings, name, declared=None):
-    from algua.knowledge.frontmatter import render_doc
+def _conn(settings):
+    from algua.registry.db import connect, migrate
 
-    folder = settings.knowledge_dir / "inspirations"
-    folder.mkdir(parents=True, exist_ok=True)
-    metadata = dict(id=f"2026-11-12-{name}", status="fresh", market="us_equities", horizon="daily")
+    conn = connect(settings.db_path)
+    migrate(conn)
+    return conn
+
+
+def note(settings, name, declared=None, **fields):
+    """Insert a registry inspiration (pre-v55 this wrote a vault file)."""
+    from algua.registry.inspirations import InspirationRepository
+
+    metadata = dict(id=f"2026-11-12-{name}", status="fresh", market="us_equities", horizon="daily",
+                    source_kind="blog", category="momentum", venue="blog/fixture",
+                    obscurity="niche", source_url=f"https://example.com/{name}")
+    metadata.update(fields)
     if declared is not None:
         metadata["pilot_recipe"] = declared
-    (folder / f"{metadata['id']}.md").write_text(render_doc(metadata, "source body"))
+    conn = _conn(settings)
+    InspirationRepository(conn).insert(metadata, "source body")
+    conn.close()
     return metadata["id"]
+
+
+def edit(settings, identity, *, status=None, append=None, **fields):
+    """Change a stored note in place (a test stand-in for a re-accepted, edited source)."""
+    import json
+
+    conn = _conn(settings)
+    row = conn.execute("SELECT status, frontmatter_json, body FROM inspirations WHERE id=?",
+                       (identity,)).fetchone()
+    with conn:
+        conn.execute("UPDATE inspirations SET status=?, source_kind=?, frontmatter_json=?, body=?"
+                     " WHERE id=?",
+                     (status or row[0], fields.get("source_kind") or
+                      json.loads(row[1])["source_kind"],
+                      json.dumps({**json.loads(row[1]), **fields}),
+                      row[2] + (append or ""), identity))
+    conn.close()
+
+
+def plan_for(settings, profile, **kw):
+    from algua.registry.inspirations import InspirationRepository
+
+    conn = _conn(settings)
+    try:
+        return source_plan(settings, profile, notes=InspirationRepository(conn), **kw)
+    finally:
+        conn.close()
+
+
+def feedback_for(settings, categories):
+    from algua.operator.source_selection import source_feedback
+    from algua.registry.inspirations import InspirationRepository
+
+    conn = _conn(settings)
+    try:
+        return source_feedback(settings, categories, notes=InspirationRepository(conn))
+    finally:
+        conn.close()
 
 
 def test_rank_fit_before_unknown_and_backlog_unsupported_controls(tmp_path):
@@ -43,7 +93,7 @@ def test_rank_fit_before_unknown_and_backlog_unsupported_controls(tmp_path):
     blocked = note(settings, "blocked", recipe(253))
     unknown = note(settings, "unknown")
     fit = note(settings, "fit", recipe())
-    plan = source_plan(settings, PROFILE, code="v1")
+    plan = plan_for(settings, PROFILE, code="v1")
     assert [s["source_id"] for s in plan["sources"]] == [fit, unknown]
     assert plan["backlog"][0]["source_id"] == blocked
     r = recipe()
@@ -55,24 +105,24 @@ def test_blockers_per_source_do_not_freeze_other_or_new_notes(tmp_path):
     settings = Settings(data_dir=tmp_path / "data", knowledge_dir=tmp_path / "kb")
     a = note(settings, "aaa")
     b = note(settings, "bbb")
-    plan = source_plan(settings, PROFILE, code="v1", limit=1)
+    plan = plan_for(settings, PROFILE, code="v1", limit=1)
     result = review_sources(
         plan, [{"source_id": a, "recipe": recipe(253), "reason": "history too short"}], new_ideas=[]
     )
     record_source_pass(settings.data_dir, result, clean=True, imported_sources=set())
-    assert source_plan(settings, PROFILE, code="v1")["sources"][0]["source_id"] == b
+    assert plan_for(settings, PROFILE, code="v1")["sources"][0]["source_id"] == b
     c = note(settings, "ccc")
-    fresh = source_plan(settings, PROFILE, code="v1")
+    fresh = plan_for(settings, PROFILE, code="v1")
     assert a not in [s["source_id"] for s in fresh["sources"]]
     assert c in [s["source_id"] for s in fresh["sources"]]
-    assert a in [s["source_id"] for s in source_plan(settings, PROFILE, code="v2")["sources"]]
+    assert a in [s["source_id"] for s in plan_for(settings, PROFILE, code="v2")["sources"]]
 
 
 def test_review_requires_offered_feasible_source_and_keeps_missing_explicit(tmp_path):
     settings = Settings(data_dir=tmp_path / "data", knowledge_dir=tmp_path / "kb")
     a = note(settings, "aaa")
     note(settings, "bbb")
-    plan = source_plan(settings, PROFILE, code="v1")
+    plan = plan_for(settings, PROFILE, code="v1")
     idea = SimpleNamespace(
         inspirations=[SimpleNamespace(inspiration_id=a)],
         market="us_equities",
@@ -104,20 +154,15 @@ def test_actual_cli_review_and_existing_import_reach_research_queue(tmp_path, mo
     from algua.registry.ideas import IdeaRepository, InspirationLink
     from tests.campaign_fixtures import add_idea, invoke_menu
 
-    settings = Settings(data_dir=tmp_path / "data", knowledge_dir=tmp_path / "kb")
-    a = note(settings, "aaa", recipe())
-    # A complete accepted note supplies the trusted venue resolver on import.
-    path = settings.knowledge_dir / "inspirations" / f"{a}.md"
-    path.write_text(
-        path.read_text().replace(
-            "status: fresh", "venue: paper/fixture\nobscurity: niche\nstatus: fresh"
-        )
-    )
-    monkeypatch.setenv("ALGUA_DATA_DIR", str(settings.data_dir))
-    monkeypatch.setenv("ALGUA_KNOWLEDGE_DIR", str(settings.knowledge_dir))
     authority = tmp_path / "authority.db"
     scratch = tmp_path / "scratch.db"
     monkeypatch.setenv("ALGUA_DB_PATH", str(authority))
+    settings = Settings(data_dir=tmp_path / "data", knowledge_dir=tmp_path / "kb")
+    assert settings.db_path == authority
+    # The authority row supplies the trusted venue resolver on import.
+    a = note(settings, "aaa", recipe(), venue="paper/fixture")
+    monkeypatch.setenv("ALGUA_DATA_DIR", str(settings.data_dir))
+    monkeypatch.setenv("ALGUA_KNOWLEDGE_DIR", str(settings.knowledge_dir))
     for file in (authority, scratch):
         conn = connect(file)
         migrate(conn)
@@ -130,7 +175,7 @@ def test_actual_cli_review_and_existing_import_reach_research_queue(tmp_path, mo
         inspirations=[InspirationLink(a, "paper/fixture", Obscurity.NICHE)],
     )
     conn.close()
-    plan = source_plan(settings, PROFILE, code="v1")
+    plan = plan_for(settings, PROFILE, code="v1")
     plan_file = tmp_path / "plan.json"
     plan_file.write_text(json.dumps(plan))
     reviews = tmp_path / "reviews.json"
@@ -184,12 +229,10 @@ def test_actual_cli_review_and_existing_import_reach_research_queue(tmp_path, mo
 
 
 def test_only_reviewed_sources_consume_retries_and_real_changes_reopen(tmp_path):
-    from algua.knowledge.inspirations import mark_used
-
     settings = Settings(data_dir=tmp_path / "data", knowledge_dir=tmp_path / "kb")
     a = note(settings, "aaa")
     b = note(settings, "bbb")
-    plan = source_plan(settings, PROFILE, code="v1")
+    plan = plan_for(settings, PROFILE, code="v1")
     result = review_sources(
         plan, [{"source_id": a, "recipe": None, "reason": "unspecified signal"}], new_ideas=[]
     )
@@ -197,11 +240,10 @@ def test_only_reviewed_sources_consume_retries_and_real_changes_reopen(tmp_path)
     assert not (settings.data_dir / "leap-sources.json").exists()
     for _ in range(2):
         record_source_pass(settings.data_dir, result, clean=True, imported_sources=set())
-    mark_used(settings, a, idea_id=1)
-    assert [s["source_id"] for s in source_plan(settings, PROFILE, code="v1")["sources"]] == [b]
-    path = settings.knowledge_dir / "inspirations" / f"{a}.md"
-    path.write_text(path.read_text() + "\nSubstantive new source details.\n")
-    assert a in [s["source_id"] for s in source_plan(settings, PROFILE, code="v1")["sources"]]
+    edit(settings, a, status="used")  # bookkeeping alone must not reset source history
+    assert [s["source_id"] for s in plan_for(settings, PROFILE, code="v1")["sources"]] == [b]
+    edit(settings, a, append="\nSubstantive new source details.\n")
+    assert a in [s["source_id"] for s in plan_for(settings, PROFILE, code="v1")["sources"]]
 
 
 @pytest.mark.parametrize(
@@ -227,7 +269,7 @@ def test_cli_failed_finalization_does_not_spend_source_retry(
     settings = Settings(data_dir=tmp_path / "data", knowledge_dir=tmp_path / "kb")
     a = note(settings, "aaa")
     result = review_sources(
-        source_plan(settings, PROFILE, code="v1"),
+        plan_for(settings, PROFILE, code="v1"),
         [{"source_id": a, "recipe": None, "reason": "unspecified"}],
         new_ideas=[],
     )
@@ -372,15 +414,10 @@ def test_critic_only_import_archives_rejections_without_any_idea_admission(tmp_p
 
 def test_unknown_recipes_prefer_daily_market_match_and_unused_notes(tmp_path):
     settings = Settings(data_dir=tmp_path / "data", knowledge_dir=tmp_path / "kb")
-    monthly = note(settings, "aaa-monthly")
-    used = note(settings, "bbb-used")
+    monthly = note(settings, "aaa-monthly", horizon="monthly")
+    used = note(settings, "bbb-used", status="used")
     fresh = note(settings, "zzz-daily")
-    folder = settings.knowledge_dir / "inspirations"
-    path = folder / f"{monthly}.md"
-    path.write_text(path.read_text().replace("horizon: daily", "horizon: monthly"))
-    path = folder / f"{used}.md"
-    path.write_text(path.read_text().replace("status: fresh", "status: used"))
-    assert [s["source_id"] for s in source_plan(settings, PROFILE, code="v1")["sources"]] == [
+    assert [s["source_id"] for s in plan_for(settings, PROFILE, code="v1")["sources"]] == [
         fresh,
         used,
         monthly,
@@ -389,15 +426,9 @@ def test_unknown_recipes_prefer_daily_market_match_and_unused_notes(tmp_path):
 
 def test_feasible_recipe_order_preserves_retry_priority_over_source_metadata(tmp_path):
     settings = Settings(data_dir=tmp_path / "data", knowledge_dir=tmp_path / "kb")
-    used = note(settings, "aaa-used", recipe())
+    used = note(settings, "aaa-used", recipe(), status="used", horizon="monthly")
     fresh = note(settings, "zzz-fresh", recipe())
-    path = settings.knowledge_dir / "inspirations" / f"{used}.md"
-    path.write_text(
-        path.read_text()
-        .replace("status: fresh", "status: used")
-        .replace("horizon: daily", "horizon: monthly", 1)
-    )
-    assert [s["source_id"] for s in source_plan(settings, PROFILE, code="v1")["sources"]] == [
+    assert [s["source_id"] for s in plan_for(settings, PROFILE, code="v1")["sources"]] == [
         used,
         fresh,
     ]
@@ -420,27 +451,21 @@ def test_retry_fingerprint_ignores_unrelated_deploys_and_tracks_capabilities(tmp
 def test_owner_sources_come_first(tmp_path):
     settings = Settings(data_dir=tmp_path / "data", knowledge_dir=tmp_path / "kb")
     note(settings, "aaa-web", recipe())
-    owner = note(settings, "owner")
-    path = settings.knowledge_dir / "inspirations" / f"{owner}.md"
-    path.write_text(path.read_text().replace("status: fresh", "source_kind: human\nstatus: fresh"))
-    plan = source_plan(settings, PROFILE)
+    owner = note(settings, "owner", source_kind="human")
+    plan = plan_for(settings, PROFILE)
     assert plan["sources"][0]["source_id"] == owner
 
 
 def test_feedback_reuses_review_gaps_for_selected_categories_without_spending_retries(tmp_path):
-    from algua.operator.source_selection import source_feedback
-
     settings = Settings(data_dir=tmp_path / "data", knowledge_dir=tmp_path / "kb")
-    identity = note(settings, "feedback")
-    path = settings.knowledge_dir / "inspirations" / f"{identity}.md"
-    path.write_text(path.read_text().replace("status: fresh", "category: momentum\nstatus: fresh"))
-    plan = source_plan(settings, PROFILE, code="v1")
+    identity = note(settings, "feedback", category="momentum")
+    plan = plan_for(settings, PROFILE, code="v1")
     result = review_sources(plan, [{"source_id": identity, "recipe": None,
                                    "reason": "Missing estimator and holding rule"}], new_ideas=[])
     record_source_pass(settings.data_dir, result, clean=True, imported_sources=set())
     state = (settings.data_dir / "leap-sources.json").read_bytes()
-    assert source_feedback(settings, {"mean_reversion"})["reviews"] == []
-    feedback = source_feedback(settings, {"momentum"})
+    assert feedback_for(settings, {"mean_reversion"})["reviews"] == []
+    feedback = feedback_for(settings, {"momentum"})
     assert feedback["reviews"] == [{"source_id": identity, "category": "momentum",
                                     "reason": "Missing estimator and holding rule"}]
     assert feedback["authority"] == "none"
@@ -456,11 +481,8 @@ def test_cli_feedback_reads_knowledge_dir_and_emits_bounded_advisory_json(tmp_pa
 
     settings = Settings(data_dir=tmp_path / "data", knowledge_dir=tmp_path / "kb")
     for i in range(8):
-        identity = note(settings, f"source-{i}")
-        path = settings.knowledge_dir / "inspirations" / f"{identity}.md"
-        path.write_text(path.read_text().replace(
-            "status: fresh", "category: momentum\nstatus: fresh"))
-        plan = source_plan(settings, PROFILE, code="v1", limit=3)
+        identity = note(settings, f"source-{i}", category="momentum")
+        plan = plan_for(settings, PROFILE, code="v1", limit=3)
         row = next(s for s in plan["sources"] if s["source_id"] == identity)
         record_source_pass(settings.data_dir, {"reviews": [{"source_id": identity,
                            "source_key": row["source_key"], "recipe": None, "reason": "x" * 2000}]},

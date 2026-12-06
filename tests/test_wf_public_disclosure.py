@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 
 from algua.backtest.walkforward import WalkForwardResult
 from algua.cli.main import app
-from algua.registry.db import registry_conn
+from algua.registry.db import connect, migrate, registry_conn
 from algua.registry.run_views import run_detail_payload, run_list_payload
 from algua.registry.runs import record_walk_forward_run
 from algua.registry.store import SqliteStrategyRepository
@@ -368,32 +368,32 @@ def test_actual_sweep_cli_recording_and_summary_withhold_nested_tail(monkeypatch
         assert conn.execute("SELECT count(*) FROM holdout_evaluations").fetchone()[0] == 0
 
 
-@pytest.mark.parametrize("kind", ["walk_forward", "sweep", "sweep_combo", "unknown"])
-def test_historical_tracking_reader_and_kb_projection_withhold_tail_aliases(tmp_path, kind):
-    import mlflow
-    from mlflow.tracking import MlflowClient
-
-    from algua.knowledge.metrics import latest_run_metrics
+@pytest.mark.parametrize("kind", ["backtest", "walk_forward", "sweep"])
+def test_strategy_doc_projection_withholds_out_of_sample_columns(tmp_path, kind):
+    """The optional vault export reads the registry and never renders an OOS column."""
     from algua.knowledge.sync import render_results_block
+    from algua.registry.strategy_doc_metrics import latest_public_run_metrics
 
-    uri = f"sqlite:///{tmp_path / 'historical.db'}"
-    mlflow.set_tracking_uri(uri)
-    exp_id = mlflow.create_experiment(
-        "history", artifact_location=(tmp_path / "artifacts").as_uri())
-    raw = PUBLIC | {"sharpe_oos": PRIVATE, "holdout_sharpe": PRIVATE, "sharpe": PRIVATE,
-                    "best_score": -2.5, "score": 0.0}
-    with mlflow.start_run(experiment_id=exp_id) as run:
-        mlflow.set_tag("kind", kind)
-        mlflow.log_metrics(raw)
-        run_id = run.info.run_id
-    result = latest_run_metrics("history", tracking_uri=uri)
-    assert result is not None
+    conn = connect(tmp_path / "registry.db")
+    migrate(conn)
+    oos = {c: PRIVATE for c in ("sharpe_oos", "sortino_oos", "total_return_oos",
+                                "max_drawdown_oos", "ann_vol_oos")}
+    public = {"sharpe_is": 1.25, "mean_window_sharpe": 0.75}
+    cols = {"kind": kind, "strategy_name": "history", "created_at": "2026-01-01T00:00:00+00:00",
+            "metric_schema_version": 1, **oos, **public}
+    conn.execute(f"INSERT INTO runs ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
+                 tuple(cols.values()))
+    conn.execute(
+        "INSERT INTO runs (kind, strategy_name, created_at, metric_schema_version, sharpe_oos) "
+        "VALUES ('gate', 'history', '2026-02-01T00:00:00+00:00', 1, ?)", (PRIVATE,))
+    conn.commit()
+    result = latest_public_run_metrics(conn, "history")
+    assert result is not None and result["kind"] == kind
+    assert result["run_id"].startswith("runs:")
     assert str(PRIVATE) not in json.dumps(result)
     assert str(PRIVATE) not in render_results_block(result)
-    expected = (PUBLIC if kind == "walk_forward" else PUBLIC | {"score": 0.0}
-                if kind == "sweep_combo" else {"best_score": -2.5} if kind == "sweep" else {})
+    expected = ({"sharpe_is": 1.25} if kind == "backtest" else {"mean_window_sharpe": 0.75})
     assert result["metrics"] == expected
-    assert MlflowClient(tracking_uri=uri).get_run(run_id).data.metrics == raw
 
 
 def canonical_bars_record(extra=None, *, source_metadata=None, provider="yfinance"):
@@ -813,8 +813,8 @@ def test_closed_input_admission_through_cli_batches_tracking_and_kb(
     from algua.backtest.sweep import SweepResult
     from algua.cli import backtest_cmd
     from algua.evaluation import sweep_run
-    from algua.knowledge.metrics import latest_run_metrics
     from algua.knowledge.sync import render_results_block
+    from algua.registry.strategy_doc_metrics import latest_public_run_metrics
     from tests.test_run_provenance import COSTS
 
     bars = canonical_bars_record({"measurement": str(PRIVATE)} if unsupported else {})
@@ -892,7 +892,8 @@ def test_closed_input_admission_through_cli_batches_tracking_and_kb(
                 assert payload["grid"] == sweep.grid
                 assert payload["best"]["params"] == PARAMS
     assert artifacts == 2
-    knowledge = latest_run_metrics("synthetic", tracking_uri=uri)
+    with registry_conn() as conn:
+        knowledge = latest_public_run_metrics(conn, "synthetic")
     assert knowledge is not None
     assert str(PRIVATE) not in json.dumps(knowledge)
     assert str(PRIVATE) not in render_results_block(knowledge)

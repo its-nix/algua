@@ -2,7 +2,6 @@ import sqlite3
 
 import pytest
 
-from algua.config.settings import Settings
 from algua.contracts.idea import (
     AttemptOutcome,
     DataCapability,
@@ -12,6 +11,7 @@ from algua.contracts.idea import (
     Obscurity,
     SourceType,
 )
+from algua.knowledge.inspirations import parse_note
 from algua.registry.db import connect, migrate
 from algua.registry.idea_attempts import IdeaAttemptsRepository
 from algua.registry.idea_import import (
@@ -21,6 +21,7 @@ from algua.registry.idea_import import (
     refuted_with_reasons,
 )
 from algua.registry.ideas import IdeaRepository, InspirationLink
+from algua.registry.inspirations import InspirationRepository
 from algua.registry.negative_results import list_negative_results
 
 SEED_NOTE = "2026-09-08-note-one"
@@ -128,10 +129,10 @@ def test_import_respects_max_and_ceiling(tmp_path):
     ]
     for title, hyp in distinct_ideas:
         _add(srepo, title, hyp)
-    settings = _vault(tmp_path, {SEED_NOTE: ("blog/x", "niche")})
-    res = _import(auth, scratch, settings, max_new=3)
+    notes = _vault(tmp_path, {SEED_NOTE: ("blog/x", "niche")})
+    res = _import(auth, scratch, notes, max_new=3)
     assert len(res["imported"]) == 3
-    res2 = _import(auth, scratch, settings, ceiling=4)
+    res2 = _import(auth, scratch, notes, ceiling=4)
     assert len(res2["imported"]) == 1 and res2["skipped"][-1]["reason"] == "ceiling"
 
 
@@ -234,27 +235,27 @@ body
 """
 
 
-def _vault(tmp_path, notes: dict[str, tuple[str, str]]) -> Settings:
-    d = tmp_path / "kb" / "inspirations"
-    d.mkdir(parents=True, exist_ok=True)
-    for note_id, (venue, obscurity) in notes.items():
-        (d / f"{note_id}.md").write_text(
-            NOTE.format(id=note_id, venue=venue, obscurity=obscurity))
-    return Settings(_env_file=None, knowledge_dir=tmp_path / "kb", data_dir=tmp_path / "data")
+def _vault(tmp_path, notes: dict[str, tuple[str, str]]) -> dict[str, tuple[str, str]]:
+    """The authority `inspirations` rows `_import` inserts before importing (pre-v55: files)."""
+    return notes
 
 
 CATS = {"momentum", "mean_reversion"}
 
 
-def _import(auth, scratch, settings, **kw):
-    base = dict(settings=settings, categories=CATS, run_stamp="l", max_new=10, ceiling=100,
-                seeded_max_id=0)
+def _import(auth, scratch, notes, **kw):
+    repo = InspirationRepository(auth)
+    for note_id, (venue, obscurity) in notes.items():
+        if not repo.exists(note_id):
+            fm, body = parse_note(NOTE.format(id=note_id, venue=venue, obscurity=obscurity))
+            repo.insert(fm, body)
+    base = dict(categories=CATS, run_stamp="l", max_new=10, ceiling=100, seeded_max_id=0)
     base.update(kw)
     return import_ideas(auth, scratch, **base)
 
 
 def test_import_skips_an_unknown_category(tmp_path):
-    settings = _vault(tmp_path, {"2026-09-08-note-one": ("blog/x", "niche")})
+    notes = _vault(tmp_path, {"2026-09-08-note-one": ("blog/x", "niche")})
     auth = _db(tmp_path / "auth.db")
     scratch = _scratch_from(tmp_path / "auth.db", tmp_path / "scratch.db")
     srepo = IdeaRepository(scratch)
@@ -264,24 +265,24 @@ def test_import_skips_an_unknown_category(tmp_path):
     _add(srepo, "turnover decline predicts drift", "declining turnover predicts price drift",
          inspirations=[InspirationLink("2026-09-08-note-one", "blog/x", Obscurity.NICHE)])
 
-    res = _import(auth, scratch, settings)
+    res = _import(auth, scratch, notes)
 
     assert len(res["imported"]) == 1
     assert [s["reason"] for s in res["skipped"]] == ["unknown_category"]
     assert [i.title for i in IdeaRepository(auth).list()] == ["turnover decline predicts drift"]
 
 
-def test_import_rederives_venue_and_obscurity_from_the_vault_note(tmp_path):
+def test_import_rederives_venue_and_obscurity_from_the_inspirations_row(tmp_path):
     # The leap agent hands `--inspiration id|venue|obscurity` — model output. The trusted import
     # re-derives both from the note itself, so a mislabeled `rare` cannot inflate the scorecard.
-    settings = _vault(tmp_path, {"2026-09-08-note-one": ("forum/real-venue", "canon")})
+    notes = _vault(tmp_path, {"2026-09-08-note-one": ("forum/real-venue", "canon")})
     auth = _db(tmp_path / "auth.db")
     scratch = _scratch_from(tmp_path / "auth.db", tmp_path / "scratch.db")
     _add(IdeaRepository(scratch), "overnight gap fade after quiet opens",
          "fade opens that gapped quietly",
          inspirations=[InspirationLink("2026-09-08-note-one", "blog/lied", Obscurity.RARE)])
 
-    res = _import(auth, scratch, settings)
+    res = _import(auth, scratch, notes)
 
     arepo = IdeaRepository(auth)
     (link,) = arepo.inspirations_of(res["imported"][0])
@@ -290,7 +291,7 @@ def test_import_rederives_venue_and_obscurity_from_the_vault_note(tmp_path):
 
 
 def test_import_drops_a_link_whose_note_is_missing_and_records_it(tmp_path):
-    settings = _vault(tmp_path, {"2026-09-08-note-one": ("forum/real-venue", "niche")})
+    notes = _vault(tmp_path, {"2026-09-08-note-one": ("forum/real-venue", "niche")})
     auth = _db(tmp_path / "auth.db")
     scratch = _scratch_from(tmp_path / "auth.db", tmp_path / "scratch.db")
     _add(IdeaRepository(scratch), "overnight gap fade after quiet opens",
@@ -298,7 +299,7 @@ def test_import_drops_a_link_whose_note_is_missing_and_records_it(tmp_path):
          inspirations=[InspirationLink("2026-09-08-note-one", "blog/x", Obscurity.NICHE),
                        InspirationLink("2026-09-08-ghost-note", "blog/x", Obscurity.RARE)])
 
-    res = _import(auth, scratch, settings)
+    res = _import(auth, scratch, notes)
 
     arepo = IdeaRepository(auth)
     idea_id = res["imported"][0]
@@ -308,7 +309,7 @@ def test_import_drops_a_link_whose_note_is_missing_and_records_it(tmp_path):
 
 
 def test_import_truncates_long_fields_and_skips_absurd_ones(tmp_path):
-    settings = _vault(tmp_path, {"2026-09-08-note-one": ("blog/x", "niche")})
+    notes = _vault(tmp_path, {"2026-09-08-note-one": ("blog/x", "niche")})
     auth = _db(tmp_path / "auth.db")
     scratch = _scratch_from(tmp_path / "auth.db", tmp_path / "scratch.db")
     srepo = IdeaRepository(scratch)
@@ -319,7 +320,7 @@ def test_import_truncates_long_fields_and_skips_absurd_ones(tmp_path):
     _add(srepo, "turnover decline predicts drift",
          "declining turnover predicts price drift " + "q" * 40000, inspirations=links)
 
-    res = _import(auth, scratch, settings)
+    res = _import(auth, scratch, notes)
 
     assert [s["reason"] for s in res["skipped"]] == ["oversized"]
     (idea,) = IdeaRepository(auth).list()

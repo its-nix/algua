@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Forage: send an agent to the web for inspiration about what works, in a throwaway
-# worktree, then land the survivors in the vault via a TRUSTED DRIVER (this script, after the agent
+# worktree, then land the survivors in the registry via a TRUSTED DRIVER (this script, after the agent
 # exits) — never the agent itself (ideation engine spec 2026-09-08 §5).
 #
 # Controls separating exploration from authoritative writes:
@@ -13,7 +13,7 @@
 #      These controls do not establish that all host data is inaccessible. Expected output is markdown files under
 #      algua-kb/inspirations/ in the worktree, plus a forage-report.md summary. The TRUSTED DRIVER (this
 #      script, after the agent exits) does all the authoritative work: `research inspirations accept`
-#      validates and copies survivors into the real vault; a small validator turns the report's
+#      validates survivors and inserts them into the registry's `inspirations` table; a small validator turns the report's
 #      "## Proposed venues" list into `research inspirations propose` calls; one digest line lands
 #      in data/forage-runs.jsonl. The worktree and its branch are always removed on exit.
 #
@@ -439,7 +439,7 @@ rate_limited=0
 [ "${rc}" = "3" ] && rate_limited=1
 grep -qiE 'rate.?limit|HTTP 429|429 Too Many|quota exceeded|usage limit' "${RUN_LOG}" 2>/dev/null && rate_limited=1
 
-# --- Trusted acceptance (spec §5): validate + copy survivors into the real vault. --------------
+# --- Trusted acceptance (spec §5): validate + insert survivors into the registry. --------------
 echo "Landing foraged notes via: ${ACCEPT_CMD[*]}"
 set +e
 # stdout ONLY goes into ACCEPT_OUT (it must be exactly the command's JSON payload for the field
@@ -588,6 +588,6 @@ PY
 
 echo
 echo "Done. This run's worktree and branch have been removed; foraged notes (if any) are now in"
-echo "  ${KB_DIR}/inspirations/  (see ${DIGEST} for the run's accept/reject/propose summary)."
+echo "  the registry (research inspirations list; see ${DIGEST} for the accept/reject/propose summary)."
 
 exit "${rc}"
