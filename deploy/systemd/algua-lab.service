@@ -2,7 +2,7 @@
 Description=Algua research lab — one continuous cycle (agent writes hypotheses; trusted driver scores)
 # Fired back-to-back by algua-lab.timer. The driver (.opencode/scripts/lab-cycle.sh) runs the lab
 # agent through run_agent.sh (bwrap write wall, sealed store masked, web tools denied), imports
-# only new well-formed hypothesis files, scores them with `algua lab run` in a no-network jail and
+# only new well-formed hypothesis files, scores them with `algua lab run` in a no-network, read-only jail and
 # commits to the lab checkout's local branch. It never runs `algua lab judge`.
 # Research only: no broker credentials are loaded, and nothing here can place an order.
 
@@ -11,7 +11,8 @@ Type=oneshot
 User=algua
 WorkingDirectory=/home/algua/Projects/algua-lab
 Environment=HOME=/home/algua
-Environment=PATH=/home/algua/.local/bin:/usr/local/bin:/usr/bin:/bin
+# The AppArmor-approved bwrap (/usr/local/libexec/algua) must come first, as for the other loops.
+Environment=PATH=/usr/local/libexec/algua:/home/algua/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=ALGUA_LAB_DIR=/home/algua/algua-data/lab
 Environment=ALGUA_AGENT_SANDBOX=bwrap
 Environment=MLFLOW_DISABLE_TELEMETRY=true

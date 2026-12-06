@@ -7,7 +7,7 @@
 #      writes NEW hypothesis files into a throwaway worktree, steered by a rotating focus and the
 #      ledger summary;
 #   3. this TRUSTED driver imports only brand-new, well-formed files, scores them with
-#      `algua lab run` inside a no-network jail that cannot see the sealed store, and commits the
+#      `algua lab run` in a no-network, read-only jail that cannot see the sealed store, and commits the
 #      files plus the cycle note and results to the local lab branch.
 #
 # Every scored variant lands in the ledger, so the deflated-Sharpe bar rises with every cycle: the
@@ -48,7 +48,8 @@ PY="$REPO/.venv/bin/python"
 ALGUA="$REPO/.venv/bin/algua"
 
 # A jail for executing agent-written code: read-only host, writable lake (for the ledger), the
-# sealed store masked, no network. Falls back to plain execution only where bwrap is missing.
+# sealed store masked, no network (needs the AppArmor-approved bwrap first on PATH, as on the
+# VPS: /usr/local/libexec/algua). Falls back to plain execution only where bwrap is missing.
 jail() {
   if command -v bwrap >/dev/null 2>&1; then
     local mask=()
@@ -164,7 +165,7 @@ mapfile -t NEW < <("$PY" -c 'import json,sys; print("\n".join(json.load(open(sys
 [ "${#NEW[@]}" -eq 1 ] && [ -z "${NEW[0]}" ] && NEW=()
 for hid in "${NEW[@]}"; do cp "$RUN/algua/lab/hypotheses/$hid.py" "$REPO/algua/lab/hypotheses/"; done
 
-# 5. Score them (sealed store masked, network off). Every variant is counted in the ledger.
+# 5. Score them (sealed store masked, read-only host, network off). Every variant is counted in the ledger.
 RESULTS="$STATE/logs/run-$STAMP.json"
 if [ "${#NEW[@]}" -gt 0 ]; then
   only=(); for hid in "${NEW[@]}"; do only+=(--only "$hid"); done
