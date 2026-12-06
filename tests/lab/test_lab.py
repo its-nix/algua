@@ -82,3 +82,49 @@ def test_crypto_load_stops_before_sealed_and_long_pays_funding(tmp_path, monkeyp
     assert net.loc[pd.Timestamp("2024-11-30 21:00", tz="UTC")] == pytest.approx(-0.001)
     assert len(data.load("crypto_1h", sealed=True).close) == 8
     data._load_full.cache_clear()
+
+
+def test_last_train_row_does_not_earn_the_first_validation_return():
+    idx = pd.DatetimeIndex(["2022-11-29", "2022-11-30", "2022-12-01", "2022-12-02"], tz="UTC")
+    mask = ev.train_mask(idx)
+    assert mask.tolist() == [True, False, False, False]
+    assert ev.validation_mask(idx).tolist() == [False, False, True, True]
+
+
+def test_daily_crypto_bars_take_open_and_close_from_the_right_hours(tmp_path, monkeypatch):
+    monkeypatch.setenv("ALGUA_LAB_DIR", str(tmp_path))
+    data._load_full.cache_clear()
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    ts = pd.date_range("2021-01-01", periods=48, freq="h", tz="UTC")
+    rows = []
+    for sym, base in (("BTCUSDT", 100.0), ("ETHUSDT", 10.0)):
+        for i, t in enumerate(ts):
+            rows.append({"ts": t, "symbol": sym, "open": base + i, "high": base + i + 0.5,
+                         "low": base + i - 0.5, "close": base + i + 0.25, "quote_volume": 1.0,
+                         "taker_buy_quote": 0.5})
+    frame = pd.DataFrame(rows).sample(frac=1, random_state=3)  # shuffled input order
+    frame.to_parquet(raw / "crypto_1h.parquet")
+    pd.DataFrame({"ts": [ts[0]], "symbol": ["BTCUSDT"], "rate": [0.0]}).to_parquet(
+        raw / "funding.parquet")
+    p = data.load("crypto_1d")
+    day1 = pd.Timestamp("2021-01-02", tz="UTC")
+    assert p.open.loc[day1, "BTCUSDT"] == 124.0 and p.close.loc[day1, "BTCUSDT"] == 147.25
+    assert p.open.loc[day1, "ETHUSDT"] == 34.0 and p.close.loc[day1, "ETHUSDT"] == 57.25
+    data._load_full.cache_clear()
+
+
+def test_research_store_on_disk_has_no_sealed_rows(tmp_path, monkeypatch):
+    monkeypatch.setenv("ALGUA_LAB_DIR", str(tmp_path))
+    idx = pd.date_range("2024-11-28", periods=6, freq="D")
+    data._publish(pd.DataFrame({"x": range(6)}, index=idx), "fred.parquet")
+    research = pd.read_parquet(tmp_path / "raw" / "research" / "fred.parquet")
+    full = pd.read_parquet(tmp_path / "raw" / "full" / "fred.parquet")
+    assert research.index.max() < data.SEALED_START.tz_localize(None) and len(full) == 6
+
+
+def test_survivor_status_tightens_as_global_trials_grow():
+    r = pd.Series(np.random.default_rng(4).normal(0.0006, 0.01, 2000))
+    result = {"checks": {"other": True, ev.DSR_CHECK: True}, "dsr_inputs": ev.dsr_inputs(r)}
+    assert ev.decide(result, 1)[0] == "survivor"
+    assert ev.decide(result, 10_000)[0] == "rejected"

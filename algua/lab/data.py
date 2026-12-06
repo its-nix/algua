@@ -49,6 +49,35 @@ def lab_dir() -> Path:
     return Path(os.environ.get("ALGUA_LAB_DIR", Path.home() / "algua-data" / "lab"))
 
 
+def _store(sealed: bool) -> Path:
+    """``raw/full`` holds everything; ``raw/research`` holds only rows before SEALED_START."""
+    return lab_dir() / "raw" / ("full" if sealed else "research")
+
+
+def _publish(frame: pd.DataFrame, name: str, ts: str | None = None) -> None:
+    """Write the full file and a research copy that physically excludes sealed rows."""
+    for sealed in (True, False):
+        _store(sealed).mkdir(parents=True, exist_ok=True)
+    frame.to_parquet(_store(True) / name)
+    when = frame[ts] if ts else frame.index.to_series()
+    stamps = pd.DatetimeIndex(when)
+    cut = SEALED_START if stamps.tz is not None else SEALED_START.tz_localize(None)
+    frame[(stamps < cut)].to_parquet(_store(False) / name)
+
+
+def migrate_legacy() -> None:
+    """Move files written by the first refresh (flat ``raw/``) into the split layout."""
+    raw = lab_dir() / "raw"
+    for path in raw.glob("*.parquet"):
+        try:
+            frame = pd.read_parquet(path)
+            ts = "ts" if "ts" in frame else "date" if "date" in frame else None
+            _publish(frame, path.name, ts)
+            path.unlink()
+        except FileNotFoundError:  # another process migrated it first
+            continue
+
+
 @dataclass(frozen=True)
 class Panel:
     """Wide frames (index: bar label, UTC; columns: symbols) plus aligned extra frames."""
@@ -88,22 +117,18 @@ _OHLCV = ("open", "high", "low", "close", "volume")
 def refresh_etf() -> dict:
     import yfinance as yf
 
-    out = lab_dir() / "raw"
-    out.mkdir(parents=True, exist_ok=True)
     raw = yf.download(list(ETF_UNIVERSE), start="1995-01-01", auto_adjust=True,
                       progress=False, threads=True)
     long = raw.stack(level=1, future_stack=True).reset_index()
     long.columns = [str(c).lower() for c in long.columns]
     long = long.rename(columns={"ticker": "symbol"}).dropna(subset=["close"])
-    long.to_parquet(out / "etf_1d.parquet", index=False)
+    _publish(long.reset_index(drop=True), "etf_1d.parquet", "date")
     idx = yf.download(list(INDEXES), start="1990-01-01", auto_adjust=False, progress=False)
-    idx["Close"].to_parquet(out / "indexes.parquet")
+    _publish(idx["Close"], "indexes.parquet")
     return {"etf_rows": len(long), "symbols": int(long["symbol"].nunique())}
 
 
 def refresh_fred() -> dict:
-    out = lab_dir() / "raw"
-    out.mkdir(parents=True, exist_ok=True)
     series = {}
     for sid in FRED_SERIES:
         url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}"
@@ -111,7 +136,7 @@ def refresh_fred() -> dict:
             frame = pd.read_csv(io.BytesIO(resp.read()), na_values=".")
         frame.columns = ["date", sid]
         series[sid] = frame.set_index(pd.to_datetime(frame["date"]))[sid].astype(float)
-    pd.DataFrame(series).to_parquet(out / "fred.parquet")
+    _publish(pd.DataFrame(series), "fred.parquet")
     return {"fred_series": len(series)}
 
 
@@ -156,19 +181,19 @@ def _ms(series: pd.Series) -> pd.Series:
 
 
 def refresh_crypto() -> dict:
-    out = lab_dir() / "raw"
-    out.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(8) as pool:
         results = list(pool.map(_crypto_symbol, CRYPTO_UNIVERSE))
     bars = pd.concat([b for r in results for b in r[0]], ignore_index=True)
     bars["ts"] = _ms(bars["ts"])
     for col in ("open", "high", "low", "close", "quote_volume", "taker_buy_quote"):
         bars[col] = pd.to_numeric(bars[col])
-    bars.drop_duplicates(["symbol", "ts"]).to_parquet(out / "crypto_1h.parquet", index=False)
+    bars = bars.drop_duplicates(["symbol", "ts"]).reset_index(drop=True)
+    _publish(bars, "crypto_1h.parquet", "ts")
     funding = pd.concat([f for r in results for f in r[1]], ignore_index=True)
     funding["ts"] = _ms(funding["ts"])
     funding["rate"] = pd.to_numeric(funding["rate"])
-    funding.drop_duplicates(["symbol", "ts"]).to_parquet(out / "funding.parquet", index=False)
+    _publish(funding.drop_duplicates(["symbol", "ts"]).reset_index(drop=True), "funding.parquet",
+             "ts")
     return {"crypto_rows": len(bars), "symbols": int(bars["symbol"].nunique()),
             "funding_rows": len(funding)}
 
@@ -180,8 +205,8 @@ def _wide(long: pd.DataFrame, value: str) -> pd.DataFrame:
     return long.pivot(index="ts", columns="symbol", values=value).sort_index()
 
 
-def _fred_on(index: pd.DatetimeIndex) -> pd.DataFrame:
-    path = lab_dir() / "raw" / "fred.parquet"
+def _fred_on(index: pd.DatetimeIndex, sealed: bool) -> pd.DataFrame:
+    path = _store(sealed) / "fred.parquet"
     if not path.exists():
         return pd.DataFrame(index=index)
     fred = pd.read_parquet(path)
@@ -195,8 +220,9 @@ def _fred_on(index: pd.DatetimeIndex) -> pd.DataFrame:
 
 
 @lru_cache(maxsize=8)
-def _load_full(name: str) -> Panel:
-    raw = lab_dir() / "raw"
+def _load_full(name: str, sealed: bool = False) -> Panel:
+    migrate_legacy()
+    raw = _store(sealed)
     if name == "etf_1d":
         long = pd.read_parquet(raw / "etf_1d.parquet")
         long["ts"] = pd.to_datetime(long["date"]).dt.tz_localize("UTC")
@@ -204,18 +230,18 @@ def _load_full(name: str) -> Panel:
         idx = pd.read_parquet(raw / "indexes.parquet")
         idx.index = pd.DatetimeIndex(idx.index).tz_localize("UTC")
         index = frames["close"].index
-        extra = {"index": idx.reindex(index).ffill(), "fred": _fred_on(index)}
+        extra = {"index": idx.reindex(index).ffill(), "fred": _fred_on(index, sealed)}
         return Panel(name, extra=extra, **frames)
     long = pd.read_parquet(raw / "crypto_1h.parquet")
     long["volume"] = long["quote_volume"]
     funding = pd.read_parquet(raw / "funding.parquet")
     step = pd.Timedelta(hours=1) if name == "crypto_1h" else pd.Timedelta(days=1)
-    if name == "crypto_1d":
-        long["ts"] = long["ts"].dt.floor("D")
-        long = long.sort_values("ts").groupby(["symbol", "ts"], as_index=False).agg(
+    if name == "crypto_1d":  # sort by the hourly stamp FIRST, then group by UTC day
+        long = long.sort_values(["symbol", "ts"]).assign(day=long["ts"].dt.floor("D"))
+        long = long.groupby(["symbol", "day"], as_index=False, sort=True).agg(
             open=("open", "first"), high=("high", "max"), low=("low", "min"),
             close=("close", "last"), volume=("volume", "sum"),
-            taker_buy_quote=("taker_buy_quote", "sum"))
+            taker_buy_quote=("taker_buy_quote", "sum")).rename(columns={"day": "ts"})
     frames = {k: _wide(long, k) for k in _OHLCV}
     index = frames["close"].index
     # A funding event at time t is paid by the position decided at the close of the bar before
@@ -223,12 +249,13 @@ def _load_full(name: str) -> Panel:
     funding["ts"] = (funding["ts"] - pd.Timedelta(milliseconds=1)).dt.floor(step) - step
     paid = funding.groupby(["ts", "symbol"])["rate"].sum().unstack().reindex(index).fillna(0.0)
     extra = {"funding": paid, "taker_buy_quote": _wide(long, "taker_buy_quote"),
-             "fred": _fred_on(index)}
+             "fred": _fred_on(index, sealed)}
     return Panel(name, extra=extra, **frames)
 
 
 def load(name: str, *, sealed: bool = False) -> Panel:
     if name not in DATASETS:
         raise ValueError(f"unknown dataset {name!r}; choose from {DATASETS}")
-    full = _load_full(name)
-    return full if sealed else full.until(SEALED_START)
+    if sealed:
+        return _load_full(name, True)
+    return _load_full(name, False).until(SEALED_START)  # research store is already cut

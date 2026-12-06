@@ -102,23 +102,42 @@ def segment_metrics(net: pd.Series, bench: pd.Series, per_year: int) -> dict[str
     }
 
 
-def deflated_sharpe(r: pd.Series, trials: int) -> float:
+def train_mask(index: pd.Index) -> np.ndarray:
+    """Rows whose forward return is realised before validation starts (no boundary bleed)."""
+    nxt = pd.Series(index, index=index).shift(-1)
+    return (nxt < TRAIN_END).to_numpy()
+
+
+def validation_mask(index: pd.Index) -> np.ndarray:
+    return np.asarray(index >= TRAIN_END)
+
+
+def dsr_inputs(r: pd.Series) -> dict[str, float]:
+    if len(r) < 30 or r.std() == 0:
+        return {"n": len(r), "sr": 0.0, "skew": 0.0, "kurt": 3.0}
+    return {"n": len(r), "sr": _sharpe(r), "skew": float(skew(r)),
+            "kurt": float(kurtosis(r, fisher=False))}
+
+
+def dsr_from(inputs: dict[str, float], trials: int) -> float:
     """Bailey & Lopez de Prado probability that the per-bar Sharpe beats the max of null trials."""
-    n = len(r)
-    if n < 30 or r.std() == 0:
+    n, sr = int(inputs["n"]), inputs["sr"]
+    if n < 30 or sr == 0:
         return 0.0
-    sr = _sharpe(r)
     sr0 = 0.0
     if trials > 1:
         z1, z2 = norm.ppf(1 - 1 / trials), norm.ppf(1 - 1 / (trials * e))
         sr0 = sqrt(1 / n) * ((1 - EULER) * z1 + EULER * z2)
-    g3, g4 = float(skew(r)), float(kurtosis(r, fisher=False))
-    denom = sqrt(max(1 - g3 * sr + (g4 - 1) / 4 * sr**2, 1e-12))
+    denom = sqrt(max(1 - inputs["skew"] * sr + (inputs["kurt"] - 1) / 4 * sr**2, 1e-12))
     return round(float(norm.cdf((sr - sr0) * sqrt(n - 1) / denom)), 4)
 
 
+def deflated_sharpe(r: pd.Series, trials: int) -> float:
+    return dsr_from(dsr_inputs(r), trials)
+
+
 def train_gross_sharpe(panel: Panel, w: pd.DataFrame, mode: str) -> float:
-    train = w.index < TRAIN_END
+    train = train_mask(w.index)
     fwd = forward_returns(panel, mode)[train].fillna(0.0)
     r = (w[train] * fwd).sum(axis=1)
     sd = r.std(ddof=1)
@@ -128,7 +147,7 @@ def train_gross_sharpe(panel: Panel, w: pd.DataFrame, mode: str) -> float:
 def placebo_p(panel: Panel, w: pd.DataFrame, mode: str, observed: float, seed: int) -> float:
     """Share of circular time shifts of the same weights that do at least as well on train."""
     rng = np.random.default_rng(seed)
-    train = w.index < TRAIN_END
+    train = train_mask(w.index)
     wt = w[train]
     n = len(wt)
     if n < 50:
@@ -175,7 +194,8 @@ def score(panel: Panel, w: pd.DataFrame, mode: str) -> dict[str, Any]:
     stressed = net_returns(panel, w, mode, cost_mult=2.0)
     bench = panel.close[panel.benchmark].pct_change().shift(-1)
     per_year = panel.periods_per_year
-    train, val = net.index < TRAIN_END, net.index >= TRAIN_END
+    train = pd.Series(train_mask(w.index), index=w.index).reindex(net.index).to_numpy()
+    val = validation_mask(net.index)
     return {
         "train": segment_metrics(net[train], bench, per_year),
         "validation": segment_metrics(net[val], bench, per_year),
@@ -186,10 +206,10 @@ def score(panel: Panel, w: pd.DataFrame, mode: str) -> dict[str, Any]:
     }
 
 
-def verdict(base: dict, neighbour_sharpes: list[float], placebo: float, dsr: float,
-            is_causal: bool) -> tuple[str, list[str]]:
+def checks(base: dict, neighbour_sharpes: list[float], placebo: float, dsr: float,
+           is_causal: bool) -> dict[str, bool]:
     t, v = base["train"], base["validation"]
-    checks = {
+    return {
         "causal": is_causal,
         "active": bool(t.get("active")),
         "train_net_positive_at_2x_cost": base["train_sharpe_2x_cost"] > 0,
@@ -198,8 +218,17 @@ def verdict(base: dict, neighbour_sharpes: list[float], placebo: float, dsr: flo
         "plateau": bool(neighbour_sharpes)
         and sum(s > 0 for s in neighbour_sharpes) >= 0.8 * len(neighbour_sharpes)
         and median(neighbour_sharpes) >= 0.5 * t.get("sharpe", 0),
-        "deflated_sharpe_ge_0.95": dsr >= 0.95,
+        DSR_CHECK: dsr >= 0.95,
         "validation_positive": v.get("sharpe", 0) > 0 and v.get("alpha_ann", 0) > 0,
     }
-    failed = [k for k, ok in checks.items() if not ok]
+
+
+DSR_CHECK = "deflated_sharpe_ge_0.95"
+
+
+def decide(result: dict[str, Any], total_trials: int) -> tuple[str, list[str]]:
+    """Verdict with the deflated Sharpe re-evaluated at the CURRENT global trial count."""
+    found = dict(result["checks"])
+    found[DSR_CHECK] = dsr_from(result["dsr_inputs"], total_trials) >= 0.95
+    failed = [k for k, ok in found.items() if not ok]
     return ("survivor" if not failed else "rejected"), failed

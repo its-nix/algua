@@ -66,7 +66,7 @@ def _variant(code: str, params: dict) -> str:
     return hashlib.sha256(blob.encode()).hexdigest()[:20]
 
 
-def evaluate_one(hid: str, trials_before: int) -> dict[str, Any]:
+def evaluate_one(hid: str, trials_total: int) -> dict[str, Any]:
     module = discover()[hid]
     meta = module.META
     mode = meta.get("mode", "close_to_close")
@@ -83,13 +83,15 @@ def evaluate_one(hid: str, trials_before: int) -> dict[str, Any]:
         is_causal = ev.causal(panel, module.weights, meta["params"], w)
         observed = ev.train_gross_sharpe(panel, w, mode)
         placebo = ev.placebo_p(panel, w, mode, observed, seed=int(code[:8], 16))
-        trials = trials_before + 1 + len(others)
-        dsr = ev.deflated_sharpe(base["_train_net"], trials)
+        trials = max(trials_total, 1 + len(others))
+        inputs = ev.dsr_inputs(base.pop("_train_net"))
+        dsr = ev.dsr_from(inputs, trials)
         sharpes = [o["train"].get("sharpe", 0.0) for o in others]
-        decision, failed = ev.verdict(base, sharpes, placebo, dsr, is_causal)
-        base.pop("_train_net")
         result = {**base, "neighbour_train_sharpes": sharpes, "placebo_p": placebo,
-                  "deflated_sharpe": dsr, "causal": is_causal, "trials_at_scoring": trials}
+                  "deflated_sharpe": dsr, "dsr_inputs": inputs, "causal": is_causal,
+                  "trials_at_scoring": trials,
+                  "checks": ev.checks(base, sharpes, placebo, dsr, is_causal)}
+        decision, failed = ev.decide(result, trials)
     except Exception as exc:  # a broken hypothesis is recorded, never fatal to the campaign
         others, decision = [], "error"
         failed = [f"{type(exc).__name__}: {exc}"[:300]]
@@ -128,7 +130,9 @@ def run_campaign(only: list[str] | None = None, workers: int = 4, force: bool = 
         if (not only or hid in only)
         and (force or _variant(_code_hash(m), m.META["params"]) not in seen)
     ]
-    trials = con.execute("select count(*) from trials").fetchone()[0]
+    # Count every variant this run will add before scoring any of them.
+    planned = sum(1 + len(ev.neighbours(modules[h].META["params"])) for h in todo)
+    trials = con.execute("select count(*) from trials").fetchone()[0] + planned
     rows = []
     with ProcessPoolExecutor(max(1, workers)) as pool:
         for row in pool.map(evaluate_one, todo, [trials] * len(todo)):
@@ -156,12 +160,17 @@ def report(top: int = 30) -> dict:
         "where is_base=1 order by created"
     ).fetchall()
     latest: dict[str, tuple] = {r[0]: r for r in rows}
+    total = con.execute("select count(*) from trials").fetchone()[0]
     summaries = []
     for hid, family, dataset, verdict, failed, result in latest.values():
         res = json.loads(result or "{}")
+        failures = json.loads(failed or "[]")
+        if "checks" in res:  # re-judge with the current global trial count
+            verdict, failures = ev.decide(res, total)
+            res["deflated_sharpe"] = ev.dsr_from(res["dsr_inputs"], total)
         summaries.append(_summary({"hypothesis": hid, "meta": {"family": family,
                                    "dataset": dataset}, "verdict": verdict,
-                                   "failed": json.loads(failed or "[]"), "result": res}))
+                                   "failed": failures, "result": res}))
     summaries.sort(key=lambda r: -(r["train_alpha_t"] or -99))
     families: dict[str, int] = {}
     for s in summaries:
@@ -183,8 +192,10 @@ def judge(hid: str) -> dict:
     module = discover()[hid]
     meta = module.META
     variant = _variant(_code_hash(module), meta["params"])
-    row = con.execute("select verdict from trials where variant=?", (variant,)).fetchone()
-    if not row or row[0] != "survivor":
+    row = con.execute("select result from trials where variant=?", (variant,)).fetchone()
+    total = con.execute("select count(*) from trials").fetchone()[0]
+    res = json.loads(row[0] or "{}") if row else {}
+    if "checks" not in res or ev.decide(res, total)[0] != "survivor":
         raise ValueError("only an unchanged survivor variant may be judged")
     if con.execute("select 1 from judged where hypothesis=?", (hid,)).fetchone():
         raise ValueError("this hypothesis has already used the sealed window")
