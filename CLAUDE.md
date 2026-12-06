@@ -242,7 +242,7 @@ operate under the separate write restrictions above. Signer enrollment remains o
 Owner direction (2026-11-04): iterate with focused regression/smoke checks. Do not require the
 full test suite, CI completion, repeated independent reviews or formal readiness reports for every
 small change. Run broader integration checks when the scope warrants them or the owner asks.
-Automatic CI/CD workflows are disabled; the full CI workflow is available manually when re-enabled.
+Pull requests run the default CI gate. The complete suite remains available through manual dispatch.
 Preserve live authorization, execution lag, data integrity and other product safety controls.
 
 Default test run: `uv run pytest -q` runs in parallel (`pytest-xdist`, `-n auto`) and skips tests

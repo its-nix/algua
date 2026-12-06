@@ -21,9 +21,8 @@ Product controls remain in force: human-only live activation, capital limits, ne
 point-in-time disclosures and reproducible identities. This delivery policy changes development
 ceremony, not permission to trade or bypass signed authorization.
 
-Automatic repository CI/CD is disabled. `.github/workflows/ci.yml` retains its full checks behind
-`workflow_dispatch` for later use. When desired, re-enable the workflow and dispatch it explicitly;
-there is no requirement to do so before each small commit.
+Pull requests run the default tests and static checks in `.github/workflows/ci.yml`.
+Use `workflow_dispatch` when the complete suite, including slow tests, is needed.
 
 ## Lean VPS storage
 

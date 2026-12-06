@@ -14,6 +14,8 @@ from algua.strategies.loader import load_tradable_strategy
 from tests.test_trained_model_context import authored
 from tests.test_trained_model_context import trained as trained
 
+pytestmark = pytest.mark.serial  # authored() writes into the shared strategy discovery tree.
+
 
 def test_bundle_model_loads_without_host_registry(trained, tmp_path, monkeypatch):
     from algua.strategies.frozen_model import load_frozen_model_strategy
@@ -72,7 +74,7 @@ def test_unsupported_sidecars_remain_refused(trained, monkeypatch, field):
     from algua.strategies.frozen_model import load_frozen_model_strategy
 
     version, raw = trained[-2:]
-    with authored(version, name=f'tmp_frozen_sidecar_{field}') as name:
+    with authored(version, name=f'tmp_frozen_sidecar_model_{field}') as name:
         module = importlib.import_module(f'algua.strategies.momentum.{name}')
         monkeypatch.setattr(module, 'CONFIG', module.CONFIG.model_copy(update={field: True}))
         with pytest.raises(ValueError, match='unsupported|bars'):
