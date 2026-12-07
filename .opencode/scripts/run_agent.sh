@@ -206,8 +206,10 @@ PYCONFIG
 fi
 
 # Terminal provider failures. These never resolve by waiting, so the watchdog below kills the run
-# the moment one appears rather than letting it burn the whole --timeout doing nothing.
-FATAL_RE='Monthly usage limit reached|usage limit|quota exceeded|Token refresh failed|AI_RetryError|insufficient_quota|401 Unauthorized|is not supported when using Codex with a ChatGPT account'
+# the moment one appears rather than letting it burn the whole --timeout doing nothing. They cover
+# the providers a loop may fall back to (OpenAI, OpenCode, xAI, Google): usage limits, exhausted
+# credits and bad auth. A plain 429 is retried by opencode and is deliberately not listed.
+FATAL_RE='Monthly usage limit reached|usage limit|quota exceeded|Token refresh failed|AI_RetryError|insufficient_quota|401 Unauthorized|is not supported when using Codex with a ChatGPT account|RESOURCE_EXHAUSTED|402 Payment Required|[Ii]nsufficient (credits|balance)'
 
 # A provider REJECTION the runtime reports without failing. On 2026-10-16 the subscription stopped
 # serving the forage model: opencode logged a primary-agent `stream error ... AI_APICallError: Bad

@@ -107,6 +107,13 @@ engine (roadmap E1). Sealed years are never loaded by research.
 
 The VPS cannot push. The operator fetches the branch with `git fetch vps-futures futures/vps`.
 
+
+**Model fallback.** `ALGUA_FUTURES_MODELS` in `/home/algua/.config/algua/futures-models.env` lists
+provider/model ids in order. When a model's provider fails terminally (usage limit, bad auth), the
+cycle skips it for `ALGUA_FUTURES_BACKOFF_MIN` minutes and runs the next one; each cycle records
+the model it used in `cycles.jsonl`. Prefer strong models only: every scored variant raises the
+bar, so a weak model's ideas cost real trials.
+
 ## Daily review (orchestrator)
 
 1. **Health.** Check that the timer is firing, look at `loop/cycles.jsonl`, and fix anything that

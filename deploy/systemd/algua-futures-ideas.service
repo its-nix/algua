@@ -18,6 +18,9 @@ Environment=ALGUA_DATA_DIR=/home/algua/algua-data/mes-store
 Environment=ALGUA_FUTURES_IDEA_DIR=/home/algua/algua-data/futures-ideas
 Environment=ALGUA_AGENT_SANDBOX=bwrap
 Environment=MLFLOW_DISABLE_TELEMETRY=true
+# Host-specific model fallback order (ALGUA_FUTURES_MODELS="provider/model ..."): it depends on
+# which provider logins this machine has, so it lives outside the repo. Unset = opencode.json.
+EnvironmentFile=-/home/algua/.config/algua/futures-models.env
 # Background priority: the operator lanes and other loops always win the 2 cores.
 Nice=10
 CPUWeight=20
