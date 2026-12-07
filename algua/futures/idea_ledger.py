@@ -17,19 +17,17 @@ import json
 import os
 import pkgutil
 import sqlite3
-from datetime import UTC, date, datetime, time, timedelta
-from decimal import Decimal
+from datetime import UTC, datetime
 from pathlib import Path
 from statistics import NormalDist, mean, pstdev
 from typing import Any
-from zoneinfo import ZoneInfo
 
-from algua.futures.continuation_real import SPLIT
+from algua.futures.continuation_real import LONG_SPLIT as SPLIT
 from algua.futures.intraday_ideas import Candidate
 from algua.futures.intraday_search import Context, contexts, evaluate_search, summarize
-from algua.futures.market import MarketSession, MESContract, MinuteBar
 from algua.futures.overnight_context import load_overnight
 from algua.futures.overnight_context import synthetic as synthetic_overnight
+from algua.futures.synthetic_sessions import synthetic_sessions as _synthetic_sessions
 
 PACKAGE = "algua.futures.ideas"
 # Hand-scored before the ledger: 56 intraday MES + 23 overnight MES + 9 gold (roadmap H4).
@@ -55,18 +53,27 @@ def ledger_dir() -> Path:
     return Path(os.environ.get("ALGUA_FUTURES_IDEA_DIR", default))
 
 
+# Results live in tables per history. ``trials``/``inactive`` hold the 2019-2023 MES-only train
+# scores; the current tables score train from 2010 (ES proxy before MES existed). Rescoring a
+# variant on longer history is the same trial, so the count takes distinct variants across both.
+TRIALS, INACTIVE, LEGACY_TRIALS = "trials_long", "inactive_long", "trials"
+
+
 def _db() -> sqlite3.Connection:
     path = ledger_dir()
     path.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(path / "ledger.db")
-    con.execute(
-        "create table if not exists trials (variant text primary key, idea text, family text, "
-        "code_hash text, params text, is_base int, created text, result text, daily text)"
-    )
-    con.execute(
-        "create table if not exists inactive (variant text primary key, idea text, family text, "
-        "created text, train_signals int)"
-    )
+    for table in (LEGACY_TRIALS, TRIALS):
+        con.execute(
+            f"create table if not exists {table} (variant text primary key, idea text, "
+            "family text, code_hash text, params text, is_base int, created text, result text, "
+            "daily text)"
+        )
+    for table in ("inactive", INACTIVE):
+        con.execute(
+            f"create table if not exists {table} (variant text primary key, idea text, "
+            "family text, created text, train_signals int)"
+        )
     return con
 
 
@@ -95,7 +102,9 @@ def _neighbour_params(params: dict[str, int]) -> list[dict[str, int]]:
 
 
 def trial_count(con: sqlite3.Connection) -> int:
-    return PRIOR_TRIALS + con.execute("select count(*) from trials").fetchone()[0]
+    sql = (f"select count(*) from (select variant from {LEGACY_TRIALS} "
+           f"union select variant from {TRIALS})")
+    return PRIOR_TRIALS + con.execute(sql).fetchone()[0]
 
 
 def t_bar(trials: int) -> float:
@@ -108,8 +117,8 @@ def run(store, only: list[str] | None = None) -> dict[str, Any]:
 
     modules = discover()
     con = _db()
-    seen = {r[0] for r in con.execute("select variant from trials where is_base = 1")}
-    seen |= {r[0] for r in con.execute("select variant from inactive")}
+    seen = {r[0] for r in con.execute(f"select variant from {TRIALS} where is_base = 1")}
+    seen |= {r[0] for r in con.execute(f"select variant from {INACTIVE}")}
     todo = [
         hid for hid, m in modules.items()
         if (not only or hid in only)
@@ -117,8 +126,8 @@ def run(store, only: list[str] | None = None) -> dict[str, Any]:
     ]
     if not todo:
         return {"scored": [], "inactive": {}, "total_trials": trial_count(con)}
-    sessions, skipped = load_sessions(store)
-    overnight = load_overnight(store, sessions) if store is not None else {}
+    sessions, skipped = load_sessions(store, SPLIT)
+    overnight = load_overnight(store, sessions, SPLIT) if store is not None else {}
     ctx = contexts(sessions, overnight)
     train_days = [d for d in sorted(sessions) if SPLIT.partition(d) == "train"]
     scored, inactive = [], {}
@@ -131,7 +140,7 @@ def run(store, only: list[str] | None = None) -> dict[str, Any]:
         except Exception:  # noqa: BLE001 - scored below, where the error is recorded
             signals = MIN_TRAIN_SIGNALS
         if signals < MIN_TRAIN_SIGNALS:
-            con.execute("insert or replace into inactive values (?,?,?,?,?)",
+            con.execute(f"insert or replace into {INACTIVE} values (?,?,?,?,?)",
                         (_variant(code, params), hid, m.META["family"], now, signals))
             con.commit()
             inactive[hid] = signals
@@ -147,13 +156,13 @@ def run(store, only: list[str] | None = None) -> dict[str, Any]:
         except Exception as exc:  # noqa: BLE001 - a broken idea is recorded, not fatal
             daily, result = {}, {"error": f"{type(exc).__name__}: {exc}"[:400]}
         con.execute(
-            "insert or replace into trials values (?,?,?,?,?,?,?,?,?)",
+            f"insert or replace into {TRIALS} values (?,?,?,?,?,?,?,?,?)",
             (_variant(code, params), hid, m.META["family"], code, json.dumps(params), 1, now,
              json.dumps(result), json.dumps(daily)),
         )
         for n in _neighbour_params(params):
             con.execute(
-                "insert or ignore into trials values (?,?,?,?,?,?,?,?,?)",
+                f"insert or ignore into {TRIALS} values (?,?,?,?,?,?,?,?,?)",
                 (_variant(code, n), hid, m.META["family"], code, json.dumps(n), 0, now,
                  None, None),
             )
@@ -191,7 +200,7 @@ def report() -> dict[str, Any]:
     total = trial_count(con)
     bar = t_bar(total)
     rows = con.execute(
-        "select idea, family, result, daily from trials where is_base = 1 order by created"
+        f"select idea, family, result, daily from {TRIALS} where is_base = 1 order by created"
     ).fetchall()
     latest = {r[0]: r for r in rows}
     ideas, train_daily = [], {}
@@ -228,7 +237,7 @@ def report() -> dict[str, Any]:
             idea["max_train_corr"] = {"with": top, "rho": others[top]}
     ideas.sort(key=lambda i: -(i.get("train_t") or -99))
     idle = con.execute(
-        "select idea, family, train_signals from inactive order by created"
+        f"select idea, family, train_signals from {INACTIVE} order by created"
     ).fetchall()
     return {
         "total_trials": total, "t_bar": bar, "ideas_scored": len(ideas),
@@ -239,40 +248,6 @@ def report() -> dict[str, Any]:
 
 
 # --- Synthetic smoke check: lets an author test a rule without any licensed data. ---
-
-_CT = ZoneInfo("America/Chicago")
-_CONTRACT = MESContract("MESH2025", date(2025, 3, 21), date(2025, 3, 13))
-
-
-def _synthetic_sessions(
-    n: int = 40, start: date = date(2023, 9, 1)
-) -> dict[date, tuple[MinuteBar, ...]]:
-    import random
-
-    rng = random.Random(7)
-    out: dict[date, tuple[MinuteBar, ...]] = {}
-    day, price = start, 18000  # ticks
-    while len(out) < n:
-        day += timedelta(days=1)
-        if day.weekday() >= 5:
-            continue
-        session = MarketSession(day, datetime.combine(day - timedelta(days=1), time(17), _CT),
-                                datetime.combine(day, time(16), _CT), _CONTRACT)
-        start = datetime.combine(day, time(8, 30), _CT)
-        bars = []
-        for i in range(390):
-            o = price
-            price += rng.choice((-2, -1, 0, 1, 2))
-            hi, lo = max(o, price) + rng.randint(0, 2), min(o, price) - rng.randint(0, 2)
-            begin = start + timedelta(minutes=i)
-            end = begin + timedelta(minutes=1)
-            op, hp, lp, cp = (Decimal(v) / 4 for v in (o, hi, lo, price))
-            volume = rng.randint(50, 500)
-            bars.append(MinuteBar(session, _CONTRACT, begin, end, "synthetic", end,
-                                  op, hp, lp, cp, volume))
-        out[day] = tuple(bars)
-    return out
-
 
 def check(hid: str) -> dict[str, Any]:
     """Run one idea on invented sessions and validate its candidates. No performance output."""

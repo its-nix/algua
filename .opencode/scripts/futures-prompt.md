@@ -24,8 +24,9 @@ the worktree root. Then stop.
    - The driver automatically scores ±20% neighbours of every parameter.
    - Event dates that are published in advance may be hard-coded from public schedules: FOMC,
      CPI, NFP, quarterly option expiry. Cite the schedule.
-5. **Activity gate.** A rule must propose at least 40 entries across the roughly 1,100 train
-   sessions (about one day in 28) before it is scored. Below that it is logged as idle, not
+5. **Activity gate.** A rule must propose at least 40 entries across the roughly 3,200 train
+   sessions, June 2010 to November 2023 (about one day in 80), before it is scored. Before MES
+   existed (May 2019) the full-size ES, same index and prices, stands in for it. Below that it is logged as idle, not
    scored, and does not count as a trial. You cannot see real data, so reason about how often
    your condition occurs in MES (typical cash-session range is about 160 ticks), and avoid
    stacking rare filters.

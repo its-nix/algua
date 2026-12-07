@@ -4,6 +4,12 @@ This is how research agents feed the futures desk funnel. An idea is one file. T
 harness scores it: `intraday_search.evaluate_search` and the unchanged H3 simulator, with real MES
 cash sessions on train and validation only. Every variant is counted.
 
+Train runs from June 2010 to November 2023 (`LONG_SPLIT`). Before MES first traded on 2019-05-06,
+the full-size ES contract stands in for it: same index, prices and tick, imported with
+`algua data import-es-proxy` as research-only snapshots per quarterly contract. Validation and
+sealed years are unchanged. Scores from the earlier 2019-2023 train window stay in the ledger's
+`trials` table; rescoring a variant on the longer history does not count as a new trial.
+
 ## Write an idea
 
 Create `algua/futures/ideas/<id>.py`:

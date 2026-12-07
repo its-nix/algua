@@ -92,3 +92,20 @@ def test_idle_rule_is_not_scored_or_counted(ledger):
     assert out["total_trials"] == idea_ledger.PRIOR_TRIALS
     assert idea_ledger.report()["inactive"][0]["train_signals"] == 0
     assert idea_ledger.run(store=None)["inactive"] == {}  # recorded once, not re-tried
+
+
+def test_rescoring_on_longer_history_is_not_a_new_trial(ledger):
+    import json as _json
+
+    params = ledger["demo_break"].META["params"]
+    con = idea_ledger._db()
+    variant = idea_ledger._variant("h-" + str(params), params)
+    con.execute(
+        f"insert into {idea_ledger.LEGACY_TRIALS} values (?,?,?,?,?,?,?,?,?)",
+        (variant, "demo_break", "f", "c", _json.dumps(params), 1, "t", "{}", "{}"),
+    )
+    con.commit()
+    assert idea_ledger.trial_count(con) == idea_ledger.PRIOR_TRIALS + 1
+    out = idea_ledger.run(store=None)
+    assert out["scored"] == ["demo_break"]  # legacy scores do not block the long-history run
+    assert out["total_trials"] == idea_ledger.PRIOR_TRIALS + 1 + 4

@@ -11,6 +11,7 @@ from decimal import Decimal
 from statistics import median
 from typing import Any
 
+from algua.data.es_proxy_history import ES_PROXY_NORMALIZATION, MES_FIRST_SESSION
 from algua.data.models import Dataset
 from algua.data.store import DataStore
 from algua.futures.continuation import (
@@ -27,6 +28,11 @@ from algua.futures.market import MarketSession, MESContract, MinuteBar
 from algua.futures.price_partitions import PartitionDates
 
 SPLIT = PartitionDates(date(2019, 5, 6), date(2023, 11, 26), date(2024, 11, 26), date(2026, 11, 26))
+# The same validation and sealed years with train reaching back to 2010 through ES proxy minutes.
+LONG_SPLIT = PartitionDates(
+    date(2010, 6, 6), date(2023, 11, 26), date(2024, 11, 26), date(2026, 11, 26)
+)
+_MES_NORMALIZATION = "mes-ohlcv-1m/v1"
 _CASH_MINUTES = 390
 _SOURCE = "databento/GLBX.MDP3"
 _OHLC = ("open", "high", "low", "close")
@@ -36,19 +42,37 @@ def _front(contracts: list[MESContract], day: date) -> MESContract | None:
     return next((c for c in contracts if day < c.roll_date), None)
 
 
+def snapshot_era(record) -> str | None:
+    """``mes`` for dated MES snapshots, ``es_proxy`` for pre-MES ES stand-ins, else None."""
+    norm = (record.metadata.source_metadata or {}).get("normalization")
+    return {_MES_NORMALIZATION: "mes", ES_PROXY_NORMALIZATION: "es_proxy"}.get(str(norm))
+
+
+def in_era(era: str | None, day: date) -> bool:
+    """ES proxy minutes cover only the days before MES first traded; MES covers the rest."""
+    return (day < MES_FIRST_SESSION) if era == "es_proxy" else day >= MES_FIRST_SESSION
+
+
+def proxy_contract(record) -> MESContract:
+    meta = record.metadata.source_metadata or {}
+    return MESContract(
+        record.symbols[0], date.fromisoformat(meta["expiry"]), date.fromisoformat(meta["roll_date"])
+    )
+
+
 def load_sessions(store: DataStore, split: PartitionDates = SPLIT) -> tuple[dict, Counter]:
     """Complete front-contract cash sessions before the sealed start, keyed by trade date."""
+    records = [r for r in store.list_snapshots(Dataset.BARS) if snapshot_era(r) is not None]
+    proxies = {r.symbols[0]: proxy_contract(r) for r in records if snapshot_era(r) == "es_proxy"}
     contracts = {c.symbol: c for c in _contracts()}
-    ordered = sorted(contracts.values(), key=lambda c: c.roll_date)
+    ordered = sorted({**proxies, **contracts}.values(), key=lambda c: c.roll_date)
     cutoff = datetime.combine(split.sealed_start, time(0), CT).astimezone(UTC)
     sessions: dict[date, tuple[MinuteBar, ...]] = {}
     skipped: Counter[str] = Counter()
-    for record in store.list_snapshots(Dataset.BARS):
-        meta = record.metadata.source_metadata or {}
-        if meta.get("normalization") != "mes-ohlcv-1m/v1":
-            continue
+    for record in records:
         symbol = record.symbols[0]
-        contract = contracts.get(symbol)
+        era = snapshot_era(record)
+        contract = proxies[symbol] if era == "es_proxy" else contracts.get(symbol)
         if contract is None:
             skipped["unknown_contract"] += 1
             continue
@@ -58,7 +82,7 @@ def load_sessions(store: DataStore, split: PartitionDates = SPLIT) -> tuple[dict
         for day, rows in frame.groupby(frame["ct"].dt.date):
             if not split.train_start <= day < split.sealed_start:
                 continue
-            if _front(ordered, day) != contract:
+            if not in_era(era, day) or _front(ordered, day) != contract:
                 continue
             clock = rows["ct"].dt.time
             cash = rows[(clock >= time(8, 30)) & (clock < time(15))]

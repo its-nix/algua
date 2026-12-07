@@ -7,6 +7,7 @@ from algua.cli._common import ok
 from algua.cli.app import emit
 from algua.cli.errors import json_errors
 from algua.config.settings import get_settings
+from algua.data.es_proxy_history import import_es_proxy
 from algua.data.mes_history import import_mes_history
 from algua.data.store import DataStore
 from algua.futures.history_crosswalk import intake_crosswalk, prepare_quote_manifest
@@ -25,6 +26,20 @@ def import_history(
     """Snapshot an offline dated MES contract and its original input."""
     snapshot = import_mes_history(DataStore(get_settings().data_dir), file, contract_month, as_of)
     emit(ok({"snapshot": snapshot.to_dict()}))
+
+
+@history_app.command("import-es-proxy")
+@json_errors
+def import_es(
+    raw_dir: Path = typer.Option(..., "--raw-dir", help="Folder of ES.v.0 OHLCV-1m CSV exports"),
+    as_of: str = typer.Option(..., "--as-of", help="Timestamp of source availability with offset"),
+) -> None:
+    """Snapshot pre-2019 ES minutes as research-only MES history (one snapshot per contract)."""
+    records = import_es_proxy(DataStore(get_settings().data_dir), raw_dir, as_of)
+    emit(ok({
+        "snapshots": [r.snapshot_id for r in records],
+        "contracts": [r.symbols[0] for r in records],
+    }))
 
 
 @history_app.command("quote-mes-history")

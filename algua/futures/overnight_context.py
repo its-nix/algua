@@ -17,7 +17,7 @@ import numpy as np
 
 from algua.data.models import Dataset
 from algua.futures.continuation import CT
-from algua.futures.continuation_real import SPLIT
+from algua.futures.continuation_real import SPLIT, in_era, snapshot_era
 from algua.futures.price_partitions import PartitionDates
 
 _TICK = 0.25
@@ -104,10 +104,10 @@ def load_overnight(store, sessions: dict, split: PartitionDates = SPLIT) -> dict
     cutoff = datetime.combine(split.sealed_start, time(0), CT).astimezone(UTC)
     out: dict[date, Overnight] = {}
     for record in store.list_snapshots(Dataset.BARS):
-        meta = record.metadata.source_metadata or {}
-        if meta.get("normalization") != "mes-ohlcv-1m/v1":
+        era = snapshot_era(record)
+        if era is None:
             continue
-        days = by_symbol.get(record.symbols[0])
+        days = [d for d in by_symbol.get(record.symbols[0], []) if in_era(era, d)]
         if not days:
             continue
         frame = store.read_bars(record.snapshot_id, end=cutoff).sort_index()
