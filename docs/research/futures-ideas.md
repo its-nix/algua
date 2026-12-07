@@ -31,6 +31,12 @@ def rule(bars, ctx, p):
 - `ctx.prior_close` is the prior cash close in ticks on the same contract, or `None`.
 - `ctx.history` holds up to 200 prior sessions' `Summary` (range in ticks, and |close − open| per
   minute).
+- `ctx.overnight` is the same contract's Globex trading since the prior cash close
+  (`algua/futures/overnight_context.py`): half-hour `bars` (Chicago `start`, open, high, low,
+  close in ticks, volume), oldest first, plus `open`, `high`, `low`, `close` and `volume`. The
+  window starts at 15:00 CT on the contract's previous cash date (Monday's includes the Sunday
+  reopen) and ends before 08:30 CT, so it is known before the first cash bar closes. It is `None`
+  when nothing traded; a rule must handle that.
 - The rule may use bars up to and including `bars[index]` only: the entry is a limit at that bar's
   close, filled through the H3 simulator from the next minute.
 
@@ -86,7 +92,7 @@ engine (roadmap E1). Sealed years are never loaded by research.
 **One cycle** (`.opencode/scripts/futures-idea-cycle.sh`):
 1. Merge harness updates from `origin/roadmap/futures-20261126`.
 2. The futures agent (OpenCode via `run_agent.sh --mode futures`) writes about five new idea files.
-   It runs in a throwaway worktree with the store and ledger hidden. A rotating focus over 12
+   It runs in a throwaway worktree with the store and ledger hidden. A rotating focus over 10
    mechanism areas and the ledger summary steer it.
 3. The driver imports only new files that pass lint and `idea-check`.
 4. It runs `idea-run` in a no-network, read-only jail.

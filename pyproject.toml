@@ -60,6 +60,9 @@ select = ["E", "F", "I", "UP", "B"]
 # Hypothesis files are hashed as preregistered variants: reformatting one would create a new
 # counted trial, so long META strings are tolerated instead of rewrapped.
 "algua/lab/hypotheses/*" = ["E501"]
+# Futures idea files are hashed once scored, and the sandboxed author cannot always run ruff: pure
+# style findings must not discard an idea at import (bug-class rules such as F still apply).
+"algua/futures/ideas/*" = ["E501", "E741", "B905", "UP017"]
 
 [tool.ruff.lint.flake8-bugbear]
 # Typer's declarative API requires Option/Argument calls as parameter defaults;

@@ -29,8 +29,9 @@ the worktree root. Then stop.
    scored, and does not count as a trial. You cannot see real data, so reason about how often
    your condition occurs in MES (typical cash-session range is about 160 ticks), and avoid
    stacking rare filters.
-6. Check each file with `"$ALGUA_BIN" futures idea-check <id>`. It runs your rule on invented
-   sessions and validates its output. You cannot see real market data or any per-idea results
+6. Check each file with `"$ALGUA_BIN" futures idea-check <id>` and lint it with
+   `"$ALGUA_RUFF" check --no-cache algua/futures/ideas/<id>.py` (not `uv run ruff`). The check runs
+   your rule on invented sessions and validates its output. You cannot see real market data or any per-idea results
    beyond the summary below. Do not try to.
 7. Write `.idea-notes.md`, with one line per file: id, mechanism, and the result that would change
    our beliefs. Add any harness or data gap you hit, for example "needs overnight bars" or "needs
@@ -54,6 +55,12 @@ the worktree root. Then stop.
 - **Multi-day holds:** 60-day momentum, 20/100 moving average, overnight drift, 5-day reversal.
   These earn market beta, not edge.
 - **Gold:** European-morning move continuing into the US session (MGC). Lost in 13 of 14 years.
+
+**Ledger lesson (2026-12-07, 141 ideas, 0 candidates):** train t averaged −0.94 (sd 1.19), and only
+62 of 138 beat random entry timing: the population so far is indistinguishable from no timing
+information minus costs. Reversion after shocks (−1.48) and breakouts (−1.33) were worst; momentum,
+seasonality and event rules were least negative. Busier rules paid more cost (mean t −1.22 at 150+
+trades, −0.64 below). The best idea used the overnight move. `ctx.overnight` is new: use it.
 
 **Lesson so far:** simple flat-by-15:00 rules on one MES contract lose to costs. Their signals beat
 random entry timing by less than the $1.20 round-trip cost plus slippage. Selective rules with

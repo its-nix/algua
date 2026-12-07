@@ -28,6 +28,8 @@ from algua.futures.continuation_real import SPLIT
 from algua.futures.intraday_ideas import Candidate
 from algua.futures.intraday_search import Context, contexts, evaluate_search, summarize
 from algua.futures.market import MarketSession, MESContract, MinuteBar
+from algua.futures.overnight_context import load_overnight
+from algua.futures.overnight_context import synthetic as synthetic_overnight
 
 PACKAGE = "algua.futures.ideas"
 # Hand-scored before the ledger: 56 intraday MES + 23 overnight MES + 9 gold (roadmap H4).
@@ -116,7 +118,8 @@ def run(store, only: list[str] | None = None) -> dict[str, Any]:
     if not todo:
         return {"scored": [], "inactive": {}, "total_trials": trial_count(con)}
     sessions, skipped = load_sessions(store)
-    ctx = contexts(sessions)
+    overnight = load_overnight(store, sessions) if store is not None else {}
+    ctx = contexts(sessions, overnight)
     train_days = [d for d in sorted(sessions) if SPLIT.partition(d) == "train"]
     scored, inactive = [], {}
     for hid in todo:
@@ -135,7 +138,8 @@ def run(store, only: list[str] | None = None) -> dict[str, Any]:
             continue
         try:
             out = evaluate_search(
-                sessions, SPLIT, {hid: (m.rule, params, m.META["source"])}, keep_daily=True
+                sessions, SPLIT, {hid: (m.rule, params, m.META["source"])}, keep_daily=True,
+                overnight=overnight,
             )
             entry = out["ideas"][hid]["partitions"]
             daily = {p: entry[p].pop("daily_net_cents") for p in entry}
@@ -280,7 +284,9 @@ def check(hid: str) -> dict[str, Any]:
     for k, day in enumerate(days):
         bars = sessions[day]
         prior = int(sessions[days[k - 1]][-1].close * 4) if k else None
-        ctx = Context(prior, tuple(summaries[max(0, k - 200):k]))
+        # Every fourth invented day has no overnight trade, so rules must handle None.
+        night = None if k % 4 == 3 else synthetic_overnight(bars, k)
+        ctx = Context(prior, tuple(summaries[max(0, k - 200):k]), night)
         for c in module.rule(bars, ctx, dict(module.META["params"])):
             if not isinstance(c, Candidate) or not 0 <= c.index < len(bars) - 1:
                 raise ValueError(f"bad candidate {c!r}")

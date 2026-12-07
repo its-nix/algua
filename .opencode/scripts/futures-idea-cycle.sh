@@ -64,18 +64,19 @@ jail() {
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 CYCLE=$(( $(cat "$STATE/cycle" 2>/dev/null || echo 0) + 1 ))
 echo "$CYCLE" > "$STATE/cycle"
+# Ranked by the ledger's lessons (2026-12-07, 141 ideas): reversion-after-shock, breakout and
+# volume-profile families were the worst and most explored; overnight, event, calendar and
+# momentum ideas were the least negative, and overnight context now exists (ctx.overnight).
 FOCI=(
-  "the opening auction and first-hour order-flow imbalance"
+  "the overnight Globex session (ctx.overnight): how overnight range, volume and the European-morning move shape the cash session"
   "event days with dates published in advance (FOMC, CPI, NFP, option expiry, month-end)"
-  "the last hour: market-on-close imbalance and end-of-day flows (14:00-14:55 CT)"
-  "volatility-regime conditioning: when to fade and when to follow, using ctx.history"
-  "mean reversion after liquidity shocks (sharp one-minute moves, volume spikes)"
-  "trend-day detection and range expansion after compression"
-  "calendar effects inside the cash session: day of week, turn of month, pre-holiday"
-  "the midday liquidity lull (11:00-13:00 CT)"
+  "calendar effects inside the cash session: day of week, turn of month, pre-holiday, year-end"
   "selective rules that trade on 5-20% of days with large expected moves per trade"
-  "volume-profile structure: value-area acceptance and rejection, high-volume nodes"
-  "what the overnight move tells you beyond the rejected plain gap fade"
+  "the overnight-to-cash handoff: does the cash session accept or reject the overnight range (ctx.overnight)"
+  "the last hour: market-on-close imbalance and end-of-day flows (14:00-14:55 CT)"
+  "volatility-regime conditioning: when to fade and when to follow, using ctx.history and ctx.overnight"
+  "the opening auction and first-hour order-flow imbalance"
+  "momentum and trend persistence across horizons inside the session"
   "your choice: the least-explored family in the ledger"
 )
 FOCUS="${FOCI[$(( (CYCLE - 1) % ${#FOCI[@]} ))]}"
@@ -117,6 +118,7 @@ PY
 
 # 3. The agent writes files in the worktree only; it cannot see the data or the ledger.
 export ALGUA_BIN="$ALGUA"
+export ALGUA_RUFF="$REPO/.venv/bin/ruff"  # `uv run ruff` cannot spawn inside the agent sandbox
 export ALGUA_AGENT_HIDE="$ALGUA_DATA_DIR:$ALGUA_FUTURES_IDEA_DIR"
 export PYTHONPATH="$RUN"  # idea-check imports the worktree's new files, not the checkout's
 AGENT_LOG="$STATE/logs/agent-$STAMP.log"

@@ -49,6 +49,7 @@ from algua.futures.continuation import SEED, digest
 from algua.futures.continuation_real import _peers, _report
 from algua.futures.intraday_ideas import Candidate, Params, _neighbours, _session, _t
 from algua.futures.market import MinuteBar
+from algua.futures.overnight_context import Overnight
 
 HISTORY = 200  # prior sessions kept in context; covers the largest regime neighbour (144)
 _TAG = "intraday-search-v1"
@@ -64,6 +65,7 @@ class Summary:
 class Context:
     prior_close: int | None  # prior cash close on the same contract
     history: tuple[Summary, ...]  # prior loaded sessions, oldest first
+    overnight: Overnight | None = None  # Globex trading since the prior cash close (idea ledger)
 
 
 Bars = Sequence[MinuteBar]
@@ -155,7 +157,9 @@ IDEAS: dict[str, tuple[SearchRule, Params, str]] = {
 }
 
 
-def contexts(sessions: dict[date, tuple[MinuteBar, ...]]) -> dict[date, Context]:
+def contexts(
+    sessions: dict[date, tuple[MinuteBar, ...]], overnight: dict[date, Overnight] | None = None
+) -> dict[date, Context]:
     days = sorted(sessions)
     summaries = [summarize(sessions[d]) for d in days]
     out = {}
@@ -163,7 +167,8 @@ def contexts(sessions: dict[date, tuple[MinuteBar, ...]]) -> dict[date, Context]
         before = days[k - 1] if k else None
         same = before is not None and sessions[before][0].contract == sessions[day][0].contract
         prior = _t(sessions[before][-1].close) if same and before else None
-        out[day] = Context(prior, tuple(summaries[max(0, k - HISTORY) : k]))
+        night = (overnight or {}).get(day)
+        out[day] = Context(prior, tuple(summaries[max(0, k - HISTORY) : k]), night)
     return out
 
 
@@ -178,9 +183,10 @@ def evaluate_search(
     split,
     ideas: dict[str, tuple[SearchRule, Params, str]] = IDEAS,
     keep_daily: bool = False,
+    overnight: dict[date, Overnight] | None = None,
 ) -> dict[str, Any]:
     days = sorted(sessions)
-    ctx = contexts(sessions)
+    ctx = contexts(sessions, overnight)
     parts = {
         part: [d for d in days if split.partition(d) == part] for part in ("train", "validation")
     }
