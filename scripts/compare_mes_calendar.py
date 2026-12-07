@@ -31,11 +31,11 @@ def main() -> None:
         raise ValueError("Interval labels disagree with coverage")
 
     schedule = xcals.get_calendar("CMES", start=min(statuses), end=max(statuses)).schedule
-    labels = defaultdict(Counter)
+    labels: defaultdict[str, Counter[str]] = defaultdict(Counter)
     sessions = Counter(exact=0, different=0)
-    shared_boundaries = Counter()
-    intervals = Counter()
-    gaps = Counter()
+    shared_boundaries: Counter[str] = Counter()
+    intervals: Counter[str] = Counter()
+    gaps: Counter[str] = Counter()
     for day, status in statuses.items():
         if status in {"partial", "unresolved"}:
             labels[status]["unscored"] += 1

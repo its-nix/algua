@@ -427,6 +427,27 @@ pipe/redirect in a script). Delivery is best-effort and never crashes the run. A
 alert means the exchange calendar has run past its precomputed horizon — **refresh the calendar /
 upgrade `exchange-calendars`**.
 
+## Continuous deployment (research VPS)
+
+`algua-deploy.timer` checks `origin/main` every 5 minutes. `deploy/scripts/algua-deploy.sh` (root)
+fast-forwards `/home/algua/Projects/algua` to the newest `main` commit only after CI's `gate` job
+passed on that exact commit (CI runs on every push to `main`). It then runs `uv sync --frozen` as
+`algua`, rolling back to the previous commit if that fails, rebuilds the dashboard when `web/`
+changed, installs the units listed in `vps-managed-units` verbatim and enables their timers.
+Deploys are logged to `/var/lib/algua-deploy/deployed.jsonl`; a CI failure or dirty checkout fails
+the unit (`systemctl --failed`). The futures idea loop merges this checkout's `HEAD` at the start
+of each cycle. Units not in the list keep their host drop-ins and are installed by hand.
+
+This deploys research code only. Paper/live releases keep the owner-reviewed artifact route
+below. Whatever reaches `main` can install units as root on this host, so `main` stays protected.
+
+Bootstrap once (later changes to these units arrive through the deploy itself):
+
+```bash
+sudo install -m 0644 deploy/systemd/algua-deploy.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now algua-deploy.timer
+```
+
 ## Autonomous research loop
 
 `algua-research.{service,timer}` runs the candidate **producer** — the piece that was "out of scope"

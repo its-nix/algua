@@ -1,8 +1,11 @@
 name: CI
 
-# Pull requests run the default suite. Manual runs include slow tests.
+# Pull requests and pushes to main run the default suite; the VPS deploys a main commit only
+# after this job passed on it. Manual runs include slow tests.
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -15,7 +18,7 @@ concurrency:
 jobs:
   gate:
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 30 || 360 }}
+    timeout-minutes: ${{ github.event_name != 'workflow_dispatch' && 30 || 360 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,8 +28,8 @@ jobs:
           enable-cache: true
       - name: Install dependencies
         run: uv sync --locked
-      - name: Pull request tests
-        if: github.event_name == 'pull_request'
+      - name: Default tests
+        if: github.event_name != 'workflow_dispatch'
         run: uv run pytest -q --durations=20
       - name: Full manual test suite
         if: github.event_name == 'workflow_dispatch'

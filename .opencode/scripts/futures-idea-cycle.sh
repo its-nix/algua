@@ -2,7 +2,7 @@
 #
 # ONE CYCLE OF THE FUTURES DESK FUNNEL (fired back-to-back by algua-futures-ideas.timer).
 #
-#   1. Pick up harness changes from the roadmap branch (merge; idea files never collide).
+#   1. Pick up harness changes from the deployed main checkout (CI-green; idea files never collide).
 #   2. An agent (run_agent.sh --mode futures: bwrap write wall, licensed data and ledger hidden,
 #      no web tools) writes NEW idea files into a throwaway worktree, steered by a rotating focus
 #      and the ledger summary.
@@ -17,7 +17,7 @@
 #
 # Env: ALGUA_DATA_DIR (private MES store), ALGUA_FUTURES_IDEA_DIR (ledger + loop state),
 # ALGUA_FUTURES_IDEAS (files per cycle, default 5), ALGUA_FUTURES_AGENT_TIMEOUT (default 30m),
-# ALGUA_FUTURES_UPSTREAM (default roadmap/futures-20261126), ALGUA_FUTURES_BACKOFF_MIN (default 60).
+# ALGUA_FUTURES_UPSTREAM (default /home/algua/Projects/algua, the deployed main checkout), ALGUA_FUTURES_BACKOFF_MIN (default 60).
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -26,7 +26,8 @@ cd "$REPO" || exit 1
 export ALGUA_FUTURES_IDEA_DIR="${ALGUA_FUTURES_IDEA_DIR:-$ALGUA_DATA_DIR/idea-ledger}"
 N="${ALGUA_FUTURES_IDEAS:-5}"
 AGENT_TIMEOUT="${ALGUA_FUTURES_AGENT_TIMEOUT:-30m}"
-UPSTREAM="${ALGUA_FUTURES_UPSTREAM:-roadmap/futures-20261126}"
+# The checkout algua-deploy moves to CI-green main (deploy/scripts/algua-deploy.sh).
+UPSTREAM="${ALGUA_FUTURES_UPSTREAM:-/home/algua/Projects/algua}"
 BACKOFF_MIN="${ALGUA_FUTURES_BACKOFF_MIN:-60}"
 STATE="$ALGUA_FUTURES_IDEA_DIR/loop"
 IDEAS_DIR="algua/futures/ideas"
@@ -40,7 +41,7 @@ if [ -f "$STATE/backoff_until" ] && [ "$(date +%s)" -lt "$(cat "$STATE/backoff_u
 fi
 
 # 1. Harness updates. A conflict leaves the local branch as it was; the cycle still runs.
-if git fetch -q origin "$UPSTREAM" 2>/dev/null; then
+if git fetch -q "$UPSTREAM" HEAD 2>/dev/null; then
   git -c user.name=algua-futures -c user.email=algua-futures@localhost merge -q --no-edit \
     FETCH_HEAD >/dev/null 2>&1 || { git merge --abort 2>/dev/null; log "upstream merge conflicted"; }
 fi

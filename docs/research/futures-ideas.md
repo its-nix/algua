@@ -90,7 +90,7 @@ engine (roadmap E1). Sealed years are never loaded by research.
   loop for 60 minutes.
 
 **One cycle** (`.opencode/scripts/futures-idea-cycle.sh`):
-1. Merge harness updates from `origin/roadmap/futures-20261126`.
+1. Merge harness updates from the deployed `main` checkout, which `algua-deploy` keeps on CI-green `main`.
 2. The futures agent (OpenCode via `run_agent.sh --mode futures`) writes about five new idea files.
    It runs in a throwaway worktree with the store and ledger hidden. A rotating focus over 10
    mechanism areas and the ledger summary steer it.

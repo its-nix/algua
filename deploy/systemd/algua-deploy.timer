@@ -1,0 +1,10 @@
+[Unit]
+Description=Algua continuous deployment — check origin/main every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+Unit=algua-deploy.service
+
+[Install]
+WantedBy=timers.target
