@@ -1,5 +1,7 @@
 # Capped frozen live
 
+This guide covers the frozen stock lane. See the [migration policy](../PRD.md#20-migration-from-todays-repository) for the transition to futures.
+
 The separate `capped-frozen-live/v1` route implements the owner's November 8 fast profile:
 current historical criteria plus five actual successful scheduled paper sessions. A recorded
 experimental qualification is evidence, not live authority and not a strict forward certificate.
@@ -24,7 +26,7 @@ No capital amount, instrument list, provider, signer, account or timer is enable
 4. Configure the exact live account's [signed risk policy](layered-risk.md). In addition to the
    thresholds, supply `normal_capital` in USD and a nonempty `permitted_symbols` list of personally
    reviewed stocks/unleveraged ETFs. Set the live bars provider explicitly. No default list or
-   currency conversion is supplied. Retain the approved initial capital policy in PRD §21.
+   currency conversion is supplied. Existing stock account controls govern this legacy route. Futures desk limits in PRD §10 apply to the target core.
 5. Preview with `live activate-experimental NAME --capital USD`. The default agent actor can
    only preview. `--actor human` prints a fresh challenge, with no activation. Save its exact
    `challenge` value without adding a newline, sign with the enrolled human SSH key under

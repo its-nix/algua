@@ -1,7 +1,7 @@
 """Tests for the `paper merge-back` CLI wiring (#485, Task 7).
 
 The command is thin glue: it takes the repo-global flock, builds the concrete
-`RealGitOps`/`JsonlJournal`/registry/broker seams + the CODEOWNERS text, and drives the REAL pure
+`RealGitOps`/`JsonlJournal`/registry/broker seams, and drives the REAL pure
 `run_merge_back` state machine. These tests stub the git/gate/broker/promote/intake seams (no real
 git, no real quality-gate subprocess, no real broker, no real walk-forward) but keep the REAL
 registry read helpers (`passing_gate_by_token`, the target-allocation read) so the token-bound
@@ -245,7 +245,7 @@ def test_red_gate_fails_closed_without_promote(monkeypatch):
 
 def test_diff_policy_rejects_protected_path(monkeypatch):
     _register_backtested(_STRAT)
-    # A branch that touches CODEOWNERS-protected store.py is rejected BEFORE any merge.
+    # A branch that touches the registry store is rejected BEFORE any merge.
     git = _FakeGit(entries=[DiffEntry("100644", "M", None, "algua/registry/store.py")])
     promote_calls: list = []
     _wire(monkeypatch, gate=True, git=git, promote_calls=promote_calls)
@@ -352,7 +352,9 @@ def test_unregistered_strategy_full_cycle_registers_produces_evidence_and_promot
 
     result = _invoke_with_context("--sweep-param", "lookback=20,60")
     assert result.exit_code == 0, result.output
-    payload = json.loads(result.output)
+    # A fresh MLflow store reports its migrations on stderr during this command.
+    assert "warning: kb doc sync" not in result.stderr, result.stderr
+    payload = json.loads(result.stdout)
     assert payload["status"] == "promoted_allocated"
 
     with closing(connect(get_settings().db_path)) as conn:

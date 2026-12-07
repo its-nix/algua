@@ -5,6 +5,9 @@ description: How to author a new algua strategy module — the CONFIG + signal +
 
 # Authoring an algua strategy
 
+This playbook belongs to the frozen stock lane. For futures research inputs and the one-way
+mailbox, use PRD §§6 and 13. Stock outcomes stay outside futures research (§20).
+
 A strategy is a **single Python module** at `algua/strategies/<family>/<name>.py` (created via
 `uv run algua strategy new <name> --family <slug>`) that exposes two names: `CONFIG` and
 `signal`. The loader imports it by bare name (`load_strategy("<name>")`), so the filename
@@ -142,7 +145,7 @@ param key, a missing required param (`top_k`), or a non-finite value all fail cl
 
 **Research workers use existing named construction policies.** If no library policy fits the
 assigned hypothesis, report that limitation for separately authorized engineering work. Do not
-edit the CODEOWNERS-protected `algua/portfolio/construction.py` or substitute inline math.
+edit `algua/portfolio/construction.py` or substitute inline math.
 An authorized extension would add a named `ConstructFn` and its registration in `_POLICIES`.
 Keeping construction in the library is what lets the identity hash, per-policy validation and
 the sweep `construction.<key>` namespace see it. A policy receives `(scores, view, params)`; `view`
@@ -185,7 +188,7 @@ that limitation for separately authorized engineering work; research workers nev
 overlay files. An authorized extension would add the policy, validator and `lookback(params)` in
 `algua/portfolio/overlay_policies.py` and register it in `_OVERLAYS` in
 `algua/portfolio/overlays.py`, using the shared `OverlayError` and param helpers in
-`algua/portfolio/overlay_validation.py`. All three files are CODEOWNERS-protected.
+`algua/portfolio/overlay_validation.py`. All three files are outside research-worker scope.
 
 ## The bars you receive
 

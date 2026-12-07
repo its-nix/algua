@@ -21,6 +21,7 @@ SCHEMA_VERSION = 2
 class Dataset(StrEnum):
     """Dataset routing key — the manifest `dataset` field and snapshot path component."""
 
+    MES_HISTORY_INPUT = "mes_history_input"
     BARS = "bars"
     UNIVERSES = "universes"
     FUNDAMENTALS = "fundamentals"

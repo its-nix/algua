@@ -8,13 +8,21 @@ define present operating permissions. The [September reconciliation](../vision-r
 is a dated assessment, not a current gap register. Product targets do not change runtime controls
 or grant merge/deployment permission.
 
-Owner alignment, 2026-11-15: Todoist is the shared execution board for agents and Lior; the PRD
-governs vision and GitHub holds code/review/evidence. The current milestone in PRD §25 runs daily
-research/data and operations/recovery tracks in parallel. Preserve existing claims and link
-execution cards to milestones. Runtime evidence, task priority and roadmap approval grant no
-additional merge, deployment or trading authority. Current merge-back source requires verified-PR
-admission and marks its new semantics as draft; verify the installed revision rather than relying
-on historical direct-main automation descriptions.
+The November 26 roadmap targets a one-slot MES desk on IBKR. A strategy row enters research,
+holdout and parallel paper observation. The executable desk qualifies as a unit. Its owner-signed
+package controls live membership. These are target semantics. The existing stock commands below
+retain their implemented gates through migration. Todoist tracks execution and GitHub holds code
+and evidence.
+
+Build the futures core against all [seven rules](../PRD.md#6-the-seven-rules):
+
+1. Research sends proposals outward and cannot read holdout, paper or live outcomes.
+2. One simulator calculates row and executable desk evidence from canonical episodes.
+3. One executor owns the account and contract. Any uncertain state blocks new entries.
+4. IBKR holds protection throughout exposure. Every close uses the episode's single exit authority.
+5. Change signed packages only under the execution lock with positions, orders and submissions clear.
+6. Stress marked account equity for every outstanding fill before admitting exposure.
+7. Isolate research code. Only validated proposals reach the trusted executor.
 
 The opt-in capped route implements historical qualification plus five actual scheduled paper
 sessions; see [capped live](capped-live.md). The owner-approved opt-in account policy reduces
@@ -40,6 +48,9 @@ The challenge is single-use and expires after 10 minutes. Trust the signature, n
 The strict forward certificate is not waivable in-band. The separate owner-approved
 [capped frozen-live route](capped-live.md) uses current historical criteria plus five paper sessions,
 its own qualification and an exact-capital human signature. It does not change strict evidence.
+
+Engineering changes can receive agent review. The isolated research worker may submit only
+permitted strategy and KB artifacts. The installed signer anchor remains under owner control.
 
 ## Autonomous paper
 

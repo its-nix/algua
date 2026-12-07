@@ -1,5 +1,7 @@
 # Minimum PIT data for the liquid-midcap candidate
 
+This guide covers the frozen stock lane. See the [migration policy](../PRD.md#20-migration-from-todays-repository) for the transition to futures.
+
 Assessment date: 2026-11-08. Scope: daily, long-only liquid US midcaps; assessment only.
 No purchase, signup, source rollout, gate change or strategy qualification was performed.
 

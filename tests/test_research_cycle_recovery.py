@@ -451,7 +451,9 @@ def test_quick_exit_detached_child_is_owned_and_reaped(tmp_path):
               f"subprocess.Popen([sys.executable,'-c',{child!r}],start_new_session=True)")
     assert run_bounded([sys.executable, "-c", parent], CycleLimits(memory_mb=512)) == 0
     time.sleep(0.7)
-    pid = int(pid_file.read_text()) if pid_file.exists() else None
+    # The child can be killed between creating the file and writing its pid.
+    text = pid_file.read_text() if pid_file.exists() else ""
+    pid = int(text) if text else None
     try:
         assert not marker.exists(), "detached child survived successful supervisor return"
         assert pid is None or not Path(f"/proc/{pid}").exists(), "owned child was not reaped"

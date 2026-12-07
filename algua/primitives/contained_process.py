@@ -12,13 +12,14 @@ descendant still in it dies and a recycled PGID can never be signalled; the chil
 """
 from __future__ import annotations
 
+import errno
 import math
 import os
 import selectors
 import signal
 import subprocess
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO
@@ -26,8 +27,6 @@ from typing import IO
 _CHUNK = 64 * 1024
 _POLL = 0.05  # longest quiet interval between checks for the child's exit
 _read = os.read
-_killpg = os.killpg
-_waitid = os.waitid
 
 
 @dataclass(frozen=True)
@@ -85,18 +84,24 @@ class _Capture:
 
 def _signal_group(pgid: int, sig: int) -> None:
     try:
-        _killpg(pgid, sig)
+        os.killpg(pgid, sig)
     except ProcessLookupError:
         pass
 
 
-def _has_exited(pid: int) -> bool:
-    return _waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT | os.WNOHANG) is not None
+def _observe_exit(pid: int, *, block: bool) -> bool:
+    if not hasattr(os, "waitid"):
+        raise OSError(errno.ENOTSUP, "contained execution requires os.waitid")
+    waitid: Callable[[int, int, int], object | None] = os.waitid
+    options = os.WEXITED | os.WNOWAIT
+    if not block:
+        options |= os.WNOHANG
+    return waitid(os.P_PID, pid, options) is not None
 
 
 def _contain_and_reap(process: subprocess.Popen[bytes]) -> None:
     """Observe the exit without reaping, SIGKILL the group while the PGID is held, then reap."""
-    _waitid(os.P_PID, process.pid, os.WEXITED | os.WNOWAIT)
+    _observe_exit(process.pid, block=True)
     _signal_group(process.pid, signal.SIGKILL)
     process.wait()
 
@@ -105,7 +110,7 @@ def _terminate(process: subprocess.Popen[bytes], capture: _Capture, grace: float
     """SIGTERM the group, keep draining for up to ``grace`` seconds, then SIGKILL it."""
     _signal_group(process.pid, signal.SIGTERM)
     grace_deadline = time.monotonic() + grace
-    while not _has_exited(process.pid):
+    while not _observe_exit(process.pid, block=False):
         remaining = grace_deadline - time.monotonic()
         if remaining <= 0:
             _signal_group(process.pid, signal.SIGKILL)
@@ -124,7 +129,7 @@ def _supervise(
     """
     while True:
         if process.returncode is None:
-            if _has_exited(process.pid):
+            if _observe_exit(process.pid, block=False):
                 _contain_and_reap(process)
             elif capture.stdout_exceeded:
                 _terminate(process, capture, grace)
@@ -158,6 +163,9 @@ def run_contained(
         raise ValueError("grace must be a finite non-negative number of seconds")
     if max_stdout <= 0 or stderr_capture <= 0:
         raise ValueError("max_stdout and stderr_capture must be positive byte counts")
+    for capability in ("waitid", "P_PID", "WEXITED", "WNOWAIT", "WNOHANG", "killpg"):
+        if not hasattr(os, capability):
+            raise OSError(errno.ENOTSUP, f"contained execution requires os.{capability}")
     deadline = time.monotonic() + timeout
     process = subprocess.Popen(
         list(argv), cwd=cwd, env=dict(env), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,

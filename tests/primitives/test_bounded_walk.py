@@ -187,7 +187,19 @@ def test_an_abandoned_walk_closes_every_directory_handle(tmp_path: Path) -> None
     deepest = tmp_path.joinpath(*["d"] * 20)
     deepest.mkdir(parents=True)
     (deepest / "f").touch()
-    before = len(os.listdir("/proc/self/fd"))
+    def handles_under_tmp() -> int:
+        # Count only this walk's handles: other code in the worker may open or close
+        # unrelated descriptors meanwhile.
+        count = 0
+        for fd in os.listdir("/proc/self/fd"):
+            try:
+                target = os.readlink(f"/proc/self/fd/{fd}")
+            except OSError:
+                continue
+            count += target.startswith(str(tmp_path))
+        return count
+
+    before = handles_under_tmp()
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", ResourceWarning)
@@ -199,7 +211,7 @@ def test_an_abandoned_walk_closes_every_directory_handle(tmp_path: Path) -> None
         del walk
         gc.collect()
 
-    assert len(os.listdir("/proc/self/fd")) == before
+    assert handles_under_tmp() == before == 0
     assert not [item for item in caught if issubclass(item.category, ResourceWarning)]
 
 

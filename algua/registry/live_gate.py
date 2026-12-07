@@ -22,7 +22,7 @@ _SPEC = ChallengeSpec(
 )
 
 # The go-live trust anchor: enrolled approver PUBLIC keys, resolved from the INSTALLED source tree
-# (not CWD) so the gate always reads the vetted, CODEOWNERS-reviewed copy. Shared by the CLI and
+# (not CWD) so the gate always reads the installed copy. Shared by the CLI and
 # the trade-time verifier so there is exactly one anchor.
 ALLOWED_SIGNERS_PATH = Path(__file__).resolve().parents[2] / "approvers" / "allowed_signers"
 

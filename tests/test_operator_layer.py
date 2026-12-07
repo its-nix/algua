@@ -83,7 +83,7 @@ PARKED_CATEGORY_SLUGS = ["value_quality_proxy", "event_driven", "institutional_f
 
 def test_categories_file_lists_the_active_ideation_categories():
     # The categories file replaced the free-text thesis rotation: `research idea claim`'s
-    # round-robin and the forage rotation both key on these slugs (PRD §4).
+    # round-robin and the forage rotation both key on these slugs.
     path = REPO / ".opencode" / "categories.txt"
     slugs = [line.split()[0] for line in path.read_text().splitlines()
              if line.strip() and not line.lstrip().startswith("#")]

@@ -12,13 +12,10 @@ for the golden rules. Delegate authoring to the
 
 ## The thesis
 
-Read `docs/PRD.md` §§3, 8–10: search broadly for economically plausible net-of-cost edges,
-preserve failed experiments and lessons, and aim for a small portfolio of deeply validated,
-weakly correlated strategies. No thesis is permanently privileged. Ideation categories in
-`.opencode/categories.txt` guide the search within supported data and market capabilities.
-Before repeating substantially equivalent research, search the existing strategy/family notes
-and experiment records and explain what changed. Report gaps in available memory; do not invent
-evidence of a previous search. Complete structured experiment memory remains roadmap work.
+This playbook describes the frozen daily-stock worker. The mailbox in the futures design
+(PRD §§6, 13) permits only outward research submissions. Stock run reports and family outcome
+memory belong to the legacy lane. Keep them out of future research workers during migration (§20).
+For maintenance of existing stock runs, use the claimed ideas and supported market capabilities.
 
 You do not pick the belief. The driver claims ideas from the pool before your run and names them
 in your goal; your job is to test them honestly and report what happened.
@@ -144,7 +141,7 @@ recorded as `run_error` / `missing_from_trailer` anyway; saying why yourself is 
 - Operate **only** through `uv run algua ...`. Never go past `candidate` in an autonomous research
   session — do not attempt `registry transition --to paper/forward_tested/live` or `registry
   approve`; advancing to paper or beyond is outside the research loop scope.
-- Never edit the human-owned safety/integrity files (see `operating-algua`).
+- Never edit the safety or integrity files outside worker scope (see `operating-algua`).
 - Author only **new** files under `algua/strategies/<family>/` via `strategy new --family <slug>`.
 
 ## Finishing a run

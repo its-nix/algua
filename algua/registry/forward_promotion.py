@@ -9,7 +9,7 @@ transactional record-and-promote write path around
 ``algua.research.forward_gates.evaluate_forward_gate`` — it decides, but only using evidence
 ``forward_evidence.py`` already assembled.
 
-CODEOWNERS-protected: every clause here is a wall against an autonomous agent fabricating
+Every clause here is a wall against an autonomous agent fabricating
 forward evidence (back-dated ticks, identity drift, sibling contamination, manual fills,
 external capital). Each helper FAILS CLOSED — ambiguity is never resolved in the
 strategy's favor.

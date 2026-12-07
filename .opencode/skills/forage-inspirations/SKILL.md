@@ -5,6 +5,9 @@ description: Forage the open web for trading-idea inspiration — search per cat
 
 # Forage inspirations (web → inspiration notes)
 
+This playbook belongs to the frozen stock lane. For futures research inputs and the one-way
+mailbox, use PRD §§6 and 13. Stock outcomes stay outside futures research (§20).
+
 You are foraging the open web for evidence about what trading edges people claim work — not
 authoring strategies, not testing anything, not touching the registry. Your only job is to write
 short, honest notes under `algua-kb/inspirations/` that a later 'leap' step will use to form

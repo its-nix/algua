@@ -5,6 +5,9 @@ description: How to read algua backtest, walk-forward, sweep, and gate JSON — 
 
 # Interpreting algua results
 
+This playbook belongs to the frozen stock lane. For futures research inputs and the one-way
+mailbox, use PRD §§6 and 13. Stock outcomes stay outside futures research (§20).
+
 Every command emits JSON on stdout. Judge a strategy on **out-of-sample** evidence, not the
 in-sample backtest. Be skeptical: a great single backtest is the easiest thing to produce by
 accident.

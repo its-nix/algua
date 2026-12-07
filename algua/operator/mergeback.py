@@ -46,7 +46,7 @@ ALREADY_PRESENT_PREFIX = "already-present:"
 class LocalMainDriftError(RuntimeError):
     """Local ``main`` HEAD diverges from ``origin/main`` in a way the journal cannot explain (#1).
 
-    Raised as a hard precondition BEFORE any merge: the diff-policy/CODEOWNERS gate and the CAS push
+    Raised as a hard precondition BEFORE any merge: the research diff policy and the CAS push
     are anchored on ``origin/main``, so a locally-drifted ``main`` (an EXTERNAL unpushed commit, a
     stale local ref) would let the driver merge onto — and PROMOTE from — a tree that is not what
     the shared remote holds, bypassing the gate. A local ``main`` that is ahead of ``origin/main``
@@ -113,7 +113,6 @@ def _run_merge_back_saga(  # noqa: PLR0912, PLR0913, PLR0915 — a saga state ma
     journal: Journal,
     strategy: str,
     branch: str,
-    codeowners_text: str,
     stage_of: Callable[[str], str | None],
     run_gate: Callable[[], str | None],
     ensure_backtested: Callable[[str, str, str], str],
@@ -194,7 +193,7 @@ def _run_merge_back_saga(  # noqa: PLR0912, PLR0913, PLR0915 — a saga state ma
                     f"local {base_ref!r} is {local_main} but freshly-fetched origin/{base_ref} is "
                     f"{base_sha} and no journal record for branch_tip {branch_tip} accounts for "
                     f"it; refusing to merge onto a drifted local main (would bypass the "
-                    f"diff-policy/CODEOWNERS gate)")
+                    f"research diff policy)")
     stage = stage_of(strategy)
     # Journal-proof corruption guard: an unregistered strategy (stage None) is factory-fresh ONLY
     # when the journal carries no promoted/allocated proof for this branch_tip. A journal that says
@@ -453,7 +452,7 @@ def _run_merge_back_saga(  # noqa: PLR0912, PLR0913, PLR0915 — a saga state ma
         # -------------------------------------------------------------- DIFF POLICY (pre-merge)
         if rec is None or rec.diff_policy != "passed":
             entries = git.changed_entries(git.merge_base(base_sha, branch_tip), branch_tip)
-            policy = evaluate_diff(entries, codeowners_text)
+            policy = evaluate_diff(entries)
             if not policy.ok:
                 _write(base_sha=base_sha, diff_policy="rejected", terminal="diff_policy_rejected")
                 return CycleResult(ok=False, status="diff_policy_rejected", merged=False,
@@ -611,7 +610,7 @@ def _run_merge_back_saga(  # noqa: PLR0912, PLR0913, PLR0915 — a saga state ma
 
 
 def run_merge_back(  # noqa: PLR0913
-    *, git: GitOps, journal: Journal, strategy: str, branch: str, codeowners_text: str,
+    *, git: GitOps, journal: Journal, strategy: str, branch: str,
     stage_of: Callable[[str], str | None], run_gate: Callable[[], str | None],
     ensure_backtested: Callable[[str, str, str], str], produce_evidence: Callable[[str, str], str],
     promote: Callable[[str], object], passing_gate_by_token: Callable[[str], int | None],
@@ -633,11 +632,11 @@ def run_merge_back(  # noqa: PLR0913
     if (git.current_branch() != "main" or not git.working_tree_clean()
             or base_ref != "main"):
         raise ValueError("verified PR admission requires clean main")
-    proof = verify_and_adopt(git, tip, codeowners_text)
+    proof = verify_and_adopt(git, tip)
     if proof is None:
         from algua.operator.pr_publication import publish_candidate
         return replace(pending("awaiting_pr_admission"),
-                       publication=publish_candidate(git, branch, tip, codeowners_text))
+                       publication=publish_candidate(git, branch, tip))
     number, merge, original_base = proof
     if record is None:
         journal.append(MergeBackRecord(
@@ -647,7 +646,7 @@ def run_merge_back(  # noqa: PLR0913
         return pending("owner_recovery_required")
     def fenced(callback: Callable[..., object]) -> Callable[..., object]:
         def invoke(*args: object) -> object:
-            if verify_and_adopt(git, tip, codeowners_text, adopt=False) != proof:
+            if verify_and_adopt(git, tip, adopt=False) != proof:
                 raise AdmissionPending("PR admission changed before authority effect")
             return callback(*args)
         return invoke

@@ -1,5 +1,7 @@
 # Qualification profile compatibility audit
 
+This guide covers the frozen stock lane. See the [migration policy](../PRD.md#20-migration-from-todays-repository) for the transition to futures.
+
 Reviewed 2026-11-08 at `d55c325` on `feat/pinned-model-frozen-paper`. This is a source/fixture
 audit, with no registry migration, deployed-account inspection or live activation.
 Implementation references below are relative to `algua/`.

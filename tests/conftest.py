@@ -1,8 +1,7 @@
 """Suite-wide isolation for developer-environment surfaces a test must never inherit.
 
-Four leaks, all caused by a test resolving a real, developer-machine surface by default when
-pytest runs from the repo root. The fourth, real Alpaca HTTP, is documented on its fixture,
-``_no_real_alpaca_http``, at the end of this file.
+Tests run from the repo root, where relative defaults can resolve to developer-owned stores.
+The fixtures below isolate those stores, configuration and broker HTTP.
 
 **1. The knowledge vault (write leak).** ``Settings.knowledge_dir`` defaults to the RELATIVE path
 ``algua-kb`` — the developer's actual Obsidian vault. The gate commands sync the vault as a side
@@ -96,6 +95,12 @@ def _isolated_db_path(monkeypatch, tmp_path):
     value this fixture set.
     """
     monkeypatch.setenv("ALGUA_DB_PATH", str(tmp_path / "_default_isolated_registry.db"))
+
+
+@pytest.fixture(autouse=True)
+def _isolated_tracking_uri(monkeypatch, tmp_path):
+    """Even KB reads initialize MLflow tables. Give each case its own default store."""
+    monkeypatch.setenv("ALGUA_MLFLOW_TRACKING_URI", str(tmp_path / "_default_mlruns"))
 
 
 @pytest.fixture(autouse=True)

@@ -134,7 +134,7 @@ def require_live_content(git: GitOps, tip: str, base: str) -> None:
             raise AdmissionPending("admitted PR content is no longer present")
 
 
-def verify_and_adopt(git: GitOps, tip: str, codeowners_text: str, *,
+def verify_and_adopt(git: GitOps, tip: str, *,
                      adopt: bool = True) -> tuple[int, str, str] | None:
     """All refusals are operational pending; no source import, gate or remote write occurs."""
     try:
@@ -157,13 +157,12 @@ def verify_and_adopt(git: GitOps, tip: str, codeowners_text: str, *,
                 or not git.is_ancestor(merge, "refs/remotes/origin/main")):
             return None
         entries = git.changed_entries(git.merge_base(base, tip), tip)
-        if not evaluate_diff(entries, codeowners_text=codeowners_text).ok:
+        if not evaluate_diff(entries).ok:
             return None
         attested = policy["isolation"]["baseline_commit"]
         remote = "refs/remotes/origin/main"
         if (not git.is_ancestor(attested, remote)
-                or not evaluate_diff(git.changed_entries(attested, git.remote_tip("main")),
-                                     codeowners_text=codeowners_text).ok):
+                or not evaluate_diff(git.changed_entries(attested, git.remote_tip("main"))).ok):
             return None
         paths = [entry.new_path for entry in entries if not entry.change_type.startswith("D")]
         if any(git.blob_at(remote, p) != blob for p, blob in git.tree_blobs(tip, paths).items()):

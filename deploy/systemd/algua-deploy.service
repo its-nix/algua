@@ -1,0 +1,14 @@
+[Unit]
+Description=Algua continuous deployment — move the VPS checkout to CI-green origin/main
+# deploy/scripts/algua-deploy.sh: fast-forward only to a main commit whose CI `gate` job passed,
+# sync dependencies as the algua user (rolling back on failure), install the units listed in
+# deploy/systemd/vps-managed-units and rebuild the dashboard when web/ changed. Research code
+# only: paper/live releases keep their owner-reviewed artifact route.
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /home/algua/Projects/algua/deploy/scripts/algua-deploy.sh
+TimeoutStartSec=900
+Nice=5

@@ -10,7 +10,7 @@ The journal is **per-strategy** (``merge_back.<strategy>.journal`` beside the re
 strategy's records live in their own file so the driver's per-strategy lock is that file's sole
 writer, and two different-strategy attempts never race the same file. It is the driver's OWN
 recovery state — NOT registry-domain state — so it needs no ``db.py`` schema bump and stays out of
-CODEOWNERS-protected ``store.py``. This module imports **nothing** from ``algua`` (stdlib only), so
+the registry store. This module imports **nothing** from ``algua`` (stdlib only), so
 ``algua.operator`` remains an import-linter leaf.
 """
 

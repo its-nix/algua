@@ -1,5 +1,7 @@
 # Opt-in constrained campaign choice
 
+This guide covers the frozen stock lane. See the [migration policy](../PRD.md#20-migration-from-todays-repository) for the transition to futures.
+
 `research idea cycle-start --run RUN --limit N --choose --choice-dir NEW_PRIVATE_DIR`
 captures the existing deterministic menu, asks the output-only chooser once, validates the reply,
 and passes that selection to the existing controller and attempt CAS. The caller must hold the

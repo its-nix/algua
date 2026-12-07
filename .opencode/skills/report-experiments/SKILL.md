@@ -5,6 +5,9 @@ description: Generate an organized, plotted experiment report for a strategy (sw
 
 # Reporting experiments
 
+This playbook belongs to the frozen stock lane. For futures research inputs and the one-way
+mailbox, use PRD §§6 and 13. Stock outcomes stay outside futures research (§20).
+
 > **Optional workload tooling.** MLflow is an optional extra (`uv sync --extra mlflow`) used only
 > by runs made with `--track`. The registry `runs` table is the authoritative run record and
 > ordinary research, retrieval and archival never need MLflow. If the extra is not installed or

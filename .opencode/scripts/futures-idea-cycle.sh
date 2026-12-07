@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+#
+# ONE CYCLE OF THE FUTURES DESK FUNNEL (fired back-to-back by algua-futures-ideas.timer).
+#
+#   1. Pick up harness changes from the deployed main checkout (CI-green; idea files never collide).
+#   2. An agent (run_agent.sh --mode futures: bwrap write wall, licensed data and ledger hidden,
+#      no web tools) writes NEW idea files into a throwaway worktree, steered by a rotating focus
+#      and the ledger summary.
+#   3. This TRUSTED driver imports only new, lint-clean files that pass `futures idea-check`,
+#      scores them with `algua futures idea-run` (the unchanged H3 simulator and H4 harness, on
+#      train/validation only) in a no-network, read-only jail, and commits the files plus a cycle
+#      note.
+#
+# Every variant is counted, so the t bar rises with every cycle: volume cannot buy a candidate.
+# Candidates are flagged in $ALGUA_FUTURES_IDEA_DIR/loop/candidates.json for independent review;
+# nothing here reads the sealed years.
+#
+# Env: ALGUA_DATA_DIR (private MES store), ALGUA_FUTURES_IDEA_DIR (ledger + loop state),
+# ALGUA_FUTURES_IDEAS (files per cycle, default 5), ALGUA_FUTURES_AGENT_TIMEOUT (default 30m),
+# ALGUA_FUTURES_UPSTREAM (default /home/algua/Projects/algua, the deployed main checkout), ALGUA_FUTURES_BACKOFF_MIN (default 60).
+set -uo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$REPO" || exit 1
+: "${ALGUA_DATA_DIR:?ALGUA_DATA_DIR must point at the private MES store}"
+export ALGUA_FUTURES_IDEA_DIR="${ALGUA_FUTURES_IDEA_DIR:-$ALGUA_DATA_DIR/idea-ledger}"
+N="${ALGUA_FUTURES_IDEAS:-5}"
+AGENT_TIMEOUT="${ALGUA_FUTURES_AGENT_TIMEOUT:-30m}"
+# The checkout algua-deploy moves to CI-green main (deploy/scripts/algua-deploy.sh).
+UPSTREAM="${ALGUA_FUTURES_UPSTREAM:-/home/algua/Projects/algua}"
+BACKOFF_MIN="${ALGUA_FUTURES_BACKOFF_MIN:-60}"
+STATE="$ALGUA_FUTURES_IDEA_DIR/loop"
+IDEAS_DIR="algua/futures/ideas"
+mkdir -p "$STATE/logs"
+log() { echo "futures-ideas: $*"; }
+
+exec 9>"$STATE/lock"
+flock -n 9 || { log "a cycle is already running"; exit 0; }
+if [ -f "$STATE/backoff_until" ] && [ "$(date +%s)" -lt "$(cat "$STATE/backoff_until")" ]; then
+  log "provider backoff until $(date -u -d "@$(cat "$STATE/backoff_until")" +%FT%TZ)"; exit 0
+fi
+
+# 1. Harness updates. A conflict leaves the local branch as it was; the cycle still runs.
+if git fetch -q "$UPSTREAM" HEAD 2>/dev/null; then
+  git -c user.name=algua-futures -c user.email=algua-futures@localhost merge -q --no-edit \
+    FETCH_HEAD >/dev/null 2>&1 || { git merge --abort 2>/dev/null; log "upstream merge conflicted"; }
+fi
+uv sync --frozen -q || { log "uv sync failed"; exit 1; }
+PY="$REPO/.venv/bin/python"
+ALGUA="$REPO/.venv/bin/algua"
+
+# Jail for agent-written code: read-only host (the MES store is readable for scoring), writable
+# ledger directory, no network. Needs the AppArmor-approved bwrap first on PATH on the VPS.
+jail() {
+  if command -v bwrap >/dev/null 2>&1; then
+    bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp \
+      --bind "$ALGUA_FUTURES_IDEA_DIR" "$ALGUA_FUTURES_IDEA_DIR" \
+      --unshare-net --unshare-pid --new-session --die-with-parent \
+      --setenv NUMBA_CACHE_DIR /tmp/numba "$@"
+  else
+    NUMBA_CACHE_DIR="${TMPDIR:-/tmp}/numba" "$@"
+  fi
+}
+
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+CYCLE=$(( $(cat "$STATE/cycle" 2>/dev/null || echo 0) + 1 ))
+echo "$CYCLE" > "$STATE/cycle"
+# Ranked by the ledger's lessons (2026-12-07, 141 ideas): reversion-after-shock, breakout and
+# volume-profile families were the worst and most explored; overnight, event, calendar and
+# momentum ideas were the least negative, and overnight context now exists (ctx.overnight).
+FOCI=(
+  "the overnight Globex session (ctx.overnight): how overnight range, volume and the European-morning move shape the cash session"
+  "event days with dates published in advance (FOMC, CPI, NFP, option expiry, month-end)"
+  "calendar effects inside the cash session: day of week, turn of month, pre-holiday, year-end"
+  "selective rules that trade on 5-20% of days with large expected moves per trade"
+  "the overnight-to-cash handoff: does the cash session accept or reject the overnight range (ctx.overnight)"
+  "the last hour: market-on-close imbalance and end-of-day flows (14:00-14:55 CT)"
+  "volatility-regime conditioning: when to fade and when to follow, using ctx.history and ctx.overnight"
+  "the opening auction and first-hour order-flow imbalance"
+  "momentum and trend persistence across horizons inside the session"
+  "your choice: the least-explored family in the ledger"
+)
+FOCUS="${FOCI[$(( (CYCLE - 1) % ${#FOCI[@]} ))]}"
+
+RUN="$REPO/.runs/futures-$STAMP"
+git worktree add -q --detach "$RUN" HEAD || exit 1
+trap 'git -C "$REPO" worktree remove --force "$RUN" >/dev/null 2>&1' EXIT
+
+# 2. The prompt: brief + driver-generated ledger summary (aggregates only).
+"$PY" - "$REPO/.opencode/scripts/futures-prompt.md" "$RUN/.idea-prompt.md" "$N" "$FOCUS" <<'PY' || exit 1
+import sys
+from algua.futures.idea_ledger import report
+tpl, out, n, focus = sys.argv[1:5]
+r = report()
+fmt = lambda v: "-" if v is None else f"{v:.2f}"
+lines = [f"Futures variants scored so far: {r['total_trials']}; current t bar {r['t_bar']}. "
+         f"Ledger ideas: {r['ideas_scored']}; candidates: {len(r['candidates'])}.", ""]
+fam = {}
+for i in r["ideas"]:
+    fam[i["family"]] = fam.get(i["family"], 0) + 1
+lines += ["Ideas per family: " + (", ".join(f"{k} {v}" for k, v in sorted(fam.items())) or "none"), ""]
+lines.append("Ledger ideas (train net $, train t, trades, excess over random $, validation net $, "
+             "max train correlation, failed checks):")
+for i in r["ideas"]:
+    if i["verdict"] == "error":
+        lines.append(f"- {i['id']} ({i['family']}): error")
+        continue
+    corr = i.get("max_train_corr")
+    corr = f"{corr['rho']} with {corr['with']}" if corr else "-"
+    lines.append(f"- {i['id']} ({i['family']}): {fmt(i['train_net_usd'])}, {fmt(i['train_t'])}, "
+                 f"{i['train_trades']}, {fmt(i['train_excess_over_control_usd'])}, "
+                 f"{fmt(i['validation_net_usd'])}, {corr}, {', '.join(i['failed']) or 'none'}")
+if r.get("inactive"):
+    lines += ["", "Too idle to score (train entries proposed; the gate is 40). Not counted as trials:"]
+    lines += [f"- {i['id']} ({i['family']}): {i['train_signals']}" for i in r["inactive"]]
+text = open(tpl).read().replace("{{N}}", n).replace("{{FOCUS}}", focus)
+open(out, "w").write(text.replace("{{LEDGER}}", "\n".join(lines)))
+PY
+
+# 3. The agent writes files in the worktree only; it cannot see the data or the ledger.
+export ALGUA_BIN="$ALGUA"
+export ALGUA_RUFF="$REPO/.venv/bin/ruff"  # `uv run ruff` cannot spawn inside the agent sandbox
+export ALGUA_AGENT_HIDE="$ALGUA_DATA_DIR:$ALGUA_FUTURES_IDEA_DIR"
+export PYTHONPATH="$RUN"  # idea-check imports the worktree's new files, not the checkout's
+AGENT_LOG="$STATE/logs/agent-$STAMP.log"
+"$REPO/.opencode/scripts/run_agent.sh" --mode futures --workdir "$RUN" \
+  --prompt-file "$RUN/.idea-prompt.md" --timeout "$AGENT_TIMEOUT" --log "$AGENT_LOG" >/dev/null
+rc=$?
+unset ALGUA_AGENT_HIDE PYTHONPATH
+if [ "$rc" -eq 3 ]; then
+  echo $(( $(date +%s) + BACKOFF_MIN * 60 )) > "$STATE/backoff_until"
+  log "provider unavailable (rc 3); backing off ${BACKOFF_MIN}m"; exit 0
+fi
+[ "$rc" -eq 2 ] && { log "seam usage error"; exit 1; }
+
+# 4. Import only new, well-formed files: copy, lint, then idea-check in the jail; drop failures.
+NEW=(); REJECTED=()
+for f in "$RUN/$IDEAS_DIR"/*.py; do
+  [ -e "$f" ] || continue
+  b="$(basename "$f" .py)"
+  [ "$b" = "__init__" ] && continue
+  [ -e "$REPO/$IDEAS_DIR/$b.py" ] && continue
+  if [ "${#NEW[@]}" -ge "$N" ]; then REJECTED+=("$b: over the per-cycle cap"); continue; fi
+  if ! [[ "$b" =~ ^[a-z][a-z0-9_]{2,60}$ ]]; then REJECTED+=("$b: bad file name"); continue; fi
+  cp "$f" "$REPO/$IDEAS_DIR/$b.py"
+  if ! out="$("$REPO/.venv/bin/ruff" check --quiet --no-cache "$REPO/$IDEAS_DIR/$b.py" 2>&1)"; then
+    REJECTED+=("$b: ruff ${out:0:160}"); rm -f "$REPO/$IDEAS_DIR/$b.py"; continue
+  fi
+  if ! out="$(jail "$ALGUA" futures idea-check "$b" 2>&1)" || ! grep -q '"ok": true' <<<"$out"; then
+    REJECTED+=("$b: idea-check ${out: -200}"); rm -f "$REPO/$IDEAS_DIR/$b.py"; continue
+  fi
+  NEW+=("$b")
+done
+
+# 5. Score every new or changed idea (manual pushes included): one ledger, one trial count.
+RESULTS="$STATE/logs/run-$STAMP.json"
+jail "$ALGUA" futures idea-run > "$RESULTS" 2>"$STATE/logs/run-$STAMP.err"
+"$ALGUA" futures idea-report > "$STATE/report.json" 2>/dev/null
+
+# 6. Record: cycle note, candidates flag, cycles.jsonl, commit.
+NOTE="docs/research/futures-idea-cycles/$STAMP.md"
+mkdir -p "$(dirname "$NOTE")"
+printf '%s\n' "${REJECTED[@]}" > "$STATE/logs/rejected-$STAMP.txt"
+"$PY" - "$RUN/.idea-notes.md" "$STATE/logs/rejected-$STAMP.txt" "$RESULTS" "$STATE/report.json" \
+  "$NOTE" "$CYCLE" "$FOCUS" "$rc" "$STATE" "$STAMP" "${NEW[@]}" <<'PY'
+import json, sys
+from pathlib import Path
+notes, rej, res, rep, out, cycle, focus, rc, state, stamp, *new = sys.argv[1:]
+load = lambda p: json.loads(Path(p).read_text()) if Path(p).exists() and Path(p).read_text().strip() else {}
+res, rep = load(res), load(rep)
+rejected = [x for x in Path(rej).read_text().splitlines() if x.strip()]
+fmt = lambda v: "-" if v is None else f"{v:.2f}"
+lines = [f"# Futures idea cycle {cycle} ({stamp})", "", f"Focus: {focus}. Agent exit code: {rc}.", ""]
+if Path(notes).exists():
+    lines += ["## Agent note", "", Path(notes).read_text().strip(), ""]
+lines += ["## Driver results", ""]
+rows = [i for i in rep.get("ideas", []) if i["id"] in set(res.get("scored", []))]
+if rows:
+    lines += ["| Idea | Verdict | Train net $ | Train t | Trades | Excess over random $ | Validation net $ | Failed |",
+              "|---|---|---|---|---|---|---|---|"]
+    for i in rows:
+        if i["verdict"] == "error":
+            lines.append(f"| {i['id']} | error | | | | | | {i['error'][:80]} |")
+            continue
+        lines.append(f"| {i['id']} | {i['verdict']} | {fmt(i['train_net_usd'])} | {fmt(i['train_t'])} | "
+                     f"{i['train_trades']} | {fmt(i['train_excess_over_control_usd'])} | "
+                     f"{fmt(i['validation_net_usd'])} | {', '.join(i['failed']) or 'none'} |")
+else:
+    lines.append("No idea was scored this cycle.")
+lines += [f"- Rejected at import: {x}" for x in rejected]
+lines += ["", f"Ledger after this cycle: {rep.get('ideas_scored')} ideas, {rep.get('total_trials')} "
+          f"futures variants, t bar {rep.get('t_bar')}, {len(rep.get('candidates', []))} candidates."]
+Path(out).write_text("\n".join(lines) + "\n")
+Path(state, "candidates.json").write_text(json.dumps(rep.get("candidates", []), indent=1))
+with open(Path(state, "cycles.jsonl"), "a") as fh:
+    fh.write(json.dumps({"stamp": stamp, "cycle": int(cycle), "focus": focus, "agent_rc": int(rc),
+                         "accepted": new, "rejected": rejected, "scored": res.get("scored", []),
+                         "total_trials": rep.get("total_trials"), "t_bar": rep.get("t_bar"),
+                         "candidates": [c["id"] for c in rep.get("candidates", [])]}) + "\n")
+PY
+
+git add "$NOTE"
+for b in "${NEW[@]}"; do git add "$IDEAS_DIR/$b.py"; done
+CANDS="$("$PY" -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$STATE/candidates.json")"
+git -c user.name=algua-futures -c user.email=algua-futures@localhost commit -q \
+  -m "futures ideas (cycle $CYCLE): ${#NEW[@]} new, $CANDS candidates" >/dev/null 2>&1 || true
+find "$STATE/logs" -type f -mtime +14 -delete 2>/dev/null
+log "cycle $CYCLE done: ${#NEW[@]} new, ${#REJECTED[@]} rejected, $CANDS candidates (agent rc $rc)"

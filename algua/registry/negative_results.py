@@ -5,7 +5,7 @@ idea, or a research dead-end — into a durable, queryable ledger so the knowled
 the branch. The next ideation pass can query it (``research log list``) instead of re-deriving
 already-refuted axes and re-burning breadth/holdout.
 
-This module is DELIBERATELY separate from the CODEOWNERS-protected ``store.py``: it owns its own
+This module is DELIBERATELY separate from the registry store: it owns its own
 INSERT/SELECT against the (unprotected) ``negative_results`` table. It is ADVISORY ONLY — nothing
 here gates a promotion or touches the live/paper path.
 

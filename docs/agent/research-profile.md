@@ -1,5 +1,7 @@
 # Pinned midcap research profile
 
+This guide covers the frozen stock lane. See the [migration policy](../PRD.md#20-migration-from-todays-repository) for the transition to futures.
+
 `ALGUA_RESEARCH_PROFILE` is an opt-in path to a complete JSON descriptor. The reviewed example is
 [`deploy/research/midcap-profile.json`](../../deploy/research/midcap-profile.json). Install it as
 `/etc/algua/midcap-research-profile.json`, owned by the deployment owner and readable by research.

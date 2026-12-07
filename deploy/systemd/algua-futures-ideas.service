@@ -1,0 +1,30 @@
+[Unit]
+Description=Algua futures desk funnel — one idea cycle (agent writes MES rules; trusted driver scores)
+# Fired back-to-back by algua-futures-ideas.timer. The driver (.opencode/scripts/futures-idea-cycle.sh)
+# runs the futures agent through run_agent.sh (bwrap write wall, licensed MES store and ledger
+# hidden, web tools denied), imports only new idea files that pass lint and `futures idea-check`,
+# scores them with `algua futures idea-run` (unchanged H3 simulator, train/validation only) in a
+# no-network, read-only jail and commits to the checkout's local branch. Research only: no broker
+# credentials are loaded and nothing here can place an order or read the sealed years.
+
+[Service]
+Type=oneshot
+User=algua
+WorkingDirectory=/home/algua/Projects/algua-futures
+Environment=HOME=/home/algua
+# The AppArmor-approved bwrap (/usr/local/libexec/algua) must come first, as for the other loops.
+Environment=PATH=/usr/local/libexec/algua:/home/algua/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=ALGUA_DATA_DIR=/home/algua/algua-data/mes-store
+Environment=ALGUA_FUTURES_IDEA_DIR=/home/algua/algua-data/futures-ideas
+Environment=ALGUA_AGENT_SANDBOX=bwrap
+Environment=MLFLOW_DISABLE_TELEMETRY=true
+# Background priority: the operator lanes and other loops always win the 2 cores.
+Nice=10
+CPUWeight=20
+IOWeight=20
+MemoryMax=5G
+TimeoutStartSec=5400
+ExecStart=/usr/bin/bash /home/algua/Projects/algua-futures/.opencode/scripts/futures-idea-cycle.sh
+
+[Install]
+WantedBy=multi-user.target

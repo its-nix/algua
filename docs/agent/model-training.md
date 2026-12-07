@@ -1,5 +1,7 @@
 # Offline linear training on a fixed historical vintage
 
+This guide covers the frozen stock lane. See the [migration policy](../PRD.md#20-migration-from-todays-repository) for the transition to futures.
+
 ```sh
 uv run algua model train-linear NAME --request train.json
 uv run algua model show NAME --version 1

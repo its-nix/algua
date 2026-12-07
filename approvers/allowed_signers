@@ -1,9 +1,6 @@
 # Enrolled approver PUBLIC keys (SSH allowed_signers format). This file is the TRUST ANCHOR for
-# two gates and is CODEOWNERS-protected: an agent may edit it in a worktree but the real gates use
-# the reviewed copy on main. Two signing namespaces are authenticated here:
-#   algua-go-live      — the paper->live signed go-live ceremony (live_gate.py).
-#   algua-human-actor  — an authenticated `--actor human` that unlocks gate relaxations (#329).
-# A key enrolled only for one namespace does NOT authenticate the other.
+# go-live verification. The owner controls enrollment. The installed copy must be read-only
+# to the runtime. Historical algua-human-actor enrollments grant no authority.
 #
 # EVERY line MUST carry an explicit namespaces="..." restriction. An UNSCOPED line (no namespaces=)
 # would be valid for EVERY namespace and collapse the separation above — verify_signature FAILS

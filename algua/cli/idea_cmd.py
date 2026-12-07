@@ -191,7 +191,7 @@ def set_status(
 @json_errors
 def stats(window_days: int = typer.Option(90, "--window-days")) -> None:
     """Funnel-breadth signal: idea counts by status in the trailing window. EXPOSED for the future
-    (human, CODEOWNERS) gate change; NOT yet consumed by the promotion gate."""
+    gate change; NOT yet consumed by the promotion gate."""
     with registry_conn() as conn:
         counts = IdeaRepository(conn).windowed_idea_counts(window_days)
     emit(ok({"window_days": window_days, "counts": counts}))

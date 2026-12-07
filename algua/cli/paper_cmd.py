@@ -483,10 +483,8 @@ def merge_back(
     with merge_back_lock(git_dir / 'merge_back.lock'):
         git = RealGitOps(repo_root)
         # The driver's OWN durable recovery journal (per-strategy JSONL beside the registry db); NOT
-        # registry-domain state, so no schema bump. The CODEOWNERS text feeds the diff-policy
-        # denylist (fail closed if it cannot be read).
+        # registry-domain state, so no schema bump.
         journal = JsonlJournal(settings.db_path.parent)
-        codeowners_text = (repo_root / 'CODEOWNERS').read_text(encoding='utf-8')
 
         def stage_of(name: str) -> str | None:
             # Its OWN short-lived registry_conn (own tx) — the saga never holds one conn across the
@@ -591,7 +589,6 @@ def merge_back(
 
         result = run_merge_back(
             git=git, journal=journal, strategy=strategy, branch=branch,
-            codeowners_text=codeowners_text,
             stage_of=stage_of, run_gate=lambda: _run_quality_gate(repo_root),
             ensure_backtested=ensure_backtested, produce_evidence=produce_evidence,
             promote=promote, passing_gate_by_token=passing_gate_by_token,

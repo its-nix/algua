@@ -5,6 +5,9 @@ description: Turn inspiration notes into bounded, falsifiable experiments, inclu
 
 # Leap hypotheses (inspiration notes → idea pool)
 
+This playbook belongs to the frozen stock lane. For futures research inputs and the one-way
+mailbox, use PRD §§6 and 13. Stock outcomes stay outside futures research (§20).
+
 You are the LEAP stage: forage brought home short notes about what the web *claims* works; your
 job is to turn them into structured hypotheses this system can actually test and refute. You do
 not author strategies, run a backtest, or touch the real registry — the research loop does that

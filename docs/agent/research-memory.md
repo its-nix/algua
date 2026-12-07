@@ -1,5 +1,7 @@
 # Public experiment retention before research cleanup
 
+This guide covers the frozen stock lane. See the [migration policy](../PRD.md#20-migration-from-todays-repository) for the transition to futures.
+
 This bounded increment retains operational research evidence in a local, write-once file
 archive at `<data_dir>/research-archive/<cycle>/public-evidence.json`. It neither imports worker
 registry rows nor changes gate, search-count, lifecycle, approval or economic authority. Archives

@@ -20,13 +20,16 @@ from algua.cli import (  # noqa: F401 - imports register subcommands
     data_refresh_cmd,
     deployment_cmd,
     fleet_cmd,
+    futures_cmd,
     handoff_cmd,
     idea_cmd,
     idea_ops_cmd,
     inbox_cmd,
     inspirations_cmd,
     knowledge_cmd,
+    lab_cmd,
     live_cmd,
+    mes_history_cmd,
     model_cmd,
     negative_cmd,
     operator_cmd,
@@ -74,11 +77,14 @@ research_cmd.research_app.add_typer(source_cmd.source_app, name="sources")
 # data_app so `algua data refresh-bars ...` is unchanged while data_refresh_cmd never imports
 # data_cmd (#556 review finding 2).
 data_cmd.data_app.add_typer(data_refresh_cmd.refresh_app)
+data_cmd.data_app.add_typer(mes_history_cmd.history_app)
 data_cmd.data_app.add_typer(vendor_check_cmd.vendor_check_app)
 data_cmd.data_app.add_typer(sharadar_cmd.sharadar_app, name="sharadar")
 backtest_cmd.backtest_app.add_typer(portfolio_cmd.portfolio_app)
 app.add_typer(deployment_cmd.deployment_app, name="deployment")
 app.add_typer(model_cmd.model_app, name="model")
+app.add_typer(futures_cmd.futures_app, name="futures")
+app.add_typer(lab_cmd.lab_app, name="lab")
 
 __all__ = ["app", "main"]
 

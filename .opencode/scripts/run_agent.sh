@@ -4,7 +4,7 @@
 # this and nothing else; runtime invocation stays here and model defaults live in opencode.json.
 #
 # Usage:
-#   run_agent.sh --mode research|leap|forage|chooser --workdir DIR --prompt-file FILE
+#   run_agent.sh --mode research|leap|forage|futures|chooser --workdir DIR --prompt-file FILE
 #                [--model PROVIDER/MODEL] [--variant high|max|minimal] [--timeout DUR]
 #                [--log FILE] [--dry-run]
 #
@@ -56,9 +56,9 @@ while [ $# -gt 0 ]; do
 done
 
 case "$MODE" in
-  research|leap|forage|chooser) ;;
+  research|leap|forage|futures|chooser) ;;
   "") die "--mode is required" ;;
-  *)  die "unknown --mode: $MODE (expected research|leap|forage|chooser)" ;;
+  *)  die "unknown --mode: $MODE (expected research|leap|forage|futures|chooser)" ;;
 esac
 [ -n "$WORKDIR" ] || die "--workdir is required"
 [ -d "$WORKDIR" ] || die "--workdir does not exist: $WORKDIR"
@@ -150,6 +150,12 @@ if [ "$SANDBOX" = "bwrap" ]; then
         --bind "${HOME}/.cache" "${HOME}/.cache"
         --bind "$XDG_DIR" "$XDG_DIR"
         --new-session --die-with-parent)
+  # ALGUA_AGENT_HIDE (colon-separated directories) are replaced by empty directories for the
+  # agent: licensed market data and result ledgers stay out of a third-party model's reach.
+  IFS=':' read -r -a _hide <<<"${ALGUA_AGENT_HIDE:-}"
+  for _dir in "${_hide[@]}"; do
+    [ -n "$_dir" ] && [ -d "$_dir" ] && WRAP+=(--tmpfs "$_dir")
+  done
   # Agents never call Drive (spec 2026-11-12 §5): hide the owner's refresh token from the agent,
   # which runs model-written code and, for forage, reads untrusted web pages.
   if [ -n "${ALGUA_DRIVE_CREDENTIALS:-}" ] && [ -e "${ALGUA_DRIVE_CREDENTIALS}" ]; then

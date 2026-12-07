@@ -1,5 +1,7 @@
 # Layered account drawdown
 
+This guide covers the frozen stock lane. See the [migration policy](../PRD.md#20-migration-from-todays-repository) for the transition to futures.
+
 The owner-approved starting policy reduces the normal approved exposure budget to 50% at an
 inclusive 10% drawdown and halts new risk at an inclusive 20%. Thresholds and the reduction fraction
 are configurable through an account policy. Live changes require the human signature; routine

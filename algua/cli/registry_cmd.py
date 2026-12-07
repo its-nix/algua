@@ -342,8 +342,8 @@ def enroll_approver(
         help="the gate this key authenticates: 'go-live' (forward_tested->live signature), the "
              "only signed approval"),
 ) -> None:
-    """Enroll an approver PUBLIC key for the go-live signing namespace. The trust comes from
-    committing this through code-owner review — the gates use the reviewed copy on main."""
+    """Enroll an approver PUBLIC key for the go-live signing namespace. The owner controls
+    enrollment in the installed trust anchor used by the gate."""
     if namespace not in _NAMESPACE_CHOICES:
         raise ValueError(
             f"--namespace must be one of {sorted(_NAMESPACE_CHOICES)}, got {namespace!r}")

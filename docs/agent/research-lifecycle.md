@@ -1,5 +1,7 @@
 # Research lifecycle — the canonical command sequence
 
+This guide covers the frozen stock lane. See the [migration policy](../PRD.md#20-migration-from-todays-repository) for the transition to futures.
+
 This describes research commands through **candidate**, then the separate operational path toward
 paper and forward qualification. Isolated research workers stop at `candidate`; trusted drivers
 and operational commands own subsequent steps. Every data command emits JSON on stdout.

@@ -127,8 +127,7 @@ def ensure_backtested(
 
     Deliberately inline SQL under one explicit transaction: the repository's ``add``/transition
     APIs each commit via ``with conn:`` (autocommit-per-call), so composing them could never yield
-    the single-commit create+transition this chokepoint requires; ``store.py`` is CODEOWNERS-
-    protected, so no commit-less variant can be added there. TOP-LEVEL ONLY (mirrors
+    the single-commit create+transition this chokepoint requires. TOP-LEVEL ONLY (mirrors
     ``reserve_holdout``): a manual BEGIN inside an open transaction raises.
     """
     if conn.in_transaction:

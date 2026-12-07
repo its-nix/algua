@@ -10,23 +10,24 @@ Dated assessments preserve history. An approved target requires reviewed impleme
 it changes runtime controls or permissions.
 
 - **THE VISION OF RECORD:** `docs/PRD.md` — what Algua is for, how success is measured, the
-  economic thesis, capital constraints, human authority and eight-phase development sequence.
+  economic thesis, capital constraints, human authority and futures build sequence (§§17–18).
   It governs product direction. A conflict with current controls is work to reconcile through
   their review process, never authorization to bypass them.
 - **START HERE if you are adding anything:** `docs/architecture.md` — the one-page module map: what
   each package owns, and the registration seam for adding a provider / importer / broker / tracker /
   calendar / strategy / command — new module + one registration line, not a core-file rewrite.
   It also lists the walls (PIT,
-  single-use holdout, the paper→live gate, lane parity, executable CODEOWNERS) so you know why a
+  single-use holdout, the paper→live gate, lane parity, research diff restrictions) so you know why a
   change might be refused.
 - **Dated September gaps and issue migration:** `docs/vision-reconciliation.md`; use architecture
   and current source/tests for implementation status.
 - **Historical architecture rationale:** `docs/superpowers/specs/2026-05-29-algua-platform-architecture-design.md`.
-  Dated plans preserve earlier decisions; the current roadmap is PRD §25.
+  Dated plans preserve earlier decisions; the current roadmap is PRD §§17–18.
 - **Why the rules exist (detail):** `docs/agent/operating.md`
 - **Delivering changes:** `docs/agent/story-delivery.md` — small runnable slices, focused checks
   and a bounded review proportional to the change. No planning framework or Todoist mirror is required.
-- **Current priorities (owner alignment, 2026-11-15):** PRD §25's daily research-to-paper milestone.
+- **Current priorities (2026-11-26):** follow PRD §24. Specify evidence statistics, verify Stage 0
+  and build toward a one-slot MES paper desk. The commands below describe the frozen stock lane.
   Todoist is the shared execution board for agents and Lior; GitHub holds code/review/evidence.
   Preserve claims, link milestones to their execution cards, and distinguish implementation,
   installation, operational acceptance and trading qualification. This changes no permissions.
@@ -50,7 +51,7 @@ optional Obsidian export; nothing in research, gating or trading reads it. [Its 
 - You may operate the lifecycle autonomously **up to and including `forward_tested`**.
 - You may **never** put a strategy live. The `forward_tested -> live` transition requires a
   verified human approval AND a fresh forward-test certificate; the system enforces this.
-- Research workers follow their narrower `candidate` ceiling. Autonomous merges stay inside
+- Research workers follow their narrower `candidate` ceiling. Research merge-backs stay inside
   the existing diff allowlist; broader repair/deployment autonomy requires explicitly reviewed
   implementation. PRD adoption does not change gates, capital, runtime settings or permissions.
 - Keep `algua/contracts` and `algua/features` pure (no I/O, no cross-module imports
@@ -253,6 +254,9 @@ run that mints an identity-matched, single-use gate token; the raw `registry tra
 both edges for every actor (#682).
 
 ## Fast delivery and proportional checks
+
+Agent review suffices for routine engineering changes across the repository. Research workers
+operate under the separate write restrictions above. Signer enrollment remains owner-controlled.
 
 Owner direction (2026-11-04): iterate with focused regression/smoke checks. Do not require the
 full test suite, CI completion, repeated independent reviews or formal readiness reports for every

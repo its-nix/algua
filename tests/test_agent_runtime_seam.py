@@ -26,7 +26,7 @@ SEAM = REPO / ".opencode" / "scripts" / "run_agent.sh"
 CONFIG = REPO / ".opencode" / "opencode.json"
 AGENTS_DIR = REPO / ".opencode" / "agents"
 
-MODES = ("research", "leap", "forage")
+MODES = ("research", "leap", "forage", "futures")
 
 
 def _dry(mode: str, **env: str) -> str:

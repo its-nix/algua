@@ -35,9 +35,8 @@ and burns no holdout on the real funnel.
 Hard boundaries:
 - Drive everything through `uv run algua ...`. Never import algua modules to bypass the CLI.
 - Never go past `candidate`. There is no agent path to `live`, and none will be added.
-- Never edit the CODEOWNERS-protected integrity files (algua/registry/store/, algua/registry/db/,
-  algua/contracts/lifecycle.py, algua/backtest/engine.py, algua/research/gates.py, and the rest of
-  the root CODEOWNERS list).
+- Limit proposed changes to authored family strategy modules and KB artifacts permitted by
+  `algua/operator/diff_policy.py`. Keep integrity code and signer enrollment outside the worker.
 - Delegate authoring to the `author` subagent and judgement to `interpret`. Do not do their jobs
   inline; the split is what keeps a read-only judgement honest.
 

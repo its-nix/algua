@@ -1,7 +1,6 @@
 # Daily historical universe rules
 
-Frozen definition, 2026-11-15, for [PRD §12](../PRD.md#12-markets-and-timeframes) and
-[§25](../PRD.md#25-development-sequence). The sole rule configuration is
+Frozen definition, 2026-11-15, for the legacy daily-stock universe. The sole rule configuration is
 [`us-liquid-common-v1.json`](../../deploy/research/us-liquid-common-v1.json), rule ID
 `us-liquid-common/v1`. This document explains that configuration; it is not a second parameter
 source. Canonical configuration SHA256:

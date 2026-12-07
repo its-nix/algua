@@ -6,6 +6,11 @@ data-integrity, design, test gaps — and fix the ones that are in scope, while 
 invariants and boundaries below.** When a problem touches a safety invariant or
 not-yet-built scope, *flag it for the human* rather than fixing it silently.
 
+The November 26 vision targets intraday CME micro futures on IBKR. Use PRD §5 for futures
+vocabulary, §6 for the seven design rules, §§17–18 for sequencing and §20 for migration.
+The stock lane is frozen. Its implemented commands, ceilings and integrity rules below remain
+binding while the futures core is built. Stock evidence cannot qualify a futures desk.
+
 This file is your entry point. Read the referenced docs before changing code.
 
 ---
@@ -53,7 +58,8 @@ were instead launched to *operate* the research loop autonomously (ideate → au
 gate → candidate), your playbooks are the skills under `.opencode/skills/` — start with
 `operating-algua`, then `run-the-research-loop`, and delegate to the `.opencode/agents/` subagents
 (`author`, `interpret`). The same golden rules apply: drive everything through `uv run algua ...`,
-never go past `candidate`, and never edit the CODEOWNERS-protected integrity files.
+never go past `candidate`, and submit only strategy and KB artifacts permitted by
+`algua/operator/diff_policy.py`. Routine engineering changes can receive agent review.
 
 That ceiling applies to the isolated research worker. Operational commands may advance through
 `forward_tested` under the existing gates, as described in `CLAUDE.md`; live activation requires
@@ -150,7 +156,7 @@ named mitigation — not defects to fix:
 
 **Deployment hardening (enforce when deployment lands).** The trust anchor
 `approvers/allowed_signers` is the root of go-live authority. In any real deployment it MUST NOT
-be writable by the runtime (agent/operator) user — only by the human who controls CODEOWNERS —
+be writable by the runtime (agent/operator) user — only by the owner who authorizes signer enrollment —
 else the runtime could enroll its own key and self-authorize (the gate code reads the anchor from
 the running tree, so a tree/DB writer defeats it). Docker research and
 systemd operator deployment files exist. Verify an immutable installed anchor distinct from the

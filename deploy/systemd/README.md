@@ -2,8 +2,8 @@
 
 For the staged research-only VPS profile, use the [VPS research operating runbook](research-vps.md).
 
-**Current source versus installation (2026-11-15):** the daily milestone and coordination live in
-[PRD §25](../../docs/PRD.md#25-development-sequence) and the shared Todoist board. Timer templates
+**Current source versus installation (2026-11-15):** the units below belong to the frozen stock lane.
+See the [futures migration](../../docs/PRD.md#20-migration-from-todays-repository) before planning cutover. Timer templates
 and scripts below are source capabilities, not verified current host state. Record installed
 source/unit/release identities before deployment acceptance. The current public merge-back entry
 does not merge/revert `main`: its [draft verified-PR admission](#draft-verified-pr-admission-not-activated)
@@ -427,6 +427,27 @@ pipe/redirect in a script). Delivery is best-effort and never crashes the run. A
 alert means the exchange calendar has run past its precomputed horizon — **refresh the calendar /
 upgrade `exchange-calendars`**.
 
+## Continuous deployment (research VPS)
+
+`algua-deploy.timer` checks `origin/main` every 5 minutes. `deploy/scripts/algua-deploy.sh` (root)
+fast-forwards `/home/algua/Projects/algua` to the newest `main` commit only after CI's `gate` job
+passed on that exact commit (CI runs on every push to `main`). It then runs `uv sync --frozen` as
+`algua`, rolling back to the previous commit if that fails, rebuilds the dashboard when `web/`
+changed, installs the units listed in `vps-managed-units` verbatim and enables their timers.
+Deploys are logged to `/var/lib/algua-deploy/deployed.jsonl`; a CI failure or dirty checkout fails
+the unit (`systemctl --failed`). The futures idea loop merges this checkout's `HEAD` at the start
+of each cycle. Units not in the list keep their host drop-ins and are installed by hand.
+
+This deploys research code only. Paper/live releases keep the owner-reviewed artifact route
+below. Whatever reaches `main` can install units as root on this host, so `main` stays protected.
+
+Bootstrap once (later changes to these units arrive through the deploy itself):
+
+```bash
+sudo install -m 0644 deploy/systemd/algua-deploy.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now algua-deploy.timer
+```
+
 ## Autonomous research loop
 
 `algua-research.{service,timer}` runs the candidate **producer** — the piece that was "out of scope"
@@ -453,7 +474,7 @@ when only the paper operator shipped. It uses the **explore-isolated** topology.
 **Why isolated and not "direct authoritative".** `opencode run` runs unsandboxed and could edit
 `promotion.py`/`gates.py` in its mutable worktree; strategy code and gate code are the
 same Python package, so if the agent ran against the real funnel it could execute altered gate logic
-against the real registry. CODEOWNERS only gates *merges to main*, not a live agent's local execution.
+against the real registry.
 Exploration therefore runs on a throwaway copy. The current `paper merge-back` entry requires
 verified-PR admission before authoritative promotion/intake; the diff policy alone does not prove
 strategy isolation. Its draft prerequisites below remain unaccepted until reviewed and installed.
@@ -469,7 +490,7 @@ PR and the review/check/tree/isolation evidence described below. Missing evidenc
 no installed autonomous merger or production admission policy is established here. Direct human
 invocation supplies none of the missing evidence and must preserve the shared operator lock.
 Actual authorized promotion/intake retains its breadth/holdout and identity checks. Agents cannot
-go live or bypass CODEOWNERS-protected integrity review.
+go live or publish changes outside research scope.
 
 **Cadence and the trial count.** The source timer has **every 6h, four scheduled checks/day**
 (`OnCalendar=*-*-* 00/6:00:00 UTC`). Exploration is
@@ -512,7 +533,7 @@ bugs to fix, `preview_gate.failed_checks` clusters show where hypotheses die. Th
 never fails the run; the digest never stores raw report prose.
 
 **Categories (ideation engine).** `.opencode/categories.txt` lists the operational categories
-under the research principles in PRD §§3, 8–10; the research
+under the legacy stock research policy; the research
 launcher claims ideas from the pool per run (`--category` restricts), it no longer rotates a
 thesis.
 
