@@ -48,12 +48,20 @@ def window_protocol(protocol: str) -> bool:
 
 ATTEMPT = re.compile(r"idea_attempts:([1-9][0-9]*)\Z")
 SOURCE = re.compile(rf"scratch:({CYCLE}):runs:([1-9][0-9]*)\Z")
-REFERENCE = re.compile(r"mlflow:(.+)/public-evidence\.json#sha256=([0-9a-f]{64})\Z", re.DOTALL)
+# Group 1 is the store-local id (legacy MLflow run id, or the cycle id for the file archive);
+# group 2 is the SHA-256 that binds the evidence wherever it is stored.
+REFERENCE = re.compile(r"(?:mlflow|archive):(.+)/public-evidence\.json#sha256=([0-9a-f]{64})\Z",
+                       re.DOTALL)
 
 
 def memory_reference(value: Any) -> re.Match[str] | None:
+    """A retained-archive reference: ``archive:<cycle>/...`` or legacy ``mlflow:<run>/...``."""
     match = REFERENCE.fullmatch(value) if isinstance(value, str) else None
-    return match if match is not None and valid_run_id(match[1]) else None
+    if match is None:
+        return None
+    if value.startswith("archive:"):
+        return match if re.fullmatch(CYCLE, match[1]) else None
+    return match if valid_run_id(match[1]) else None
 
 
 class MemoryContextError(ValueError):

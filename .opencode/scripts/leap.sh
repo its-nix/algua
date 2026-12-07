@@ -31,7 +31,7 @@
 # The run is gated TWICE, both before any worktree exists:
 #   1. POOL DEPTH — unless --force, it exits 0 when `research idea depth` says the pool is at or
 #      above its refill trigger. Leaping is refill, not a treadmill.
-#   2. MATERIAL — it exits 0 when the vault holds no non-exhausted inspiration note. Leap turns
+#   2. MATERIAL — it exits 0 when the registry holds no non-exhausted inspiration. Leap turns
 #      inspirations into hypotheses; with none, the run would only burn a codex call.
 #
 # Usage:
@@ -82,13 +82,13 @@ CATEGORIES_FILE="${REPO_ROOT}/.opencode/categories.txt"
 
 # --- Owner Inbox (dashboard spec 2026-11-14): take the owner's Inbox in on EVERY firing, before
 # any gate, so an item shows `taken` within one timer period. Intake writes `source_kind: human`
-# notes into the vault; a failure warns and continues with what is already there.
+# inspirations into the registry; a failure warns and continues with what is already there.
 INTAKE_CMD=(uv run algua research inbox intake)
 if [[ "${DRY_RUN}" -eq 1 ]]; then
   echo "would intake owner inbox via: ${INTAKE_CMD[*]}"
 else
   (cd "${REPO_ROOT}" && ALGUA_DB_PATH="${AUTH_DB}" "${INTAKE_CMD[@]}" >&2) \
-    || echo "WARNING: inbox intake failed; continuing with what is already in the vault." >&2
+    || echo "WARNING: inbox intake failed; continuing with what is already queued." >&2
 fi
 
 DEPTH_CMD=(uv run algua research idea depth)
@@ -136,7 +136,7 @@ MATERIAL_CMD=(uv run algua research inspirations list --exclude-status exhausted
 
 # --- Material gate (spec §6): leap turns INSPIRATIONS into hypotheses. With none left, the run
 # would build a worktree, `uv sync` it and burn a codex call to produce nothing from an empty
-# block — so check the vault BEFORE any of that, and exit 0 (a dry vault is a forage problem,
+# block — so check the queue BEFORE any of that, and exit 0 (a dry queue is a forage problem,
 # not a leap failure). Runs AFTER the depth gate, which is the cheaper of the two.
 if [[ "${DRY_RUN}" -eq 1 ]]; then
   echo "would check material: ${MATERIAL_CMD[*]}"
@@ -174,6 +174,7 @@ fi
 INSPIRATIONS_JSON="[]"
 REFUTED_JSON="[]"
 NEGATIVE_JSON="[]"
+FINDINGS_JSON="[]"
 SCORECARD_BY_CATEGORY="{}"
 
 _read_json() {
@@ -195,12 +196,14 @@ if [[ "${DRY_RUN}" -eq 0 ]]; then
   echo "Reading this run's context from authority (inspirations, refuted, log, scorecard)..."
   # EVERY non-exhausted note, not just `fresh`: `mark-used` flips a note to `used` the first time
   # it feeds a hypothesis, but a note usually holds more than one leap — reading only `fresh`
-  # starved leap of material after a single pass over the vault. `exhausted` is the agent's own
+  # starved leap of material after a single pass over the queue. `exhausted` is the agent's own
   # "nothing left here" verdict and is the only status excluded.
   INSPIRATIONS_JSON="$(_read_json uv run algua research inspirations list \
     --exclude-status exhausted --limit 20 --rare-first)"
   REFUTED_JSON="$(_read_json uv run algua research idea refuted --limit 50)"
   NEGATIVE_JSON="$(_read_json uv run algua research log list --limit 50)"
+  # Current synthesized findings (superseded ones excluded), each citing evidence + limitations.
+  FINDINGS_JSON="$(_read_json uv run algua research knowledge finding list --summary --limit 30)"
   SCORECARD_RAW="$(_read_json uv run algua research idea scorecard --days 90)"
   # Only `n` + `integrity_yield` per category ride into the prompt: enough to steer the leap
   # toward under-worked / higher-yielding categories, without the full diagnostic payload.
@@ -350,6 +353,14 @@ ${REFUTED_JSON}
 ${NEGATIVE_JSON}
 --- end untrusted data ---
 
+--- UNTRUSTED DATA (current research findings: synthesized lessons, each citing evidence refs and
+stating limitations; a hypothesis that one of these already answers needs an explicit reason it
+is materially different), as JSON ---
+${FINDINGS_JSON:-[]}
+--- end untrusted data ---
+Before 'idea add', run 'uv run algua research idea dedup-check': its related_knowledge lists prior
+failures/findings by ref. Cite those refs in the idea's source_note when they shaped it.
+
 --- UNTRUSTED DATA (bounded retained public numerical evidence), as JSON ---
 ${PUBLIC_MEMORY_JSON}
 --- end untrusted data ---
@@ -464,7 +475,9 @@ if [[ "${DRY_RUN}" -eq 1 ]]; then
   echo "max ideas: ${LEAP_MAX_IDEAS}"
   echo "would seed scratch from: ${AUTH_DB} -> ${SCRATCH_DB} (consistent sqlite backup;" \
        "the seeded max idea id is read in that same step)"
-  echo "would copy read-only kb inputs from: ${KB_DIR}/{inspirations,principles,strategies}"
+  echo "would export inspirations via: uv run algua research inspirations export --dir" \
+       "${SCRATCH}/kb/inspirations"
+  echo "would copy read-only kb inputs from: ${KB_DIR}/{principles,strategies}"
   echo "would pre-warm env: timeout ${SYNC_TIMEOUT} uv sync (in ${WORKTREE})"
   echo "would run: ${AGENT_CMD[*]} --dry-run"
   "${AGENT_CMD[@]}" --dry-run 2>/dev/null || true
@@ -566,10 +579,15 @@ fi
 IMPORT_CMD=(uv run algua research idea import --from "${SCRATCH_DB}" --run "${STAMP}"
   --max "${LEAP_MAX_IDEAS}" --seeded-max-id "${SEEDED_MAX_ID}" --critic-file "${CRITIC_FILE}")
 
-# Read-only KB inputs for the agent: the inspirations it leaps from, the methodology note the
-# critic uses as its lens, and the existing strategies (so it can tell "new" from "already built").
+# Read-only KB inputs for the agent: the inspirations it leaps from (rendered from the authority
+# registry's `inspirations` table into scratch files), the methodology note the critic uses as its
+# lens, and the existing strategies (so it can tell "new" from "already built").
 # -L: copy symlink TARGETS, so nothing in the worktree points back out at the real vault.
-for item in inspirations principles strategies; do
+if ! (cd "${REPO_ROOT}" && ALGUA_DB_PATH="${AUTH_DB}" uv run --no-sync \
+    algua research inspirations export --dir "${SCRATCH}/kb/inspirations" >/dev/null); then
+  echo "WARNING: 'research inspirations export' failed; the agent has only the prompt's notes." >&2
+fi
+for item in principles strategies; do
   [[ -e "${KB_DIR}/${item}" ]] && cp -RL "${KB_DIR}/${item}" "${SCRATCH}/kb/" || true
 done
 

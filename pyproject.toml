@@ -13,16 +13,20 @@ dependencies = [
     "pyarrow>=15,<24",
     "vectorbt>=0.26",
     "scipy>=1.11",  # #211 DSR evidence: norm.cdf/ppf in research.gates + skew/kurtosis in metrics
-    # >=3.15: GHSA-gqvg-gmmx-x4hm (the statsmodels flavor ignores
-    # MLFLOW_ALLOW_PICKLE_DESERIALIZATION, so a crafted artifact is RCE even with the control off)
-    # is fixed in 3.15.0, and the newer tree pulls gitpython >= 3.1.59, which clears five 2026
-    # advisories incl. a config-injection -> core.hooksPath code-execution path. The bump was
-    # blocked while `tracking_backend` defaulted to MLflow's deprecated FileStore; #605's
-    # SqliteMlflowTracker removed that blocker and is now the default.
-    "mlflow>=3.15",
+    "pyyaml>=6",  # vault/inspiration frontmatter and the sources registry; was transitive via mlflow
     "matplotlib>=3.8",  # #181 series plots (report-experiments); was transitive via mlflow
     "threadpoolctl>=3,<4",
 ]
+
+[project.optional-dependencies]
+# MLflow is optional and workload-specific: only `--track` (and the report-experiments skill) use
+# it. The registry `runs` table is the authoritative run record; research, retrieval, archival,
+# cleanup and qualification never import it. Install with `uv sync --extra mlflow`.
+# >=3.15: GHSA-gqvg-gmmx-x4hm (the statsmodels flavor ignores
+# MLFLOW_ALLOW_PICKLE_DESERIALIZATION, so a crafted artifact is RCE even with the control off)
+# is fixed in 3.15.0, and the newer tree pulls gitpython >= 3.1.59, which clears five 2026
+# advisories incl. a config-injection -> core.hooksPath code-execution path.
+mlflow = ["mlflow>=3.15"]
 
 [project.scripts]
 algua = "algua.cli.main:main"
@@ -34,6 +38,9 @@ dev = [
     "mypy>=1.10",
     "import-linter>=2.0",
     "pytest-xdist>=3.8.0",
+    # The optional tracker stays tested: CI's `uv sync --locked` installs the dev group.
+    # Release builds use --no-dev, so production carries no MLflow unless the extra is asked for.
+    "mlflow>=3.15",
 ]
 
 [build-system]
@@ -433,6 +440,7 @@ modules = [
     "algua.cli.idea_cmd",
     "algua.cli.idea_ops_cmd",
     "algua.cli.inspirations_cmd",
+    "algua.cli.knowledge_cmd",
     "algua.cli.live_cmd",
     "algua.cli.model_cmd",
     "algua.cli.negative_cmd",

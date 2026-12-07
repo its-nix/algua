@@ -1,22 +1,22 @@
-"""The inspirations domain of the vault (spec 2026-09-08 §4/§5): one note per thing the web
-says works. Written ONLY by the trusted forage driver via `accept_new_notes`; frontmatter
-edited ONLY by the trusted leap driver via `mark_used` / `mark_exhausted`. Pure vault I/O:
-imports config + knowledge only."""
+"""Inspiration notes (spec 2026-09-08 §4/§5): one note per thing the web says works.
+
+Since v55 the notes live in the registry `inspirations` table, operated by
+`algua/registry/inspirations.py`. This module keeps only the note FORMAT: the id pattern, the
+vocabularies, staged-note validation, URL canonicalisation and the seen-URL file. The vault's
+`inspirations/` folder now holds only the human-curated `_sources.yaml` (plus any pre-v55 notes,
+which `research inspirations import-vault` reads once). Imports config + knowledge only."""
 from __future__ import annotations
 
 import hashlib
 import json
 import re
-from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from algua.config.settings import Settings
-from algua.knowledge.frontmatter import parse_doc, render_doc
-from algua.knowledge.sync import _safe_path, kb_sync_lock
-from algua.primitives.atomic_io import write_text_atomic
+from algua.knowledge.frontmatter import parse_doc
 
 NOTE_ID_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]{2,60}$")
 SOURCE_KINDS = frozenset({"book_summary", "paper", "forum", "video", "blog", "other",
@@ -35,7 +35,7 @@ _TRACKING = re.compile(r"^(utm_.*|fbclid|gclid|mc_cid|mc_eid)$")
 
 
 def inspirations_dir(settings: Settings) -> Path:
-    """The vault's inspirations domain."""
+    """The vault's inspirations folder: `_sources.yaml` and the pre-v55 note files only."""
     return settings.knowledge_dir / "inspirations"
 
 
@@ -95,159 +95,31 @@ class SeenFile:
                                 "run": run_stamp}) + "\n")
 
 
-def accept_new_notes(*, staged_dir: Path, settings: Settings, seen_path: Path,
-                     categories: set[str], run_stamp: str, max_notes: int) -> dict:
-    """Trusted acceptance of what the forage agent staged (spec §5 policy)."""
-    seen = SeenFile(seen_path)
-    seen_hashes = seen.hashes()
-    dest = inspirations_dir(settings)
-    accepted: list[str] = []
-    rejected: list[dict] = []
-    for path in sorted(staged_dir.glob("*.md")) if staged_dir.exists() else []:
-        stem = path.stem
-        # Early-exit BEFORE any stat/read: a dangling symlink's stat() raises FileNotFoundError
-        # (which would abort the whole batch), and a symlink to a big file would otherwise leak
-        # that file's size into the rejection reason.
-        if path.is_symlink() or not path.is_file():
-            rejected.append({"file": path.name, "reasons": ["not a regular file"]})
-            continue
-        reasons: list[str] = []
-        if not NOTE_ID_RE.match(stem):
-            reasons.append(f"bad filename: {path.name}")
-        else:
-            size = path.stat().st_size
-            if size > MAX_NOTE_BYTES:
-                reasons.append(f"too large: {size} bytes")
-        if reasons:
-            rejected.append({"file": path.name, "reasons": reasons})
-            continue
-        # Read ONCE: the same bytes are parsed for validation and, on acceptance, written into
-        # the vault — a second read here would be a TOCTOU gap (the staged file could change
-        # between the validating read and a later copying read).
-        #
-        # The read/parse/validate of ONE note is contained: the notes are model output, so a
-        # broken-YAML or non-dict frontmatter is an EXPECTED bad input, not a driver bug. Before
-        # this containment, one malformed note raised out of the whole call and discarded every
-        # good note the forage agent wrote alongside it.
-        try:
-            text = path.read_text(encoding="utf-8")
-            fm, _ = parse_note(text)
-            if not isinstance(fm, dict):
-                raise TypeError(f"frontmatter is {type(fm).__name__}, not a mapping")
-            reasons = validate_note(fm, stem=stem, categories=categories)
-        except Exception as exc:
-            rejected.append({"file": path.name,
-                             "reasons": [f"unparseable frontmatter: {exc}"]})
-            continue
-        # Owner notes are written ONLY by `research inbox intake`; staged (web-derived) notes may
-        # never claim that provenance or point at an inbox item.
-        if fm.get("source_kind") == "human" or "inbox_item_id" in fm:
-            reasons.append("source_kind human / inbox_item_id are reserved for inbox intake")
-        if not reasons and url_hash(str(fm["source_url"])) in seen_hashes:
-            reasons.append("already seen: source_url")
-        if not reasons and (dest / path.name).exists():
-            reasons.append("id already exists in the vault")
-        if not reasons and len(accepted) >= max_notes:
-            reasons.append("max_notes reached")
-        if reasons:
-            rejected.append({"file": path.name, "reasons": reasons})
-            continue
-        with kb_sync_lock(settings):
-            write_text_atomic(text, _safe_path(dest, path.name))
-        seen.append(str(fm["source_url"]), run_stamp=run_stamp)
-        seen_hashes.add(url_hash(str(fm["source_url"])))
-        accepted.append(stem)
-    return {"accepted": accepted, "rejected": rejected}
+def read_staged_note(path: Path, *, categories: set[str]
+                     ) -> tuple[dict[str, Any] | None, str, list[str]]:
+    """Read ONE staged (model-written) note and say why it is unacceptable, if it is.
 
-
-def write_note(settings: Settings, fm: dict[str, Any], body: str) -> Path:
-    """Atomically write a new note into the vault; refuses to overwrite an existing one."""
-    note_id = str(fm["id"])
-    if not NOTE_ID_RE.match(note_id):
-        raise ValueError(f"bad inspiration id {note_id!r}")
-    path = _safe_path(inspirations_dir(settings), f"{note_id}.md")
-    with kb_sync_lock(settings):
-        if path.exists():
-            raise FileExistsError(f"inspiration already exists: {note_id}")
-        write_text_atomic(render_doc(fm, body), path)
-    return path
-
-
-def _edit_frontmatter(
-    settings: Settings, inspiration_id: str, mutate: Callable[[dict[str, Any]], None],
-) -> dict[str, Any]:
-    if not NOTE_ID_RE.match(inspiration_id):
-        raise ValueError(f"bad inspiration id {inspiration_id!r}")
-    path = _safe_path(inspirations_dir(settings), f"{inspiration_id}.md")
-    with kb_sync_lock(settings):
-        fm, body = parse_note(path.read_text(encoding="utf-8"))
-        mutate(fm)
-        write_text_atomic(render_doc(fm, body), path)
-    return fm
-
-
-def mark_used(settings: Settings, inspiration_id: str, *, idea_id: int) -> dict[str, Any]:
-    def _m(fm):
-        leaps = list(fm.get("leaps") or [])
-        if idea_id not in leaps:
-            leaps.append(idea_id)
-        fm["leaps"] = leaps
-        if fm.get("status") == "fresh":
-            fm["status"] = "used"
-    return _edit_frontmatter(settings, inspiration_id, _m)
-
-
-def mark_exhausted(settings: Settings, inspiration_id: str) -> dict[str, Any]:
-    def _m(fm):
-        fm["status"] = "exhausted"
-    return _edit_frontmatter(settings, inspiration_id, _m)
-
-
-def list_notes(settings: Settings, *, status: str | None = None,
-               exclude_status: str | None = None,
-               limit: int | None = None,
-               source_kind: str | None = None) -> list[dict[str, Any]]:
-    """Frontmatter of every well-named note: the owner's own (`source_kind: human`) first, then
-    newest id first. `status` keeps only that status; `exclude_status` drops it (what the leap
-    driver wants: everything not yet `exhausted`); `source_kind` keeps only that kind."""
-    d = inspirations_dir(settings)
-    paths = sorted(d.glob("*.md"), reverse=True) if d.exists() else []
-    parsed = []
-    for path in paths:
-        if not NOTE_ID_RE.match(path.stem):
-            continue
-        fm, _ = parse_note(path.read_text(encoding="utf-8"))
-        parsed.append(fm)
-    parsed.sort(key=lambda fm: fm.get("source_kind") != "human")  # stable: keeps newest-first
-    notes = []
-    for fm in parsed:
-        if source_kind is not None and fm.get("source_kind") != source_kind:
-            continue
-        note_status = fm.get("status")
-        if status is not None and note_status != status:
-            continue
-        if exclude_status is not None and note_status == exclude_status:
-            continue
-        notes.append(fm)
-        if limit is not None and len(notes) >= limit:
-            break
-    return notes
-
-
-def load_note(settings: Settings, inspiration_id: str) -> dict[str, Any] | None:
-    """One note's frontmatter, or None when it is missing/unreadable/not a mapping.
-
-    The AUTHORITATIVE source of a note's `venue` and `obscurity` at import time (spec §6): a leap
-    agent hands those over in `--inspiration id|venue|obscurity`, i.e. model output, so the
-    trusted import re-derives them from the vault rather than trusting what it was told. Never
-    raises — a bad id or a damaged note is "no note", which the caller drops.
-    """
-    if not NOTE_ID_RE.match(inspiration_id):
-        return None
-    path = inspirations_dir(settings) / f"{inspiration_id}.md"
+    Returns `(frontmatter, body, reasons)`; `frontmatter` is None when the file could not be
+    parsed at all. Never raises for a bad note: one malformed note must not discard the good notes
+    staged beside it. The file is read ONCE, so the bytes validated are the bytes stored."""
+    # Early-exit BEFORE any stat/read: a dangling symlink's stat() raises FileNotFoundError, and a
+    # symlink to a big file would otherwise leak that file's size into the rejection reason.
+    if path.is_symlink() or not path.is_file():
+        return None, "", ["not a regular file"]
+    if not NOTE_ID_RE.match(path.stem):
+        return None, "", [f"bad filename: {path.name}"]
+    size = path.stat().st_size
+    if size > MAX_NOTE_BYTES:
+        return None, "", [f"too large: {size} bytes"]
     try:
-        fm, _ = parse_note(path.read_text(encoding="utf-8"))
-    except Exception:
-        return None
-    return fm if isinstance(fm, dict) and fm else None
-
+        fm, body = parse_note(path.read_text(encoding="utf-8"))
+        if not isinstance(fm, dict):
+            raise TypeError(f"frontmatter is {type(fm).__name__}, not a mapping")
+        reasons = validate_note(fm, stem=path.stem, categories=categories)
+    except Exception as exc:
+        return None, "", [f"unparseable frontmatter: {exc}"]
+    # Owner notes are written ONLY by `research inbox intake`; staged (web-derived) notes may
+    # never claim that provenance or point at an inbox item.
+    if fm.get("source_kind") == "human" or "inbox_item_id" in fm:
+        reasons.append("source_kind human / inbox_item_id are reserved for inbox intake")
+    return fm, body, reasons

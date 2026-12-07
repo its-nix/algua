@@ -112,8 +112,8 @@ def test_real_recovery_archives_completed_rows_before_terminal_outcomes(
     metadata, archive = prepare_memory(repo, worker, claimed=True, retained=False)
     monkeypatch.setenv("ALGUA_DB_PATH", str(repo / "data/algua.db"))
     monkeypatch.setenv("ALGUA_DATA_DIR", str(repo / "data"))
-    monkeypatch.setenv("ALGUA_TRACKING_BACKEND", "mlflow-sqlite")
-    monkeypatch.setenv("ALGUA_MLFLOW_TRACKING_URI", f"sqlite:///{repo / 'tracking.db'}")
+    monkeypatch.setenv("ALGUA_TRACKING_BACKEND", "noop")
+    monkeypatch.setenv("ALGUA_MLFLOW_TRACKING_URI", "unsupported://must-not-open")
     monkeypatch.setenv("ALGUA_RESEARCH_DIGEST_PATH", str(repo / "data/digest.jsonl"))
     from algua.operator.research_cycle import ResearchCycle
 

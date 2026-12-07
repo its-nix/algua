@@ -1356,6 +1356,7 @@ def test_worker_goal_supplies_claim_and_canonical_memory_guidance():
     statuses = ("open", "needs_data", "authored", "refuted", "discarded")
     assert all(status in goal for status in statuses)
     assert "claimed_at" in goal and "metadata" in goal
-    assert "algua-kb/strategies/_index.md" in goal
-    assert "algua-kb/strategies/_families.md" in goal
-    assert not re.search(r"(?<!algua-)kb/strategies/", goal)
+    # Prior knowledge comes from the registry, not vault index pages nobody maintains.
+    assert "research knowledge brief --idea" in goal
+    assert "research knowledge search" in goal
+    assert "kb/strategies/" not in goal

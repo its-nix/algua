@@ -24,13 +24,18 @@ add only `--choose-campaign` ([#780](https://github.com/its-nix/algua/pull/780))
 timers and isolation stay unchanged. Campaign defaults carry bounded recent public numerical
 context to the chooser and primary prompt. Installation itself started no service/model call.
 The private environment's research settings are memory 16384 MB (virtual AS, not RSS),
-CPU 1200 seconds, one hypothesis and one worker. `MLFLOW_DISABLE_TELEMETRY=true`
-disables anonymous usage telemetry, not experiment tracking.
+CPU 1200 seconds, one hypothesis and one worker.
 
-Registry: `/home/algua/Projects/algua/data/algua.db`; knowledge: checkout `algua-kb/`;
-tracking: checkout `mlruns.db` and `mlruns.artifacts/` (configured prefix `mlruns`);
-pinned pilot data: `/home/algua/datasets/pilot-2026-11-03/data`.
-Preserve these stores, retained research branches and runtime archives during maintenance.
+Registry (the one research-knowledge authority): `/home/algua/Projects/algua/data/algua.db`;
+retained worker evidence: `<data_dir>/research-archive/` (write-once, SHA-256 receipts);
+pinned pilot data: `/home/algua/datasets/pilot-2026-11-03/data`. On 2026-12-06 the archive,
+vault and inspirations migrations ran with full parity (26 cycles, 9 records, 110 notes), and
+the legacy MLflow store and migrated vault notes were deleted with owner approval. The checkout
+is synced without the dev group (`UV_NO_DEV=1` in `research.env`), so MLflow is not installed.
+Preserve the registry, archive, retained research branches and runtime archives during
+maintenance. A consistent backup is `sqlite3 algua.db ".backup <dest>"` (or Python's
+`sqlite3.Connection.backup`) plus a copy of `research-archive/`; restore the database to its
+original path, since cycle checkpoints bind it.
 
 The retained list has seven **attempt references**, not seven completed cycles; the selected
 fourth-cycle archive has seven evaluations. [Acceptance scope](../../docs/acceptance/2026-10-30-algua-machine-acceptance.md).

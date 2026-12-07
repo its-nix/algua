@@ -41,7 +41,10 @@ it changes runtime controls or permissions.
 
 ## Knowledgebase and Drive assets
 
-The [Algua KB](algua-kb/README.md) is the source for project knowledge; [its Drive asset bridge](algua-kb/drive-assets.md) links the access-controlled commercial-assets folder and the canonical private [Nix company KB](https://github.com/its-nix/knowledgebase/blob/main/START-HERE.md). This repository is public: do not publish private Drive file links, credentials, trade or account records, or other restricted data. Do not duplicate notes in Drive or treat any document or company summary as permission to bypass runtime/trading gates.
+**Research knowledge lives in the SQLite registry**, the one authority: retrieve it with
+`research knowledge search`/`brief` before starting research (see the command surface). The
+[Algua KB](algua-kb/README.md) holds reviewed documents (principles, operations records) and an
+optional Obsidian export; nothing in research, gating or trading reads it. [Its Drive asset bridge](algua-kb/drive-assets.md) links the access-controlled commercial-assets folder and the canonical private [Nix company KB](https://github.com/its-nix/knowledgebase/blob/main/START-HERE.md). This repository is public: do not publish private Drive file links, credentials, trade or account records, or other restricted data. Do not duplicate notes in Drive or treat any document or company summary as permission to bypass runtime/trading gates.
 
 ## Golden rules
 - Drive the system through `uv run algua ...`. Never reach into modules to bypass the CLI.
@@ -181,20 +184,36 @@ The [Algua KB](algua-kb/README.md) is the source for project knowledge; [its Dri
 - `uv run algua data verify [--snapshot-id ID]` — power-loss backstop: read each snapshot's
   payload back from disk (full read-back) and check it against its record; emits per-snapshot
   JSON and exits non-zero if any snapshot is damaged.
+- `uv run algua research knowledge search QUERY [--kind K] [--family F]` — one FTS5 search over
+  every research record (hypotheses, attempts, negative results, gate verdicts, strategies,
+  findings, run reports, sources). `research knowledge brief --idea ID | --text T` groups prior
+  findings, failures, similar ideas and sources for a hypothesis: run it before authoring.
+  `research knowledge finding add --title --statement --evidence REF... --limitations` records a
+  synthesized finding (evidence refs and limitations required; correct with `--supersedes`, never
+  edit). `finding list/show` read them. `record-cycle` (driver-facing) records a worker trailer's
+  findings as `UNVERIFIED_WORKER`; `import-vault` is the one-shot vault migration. All advisory:
+  no hit or finding carries gate, qualification or trading authority.
+- `uv run algua research memory migrate-archive --mlflow-db PATH [--dry-run]` — one-shot copy of
+  legacy MLflow-held research-memory archives into the write-once file archive
+  (`<data_dir>/research-archive/`), SHA-verified; never modifies MLflow.
+- MLflow is an optional extra (`uv sync --extra mlflow`) used only by `--track`; the registry
+  `runs` table is the authoritative run record.
 - `uv run algua research idea claim/record-outcome/link/depth/refuted/import/reclassify/scorecard`
   — the idea-pool ops the research loop runs each cycle: claim ideas off the pool before a run,
   record the outcome after, link an idea to the hypothesis that used it, read pool depth, list
   critic-refuted ideas, import/reclassify from the leap scratch pool, and roll up the scorecard.
   **Driver-facing** — the research/leap drivers and the merge-back drainer run these against
   authority; an agent never does.
-- `uv run algua research inspirations accept/list/mark-used/mark-exhausted/propose/write-yield` —
-  the forage and leap drivers' vault-side commands over `algua-kb/inspirations/`: accept a foraged
-  inspiration note, list/mark its lifecycle, propose one from a driver, and write the leap yield
-  back to the vault.
+- `uv run algua research inspirations accept/list/mark-used/mark-exhausted/export/import-vault/propose/write-yield`
+  — the forage and leap drivers' commands over the inspirations queue, the registry
+  `inspirations` table (v55): accept a foraged note (validated, then inserted), list/mark its
+  lifecycle (`leaps` is derived from the idea pool's inspiration links), `export --dir` notes as
+  Markdown (leap's scratch copy), and `import-vault` the pre-v55 vault notes once (idempotent,
+  never overwrites). `propose`/`write-yield` still edit the vault's `inspirations/_sources.yaml`.
 - Three timers drive the ideation engine unattended: `algua-research.timer` (every 6h, claims ideas
   and runs the research loop), `algua-leap.timer` (every 2h at `:30`, inspirations → structured
   hypotheses, depth-gated), `algua-forage.timer` (hourly checks at `:05`; its trusted driver bounds
-  actual launches for refill/03:00 UTC refresh, web search → `algua-kb/inspirations/` notes).
+  actual launches for refill/03:00 UTC refresh, web search → notes in the registry queue).
   Source schedules are not proof of installed timer state. A human steers the engine through two files: `.opencode/categories.txt`
   (the ideation category list) and `algua-kb/inspirations/_sources.yaml` (the venue registry).
 - **Owner Inbox and dashboard:** the owner drops ideas into the registry Inbox with

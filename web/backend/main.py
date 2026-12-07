@@ -44,6 +44,8 @@ from backend.params import (
     validate_action,
     validate_actor,
     validate_family,
+    validate_knowledge_kind,
+    validate_knowledge_query,
     validate_lane,
     validate_research_cycle,
     validate_run_ids,
@@ -328,6 +330,32 @@ def create_app() -> FastAPI:
     async def retained_research_detail(cycle_id: str) -> dict[str, Any]:
         return await run_cli("research", "memory", "show",
                              f"--run={validate_research_cycle(cycle_id)}", ttl_s=30.0)
+
+    @app.get("/api/knowledge/search")
+    async def knowledge_search(
+        q: str,
+        kind: Annotated[list[str] | None, Query()] = None,
+        family: str | None = None,
+        limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    ) -> dict[str, Any]:
+        """One search over every research record (ideas, attempts, negative results, gates,
+        findings, reports, inspirations). Advisory only: hits grant no authority."""
+        args = ["research", "knowledge", "search", f"--limit={limit}"]
+        args.extend(f"--kind={validate_knowledge_kind(k)}" for k in sorted(set(kind or [])))
+        if family is not None:
+            args.append(f"--family={validate_family(family)}")
+        args += ["--", validate_knowledge_query(q)]
+        return await run_cli(*args, ttl_s=30.0)
+
+    @app.get("/api/knowledge/findings")
+    async def knowledge_findings(
+        family: str | None = None,
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    ) -> dict[str, Any]:
+        args = ["research", "knowledge", "finding", "list", f"--limit={limit}"]
+        if family is not None:
+            args.append(f"--family={validate_family(family)}")
+        return await run_cli(*args, ttl_s=30.0)
 
     @app.get("/api/strategy-board")
     async def strategy_board(

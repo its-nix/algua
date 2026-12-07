@@ -16,7 +16,6 @@ from algua.registry import live_gate, transitions
 from algua.registry.approvals import compute_artifact_hashes, record_approval
 from algua.registry.db import registry_conn
 from algua.registry.gate_history import strategy_gate_history
-from algua.registry.kb_sync import sync_kb_doc
 from algua.registry.live_gate import ALLOWED_SIGNERS_PATH
 from algua.registry.raw_edge import refuse_raw_edge
 from algua.registry.repository import StrategyRecord
@@ -192,7 +191,6 @@ def transition(
     # Re-sync the kb doc to the new stage (#331): best-effort, out-of-transaction — the
     # `with registry_conn()` block above has already committed and closed. The go-live CHALLENGE
     # path returns earlier (no stage change), so only real stage transitions reach here.
-    sync_kb_doc(rec.name)
     emit(ok({"name": rec.name, "stage": rec.stage.value}))
 
 
@@ -235,7 +233,6 @@ def set_(
     # make the command report failure for a write that succeeded; `--family` moves the strategy
     # between family rosters, which only the dependents sync updates; and an absent doc is
     # scaffolded rather than skipped, the same as every other stage-mutating command.
-    sync_kb_doc(name)
     emit(ok({**_record_json(after), "changed": changed}))
 
 

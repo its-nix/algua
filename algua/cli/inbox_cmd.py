@@ -2,7 +2,7 @@
 
 The registry's `inbox_items` table is the Inbox; this CLI is its only writer. `intake` is
 driver-facing: `leap.sh` runs it on every firing, before any gate, and turns each queued item into
-exactly one `source_kind: human` inspiration in the vault."""
+exactly one `source_kind: human` inspiration in the registry's `inspirations` queue."""
 from __future__ import annotations
 
 import re
@@ -17,17 +17,13 @@ from algua.cli.app import emit
 from algua.cli.errors import json_errors
 from algua.config.settings import Settings, get_settings
 from algua.knowledge.inbox_notes import build_note, note_suffix
-from algua.knowledge.inspirations import (
-    MAX_NOTE_BYTES,
-    inspirations_dir,
-    parse_note,
-    write_note,
-)
+from algua.knowledge.inspirations import MAX_NOTE_BYTES
 from algua.primitives.flock import file_lock
 from algua.primitives.timeparse import now_iso
 from algua.registry.db import registry_conn
 from algua.registry.idea_links import ideas_by_inspiration, journey
 from algua.registry.inbox import add_item, list_items, mark_taken, queued_items
+from algua.registry.inspirations import InspirationRepository
 from algua.research.categories import categories_file_default, load_categories
 
 inbox_app = typer.Typer(help="The owner's Inbox of ideas.", no_args_is_help=True)
@@ -80,27 +76,18 @@ def list_cmd(limit: int = typer.Option(50, "--limit", min=1, max=500)) -> None:
     emit(ok({"items": [{**item, "journey": journey(item, ideas)} for item in items]}))
 
 
-def _already_written(settings: Settings, item: dict[str, Any],
-                     warnings: list[dict[str, Any]]) -> str | None:
+def _already_written(repo: InspirationRepository, item: dict[str, Any]) -> str | None:
     """The item's own note, written on an earlier run that crashed before `mark_taken`.
 
-    Only a file at the item's deterministic id (any date + `note_suffix`) qualifies, and only if
-    it really is that item's inbox note — never a scan of the whole vault, so neither another
-    note's claim of `inbox_item_id` nor one corrupt note elsewhere can affect this item."""
+    Only a row at the item's deterministic id (any date + `note_suffix`) qualifies, and only if it
+    really is that item's inbox note — so another note's claim of `inbox_item_id` cannot affect
+    this item."""
     pattern = re.compile(rf"^\d{{4}}-\d{{2}}-\d{{2}}{re.escape(note_suffix(item))}$")
-    d = inspirations_dir(settings)
-    for path in sorted(d.glob(f"*{note_suffix(item)}.md")) if d.exists() else []:
-        if not pattern.match(path.stem):
-            continue
-        try:
-            fm, _ = parse_note(path.read_text(encoding="utf-8"))
-        except Exception as exc:
-            warnings.append({"item": item["id"], "error": f"unreadable {path.name}: {exc}"})
-            continue
-        if (isinstance(fm, dict) and fm.get("id") == path.stem and fm.get("venue") == "inbox"
-                and fm.get("source_kind") == "human"
+    for fm in reversed(repo.list(source_kind="human")):  # oldest id first
+        note_id = str(fm.get("id"))
+        if (pattern.match(note_id) and fm.get("venue") == "inbox"
                 and str(fm.get("inbox_item_id")) == str(item["id"])):
-            return path.stem
+            return note_id
     return None
 
 
@@ -122,12 +109,13 @@ def _intake(settings: Settings, *, today: date) -> dict[str, Any]:
     taken: list[str] = []
     warnings: list[dict[str, Any]] = []
     with file_lock(_intake_lock_path(settings)), registry_conn() as conn:
+        repo = InspirationRepository(conn)
         for item in queued_items(conn):
-            note_id = _already_written(settings, item, warnings)
+            note_id = _already_written(repo, item)
             if note_id is None:
                 try:
                     fm, body = build_note(item, today=today, categories=categories)
-                    write_note(settings, fm, body)
+                    repo.insert(fm, body)
                 except Exception as exc:  # one bad item never blocks the rest
                     warnings.append({"item": item["id"], "error": str(exc)})
                     continue

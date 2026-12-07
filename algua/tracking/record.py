@@ -30,6 +30,9 @@ def record_tracking(payload: dict, call: Callable[[], str]) -> None:
         run_id = call()
     except Exception as exc:  # noqa: BLE001 - tracking is a best-effort side effect
         detail = f"{type(exc).__name__}: {exc}"
+        if isinstance(exc, ModuleNotFoundError) and exc.name == "mlflow":
+            detail = ("ModuleNotFoundError: --track needs the optional MLflow extra "
+                      "(uv sync --extra mlflow); the registry run row was still recorded")
         payload["mlflow_run_id"] = None
         payload["mlflow_tracking_error"] = detail
         print(f"warning: mlflow tracking failed (result preserved): {detail}", file=sys.stderr)

@@ -17,7 +17,7 @@ from algua.operator.research_memory_projection import MemoryLimits
 from algua.registry.read_snapshot import registry_snapshot
 from algua.registry.reported_empirical import reported_assessments
 from algua.tracking.bounded_local_read import ReadBudget
-from algua.tracking.research_archive import LocalResearchArchive
+from algua.tracking.research_archive import LocalResearchArchive, research_archive_root
 
 MAX_INDEX_LIMIT = 100
 
@@ -63,7 +63,8 @@ def list_retained_research(database: Path, *, limit: int = 20) -> dict:
                            timeout_seconds=5, label="retained research registry") as snapshot:
         rows = snapshot.connection.execute(
             "SELECT id,idea_id,run_stamp,outcome,outcome_at,evidence_ref FROM idea_attempts "
-            "WHERE outcome IS NOT NULL AND evidence_ref LIKE 'mlflow:%/public-evidence.json%' "
+            "WHERE outcome IS NOT NULL AND (evidence_ref LIKE 'archive:%/public-evidence.json%' "
+            "OR evidence_ref LIKE 'mlflow:%/public-evidence.json%') "
             "ORDER BY id DESC LIMIT ?", (limit + 1,),
         ).fetchall()
         entries = [_entry(row) for row in rows[:limit]]
@@ -88,13 +89,13 @@ def list_retained_research(database: Path, *, limit: int = 20) -> dict:
 
 
 def read_retained_research(
-    run: str, *, database: Path, data_dir: Path, tracking_uri: str, tracking_backend: str,
+    run: str, *, database: Path, data_dir: Path,
 ) -> dict:
     """The existing show payload, validated against its checkpoint and archive without writes."""
     validate_research_cycle(run)
     metadata = load_checkpoint(data_dir / "research-cycles", run, database=str(database.resolve()),
                                budget=ReadBudget(MAX_CHECKPOINT_BYTES))
-    archive = LocalResearchArchive(tracking_uri, backend=tracking_backend, existing_only=True)
+    archive = LocalResearchArchive(research_archive_root(data_dir), existing_only=True)
     payload = archive.read(metadata["research_memory"]["receipt"])
     validate_payload(payload, run)
     return validate_retained_payload(payload, metadata=metadata, cycle_id=run)

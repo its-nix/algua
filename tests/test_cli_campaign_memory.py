@@ -36,8 +36,10 @@ def test_new_family_admission_receives_recent_negative_archive_without_changing_
     database = authority.execute("PRAGMA database_list").fetchone()[2]
     monkeypatch.setenv("ALGUA_DB_PATH", database)
     monkeypatch.setenv("ALGUA_DATA_DIR", str(prior.directory.parent))
-    monkeypatch.setenv("ALGUA_TRACKING_BACKEND", "mlflow-sqlite")
-    monkeypatch.setenv("ALGUA_MLFLOW_TRACKING_URI", archive.tracking_uri)
+    # The archive is found from ALGUA_DATA_DIR alone; tracking settings cannot redirect it.
+    assert archive.root == prior.directory.parent / "research-archive"
+    monkeypatch.setenv("ALGUA_TRACKING_BACKEND", "noop")
+    monkeypatch.setenv("ALGUA_MLFLOW_TRACKING_URI", "unsupported://must-not-open")
     result, response = invoke("cycle-start", "--run", "fresh-with-negative-context", "--limit", "1",
         "--category", fresh.category, "--choose", "--choice-dir", str(tmp_path / "choice"),
         "--public-memory-context")
@@ -67,11 +69,11 @@ def public_pool(tmp_path, monkeypatch):
     data = tmp_path / "authority-data"
     data.mkdir()
     database = data / "algua.db"
-    tracking = tmp_path / "public-memory.db"
+    tracking = data / "research-archive"
     monkeypatch.setenv("ALGUA_DB_PATH", str(database))
     monkeypatch.setenv("ALGUA_DATA_DIR", str(data))
-    monkeypatch.setenv("ALGUA_TRACKING_BACKEND", "mlflow-sqlite")
-    monkeypatch.setenv("ALGUA_MLFLOW_TRACKING_URI", f"sqlite:///{tracking}")
+    monkeypatch.setenv("ALGUA_TRACKING_BACKEND", "noop")
+    monkeypatch.setenv("ALGUA_MLFLOW_TRACKING_URI", "unsupported://must-not-open")
     conn = connect(database)
     migrate(conn)
     for title, family in [("Opening auction pressure", "auction"),

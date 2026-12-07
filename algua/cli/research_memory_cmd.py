@@ -17,7 +17,7 @@ from algua.operator.research_memory import ResearchMemory
 from algua.operator.research_memory_index import list_retained_research, read_retained_research
 from algua.registry.campaign_read import read_campaign_scorecard
 from algua.registry.db import registry_conn
-from algua.tracking.research_archive import LocalResearchArchive
+from algua.tracking.research_archive import LocalResearchArchive, research_archive_root
 
 memory_app = typer.Typer(
     no_args_is_help=True,
@@ -29,7 +29,7 @@ memory_app = typer.Typer(
 @contextmanager
 def _memory(run: str) -> Iterator[ResearchMemory]:
     settings = get_settings()
-    archive = LocalResearchArchive(settings.mlflow_tracking_uri, backend=settings.tracking_backend)
+    archive = LocalResearchArchive(research_archive_root(settings.data_dir))
     with registry_conn() as conn:
         yield ResearchMemory(
             ResearchCycle(conn, settings.data_dir / "research-cycles", run), archive)
@@ -67,8 +67,7 @@ def show(run: str = typer.Option(..., "--run")) -> None:
     """Read and verify retained public evidence, including after the worker is removed."""
     settings = get_settings()
     payload = read_retained_research(
-        run, database=settings.db_path, data_dir=settings.data_dir,
-        tracking_uri=settings.mlflow_tracking_uri, tracking_backend=settings.tracking_backend)
+        run, database=settings.db_path, data_dir=settings.data_dir)
     emit(ok(payload))
 
 
@@ -104,5 +103,29 @@ def prompt_context() -> None:
             "scorecard": read_campaign_scorecard(settings.db_path)}
     snapshot = capture_public_memory(
         menu, cycle_directory=settings.data_dir / "research-cycles",
-        tracking_uri=settings.mlflow_tracking_uri, tracking_backend=settings.tracking_backend)
+        archive_root=research_archive_root(settings.data_dir))
     emit(ok({"public_research_memory": snapshot}))
+
+
+@memory_app.command("migrate-archive")
+@json_errors
+def migrate_archive(
+    mlflow_db: Path = typer.Option(..., "--mlflow-db", exists=True, dir_okay=False,
+                                   help="Legacy MLflow SQLite store, e.g. mlruns.db."),
+    dry_run: bool = typer.Option(False, "--dry-run"),
+    artifacts_root: Path = typer.Option(
+        None, "--artifacts-root", exists=True, file_okay=False,
+        help="Relocated MLflow artifact root (a copied or restored store)."),
+) -> None:
+    """Copy legacy MLflow-archived cycles into the hash-verified file archive.
+
+    Reads the MLflow store read-only without the MLflow package, verifies every artifact's
+    SHA-256 against its run tag, and writes each cycle once. Idempotent; never modifies or
+    deletes the MLflow store. Exits non-zero if any run failed verification.
+    """
+    archive = LocalResearchArchive(research_archive_root(get_settings().data_dir))
+    report = archive.import_legacy_mlflow(mlflow_db, dry_run=dry_run,
+                                          artifacts_root=artifacts_root)
+    emit(ok(report) if report["failed"] == 0 else {"ok": False, **report})
+    if report["failed"]:
+        raise typer.Exit(1)

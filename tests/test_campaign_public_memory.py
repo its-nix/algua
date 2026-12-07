@@ -61,8 +61,8 @@ assert not any(k.startswith(('ALGUA_', 'OPENAI_', 'ANTHROPIC_')) for k in os.env
 """
     suffix = """
 import json
-from mlflow.telemetry import get_telemetry_client
-assert get_telemetry_client() is None, 'local archive reader enabled usage telemetry'
+assert not any(n == 'mlflow' or n.startswith('mlflow.') for n in sys.modules), (
+    'local archive reader imported MLflow (and with it usage telemetry)')
 sys.stderr.write(json.dumps({'definition_imports': sorted(n for n in sys.modules
     if n.startswith(('algua.config', 'algua.strategies', 'algua.models')))}))
 """
@@ -91,7 +91,7 @@ sys.stderr.write(json.dumps({'definition_imports': sorted(n for n in sys.modules
     assert memory.cleanup_allowed(worker)
     shutil.rmtree(worker)
     snapshot = capture_public_memory(menu, cycle_directory=cycle.directory,
-        tracking_uri=archive.tracking_uri, tracking_backend="mlflow-sqlite")
+        archive_root=archive.root)
     assert snapshot["authority"] == "none" and snapshot["association"] == "cycle_only"
     assert snapshot["evidence_mode"] == "UNVERIFIED_WORKER"
     assert snapshot["observations"][0]["metrics"]["total_return_is"] == -0.3
@@ -103,7 +103,7 @@ sys.stderr.write(json.dumps({'definition_imports': sorted(n for n in sys.modules
     assert snapshot["coverage"]["included_observations"] == 4
     assert menu == before and list(authority.iterdump()) == authority_before
     assert capture_public_memory(menu, cycle_directory=cycle.directory,
-        tracking_uri=archive.tracking_uri, tracking_backend="mlflow-sqlite",
+        archive_root=archive.root,
         phase="revalidate") == snapshot
 
 
@@ -162,14 +162,13 @@ def test_old_protocol_actual_archive_roundtrip_keeps_original_selection(memory_c
     cycles, coverage = select_cycles(menu, protocol="relevant_attempts_desc/v1")
     request = {"schema_version": "campaign-public-memory-request/v1", "phase": "capture",
         "database": menu["request"]["database"], "cycle_directory": str(cycle.directory),
-        "tracking_uri": archive.tracking_uri, "tracking_backend": "mlflow-sqlite",
+        "archive_root": str(archive.root),
         "cutoff": 1, "cycles": cycles, "coverage": coverage}
     old = read_batch(request)  # Existing requests without a protocol field keep their old meaning.
     assert old["selection_protocol"] == "relevant_attempts_desc/v1"
     menu["request"]["context"]["public_research_memory"] = old
     before = list(authority.iterdump())
-    assert revalidate_memory_context(cycle, menu, tracking_uri=archive.tracking_uri,
-                                     tracking_backend="mlflow-sqlite") == old
+    assert revalidate_memory_context(cycle, menu, archive_root=archive.root) == old
     assert list(authority.iterdump()) == before
 
 
@@ -184,15 +183,75 @@ def test_conflict_in_unselected_cycle_is_not_hidden():
 
 @pytest.mark.parametrize("run_id", ["Legacy_Run-42", "Run_α", "Legacy_Run-42\n"])
 def test_installed_legacy_run_ids_are_not_narrowed_by_context_parser(run_id):
-    from mlflow.utils.validation import _validate_run_id
-
     from algua.operator.campaign_memory import select_cycles
+    from algua.tracking.research_archive import valid_run_id
 
-    _validate_run_id(run_id)
+    assert valid_run_id(run_id)  # the pinned legacy MLflow run-id vocabulary
     reference = f"mlflow:{run_id}/public-evidence.json#sha256={'b' * 64}"
     selected, _ = select_cycles(_selection_menu(
         [_attempt(1, "legacy-cycle", reference)], [["idea_attempts:1"]]))
     assert selected[0]["evidence_ref"] == reference
+
+
+@pytest.mark.parametrize("reference, valid", [
+    (f"archive:cycle-new/public-evidence.json#sha256={'b' * 64}", True),
+    (f"mlflow:{'a' * 32}/public-evidence.json#sha256={'b' * 64}", True),
+    (f"archive:../escape/public-evidence.json#sha256={'b' * 64}", False),
+    (f"archive:cycle/new/public-evidence.json#sha256={'b' * 64}", False),
+    (f"mlflow:legacy/run/public-evidence.json#sha256={'b' * 64}", False),
+    (f"archive:cycle-new/public-evidence.json#sha256={'B' * 64}", False),
+    ("legacy:report", None),
+])
+def test_archive_and_legacy_mlflow_references_share_one_selection_rule(reference, valid):
+    from algua.operator.campaign_memory import select_cycles
+    from algua.operator.campaign_memory_schema import memory_reference
+
+    assert (memory_reference(reference) is not None) is bool(valid)
+    menu = _selection_menu([_attempt(1, "cycle-new", reference)], [["idea_attempts:1"]])
+    if valid is False:
+        with pytest.raises(ValueError, match="receipt_invalid"):
+            select_cycles(menu)
+        return
+    selected, coverage = select_cycles(menu)
+    if valid:
+        assert selected[0]["evidence_ref"] == reference
+    else:  # not a retained-archive reference at all: counted as having no receipt
+        assert selected == [] and coverage["cycles_without_receipt"] == 1
+
+
+def test_legacy_v1_checkpoint_and_mlflow_evidence_ref_still_feed_campaign_memory(memory_case):
+    """Checkpoints/evidence_ref are immutable: a pre-migration v1 cycle reads by cycle + digest."""
+    from algua.operator.campaign_memory import capture_public_memory, select_cycles
+
+    authority, cycle, worker, source, archive, memory = memory_case
+    _explore(source)
+    receipt = memory.capture(worker, worker_exit=0, source_commit="b" * 40)
+    run_id = "Legacy_Run-42"
+    legacy = {"schema_version": "research-memory-receipt/v1",
+              "research_cycle_id": receipt["research_cycle_id"],
+              "tracking_uri": "sqlite:////legacy/mlruns.db", "run_id": run_id,
+              "sha256": receipt["sha256"],
+              "reference": f"mlflow:{run_id}/public-evidence.json#sha256={receipt['sha256']}"}
+    metadata = json.loads(cycle.path.read_text())
+    metadata["research_memory"]["receipt"] = legacy
+    cycle.path.write_text(json.dumps(metadata))
+    _finish(cycle, worker, legacy)
+    assert authority.execute("SELECT evidence_ref FROM idea_attempts").fetchone()[0] == (
+        legacy["reference"])
+    menu = _next_menu(authority, cycle)
+    cycles, _ = select_cycles(menu)
+    assert [c["evidence_ref"] for c in cycles] == [legacy["reference"]]
+    assert memory.cleanup_allowed(worker)
+    shutil.rmtree(worker)
+    snapshot = capture_public_memory(menu, cycle_directory=cycle.directory,
+                                     archive_root=archive.root)
+    assert snapshot["observations"][0]["metrics"]["total_return_is"] == -0.3
+    assert snapshot["receipts"][0]["attempt_evidence_ids"] == ["idea_attempts:1"]
+    assert capture_public_memory(menu, cycle_directory=cycle.directory,
+                                 archive_root=archive.root, phase="revalidate") == snapshot
+    (archive.root / cycle.cycle_id / "public-evidence.json").write_text("{}")
+    with pytest.raises(ValueError, match="artifact_integrity_mismatch"):
+        capture_public_memory(menu, cycle_directory=cycle.directory, archive_root=archive.root)
 
 
 def test_missing_and_legacy_references_do_not_backfill_beyond_window():
@@ -229,7 +288,7 @@ def test_full_public_payload_validation_refuses_private_or_malformed_vocabulary(
         project_snapshot([{"receipt": receipt, "payload": payload}],
                          coverage={"candidate_attempts_considered": 1, "candidate_cycles": 1,
                                    "cycles_without_receipt": 0}, cutoff=1,
-                         tracking_uri=archive.tracking_uri)
+                         archive_root=str(archive.root))
 
 
 def test_whole_input_four_kib_and_omission_precedence(memory_case):
@@ -250,7 +309,7 @@ def test_whole_input_four_kib_and_omission_precedence(memory_case):
                                truncated_sweeps=[])
     view = project_snapshot([{"receipt": receipt, "payload": payload}],
         coverage={"candidate_attempts_considered": 1, "candidate_cycles": 1,
-                  "cycles_without_receipt": 0}, cutoff=1, tracking_uri=archive.tracking_uri)
+                  "cycles_without_receipt": 0}, cutoff=1, archive_root=str(archive.root))
     coverage = view["coverage"]
     assert coverage["omitted_for_input_bytes"] == 1
     assert coverage["omitted_for_count"] == 5
@@ -279,7 +338,7 @@ def test_caller_rejects_late_false_timeout_result(memory_case, monkeypatch):
     monkeypatch.setattr(module, "_run_contained", late)
     with pytest.raises(ValueError, match="read_deadline_exceeded"):
         module.capture_public_memory(menu, cycle_directory=cycle.directory,
-            tracking_uri=archive.tracking_uri, tracking_backend="mlflow-sqlite")
+            archive_root=archive.root)
 
 
 def test_caller_rejects_deadline_reached_during_schema_validation(memory_case, monkeypatch):
@@ -295,7 +354,7 @@ def test_caller_rejects_deadline_reached_during_schema_validation(memory_case, m
     monkeypatch.setattr(module, "_wire", lambda raw: {})
     with pytest.raises(ValueError, match="read_deadline_exceeded"):
         module.capture_public_memory(menu, cycle_directory=cycle.directory,
-            tracking_uri=archive.tracking_uri, tracking_backend="mlflow-sqlite")
+            archive_root=archive.root)
 
 
 def test_deadline_dominates_schema_failure_after_validation_crosses_deadline(
@@ -317,8 +376,7 @@ def test_deadline_dominates_schema_failure_after_validation_crosses_deadline(
     monkeypatch.setattr(module, "_wire", expired_validation)
     with pytest.raises(ValueError, match="read_deadline_exceeded"):
         module.capture_public_memory(_next_menu(authority, cycle),
-            cycle_directory=cycle.directory, tracking_uri=archive.tracking_uri,
-            tracking_backend="mlflow-sqlite")
+            cycle_directory=cycle.directory, archive_root=archive.root)
 
 
 def test_two_actual_cycles_release_full_payload_before_opening_the_next(memory_case, monkeypatch):
@@ -363,7 +421,7 @@ def test_two_actual_cycles_release_full_payload_before_opening_the_next(memory_c
     shutil.rmtree(worker)
     shutil.rmtree(worker2)
     expected = capture_public_memory(menu, cycle_directory=first.directory,
-        tracking_uri=archive.tracking_uri, tracking_backend="mlflow-sqlite")
+        archive_root=archive.root)
 
     class OwnedPayload(dict):
         pass
@@ -389,7 +447,7 @@ def test_two_actual_cycles_release_full_payload_before_opening_the_next(memory_c
     actual = read_batch({"schema_version": "campaign-public-memory-request/v1", "phase": "capture",
         "selection_protocol": "recent_completed_comparisons_first/v1",
         "database": menu["request"]["database"], "cycle_directory": str(first.directory),
-        "tracking_uri": archive.tracking_uri, "tracking_backend": "mlflow-sqlite", "cutoff": 2,
+        "archive_root": str(archive.root), "cutoff": 2,
         "cycles": cycles, "coverage": coverage})
     gc.collect()
     assert all(ref() is None for ref in references)
@@ -412,7 +470,7 @@ def test_valid_producer_large_model_version_and_signed_seed_roundtrip(memory_cas
     receipt = memory.capture(worker, worker_exit=0, source_commit="b" * 40)
     snapshot = project_snapshot([{"receipt": receipt, "payload": memory.read()}],
         coverage={"candidate_attempts_considered": 1, "candidate_cycles": 1,
-                  "cycles_without_receipt": 0}, cutoff=1, tracking_uri=archive.tracking_uri)
+                  "cycles_without_receipt": 0}, cutoff=1, archive_root=str(archive.root))
     assert snapshot["observations"][0]["model_refs"] == pins
     assert snapshot["observations"][0]["provenance"]["seed"] == seed
 
@@ -429,7 +487,7 @@ def test_projection_preserves_public_model_pins_without_resolution(memory_case):
     payload["evaluations"][0]["model_refs"] = pins
     snapshot = project_snapshot([{"receipt": receipt, "payload": payload}],
         coverage={"candidate_attempts_considered": 1, "candidate_cycles": 1,
-                  "cycles_without_receipt": 0}, cutoff=1, tracking_uri=archive.tracking_uri)
+                  "cycles_without_receipt": 0}, cutoff=1, archive_root=str(archive.root))
     assert snapshot["observations"][0]["model_refs"] == pins
 
 
@@ -443,7 +501,7 @@ def test_pure_stored_snapshot_validator_refuses_edits(memory_case, fault):
     receipt = memory.capture(worker, worker_exit=0, source_commit="b" * 40)
     snapshot = project_snapshot([{"receipt": receipt, "payload": memory.read()}],
         coverage={"candidate_attempts_considered": 1, "candidate_cycles": 1,
-                  "cycles_without_receipt": 0}, cutoff=1, tracking_uri=archive.tracking_uri)
+                  "cycles_without_receipt": 0}, cutoff=1, archive_root=str(archive.root))
     detached = validate_public_memory_snapshot(snapshot)
     assert detached == snapshot and detached is not snapshot
     if fault == "extra":

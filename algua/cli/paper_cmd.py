@@ -108,7 +108,6 @@ from algua.registry.frozen_runtime import (
 )
 from algua.registry.gating import load_gated_strategy
 from algua.registry.intake import run_intake
-from algua.registry.kb_sync import sync_admitted, sync_kb_doc
 from algua.registry.paper_runtime import still_paper_allocated as _still_paper_allocated
 from algua.registry.promote_run import promote_task
 from algua.registry.repository import StrategyNotFound
@@ -345,7 +344,7 @@ def intake(
     equity = float(_alpaca_broker_from_settings().account().equity)  # broker read BEFORE any txn
     with registry_conn() as conn:
         payload = run_intake(conn, equity=equity, max_concurrent=max_concurrent, actor=actor_enum)
-    emit(ok(sync_admitted(payload)))
+    emit(ok(payload))
 
 
 @paper_app.command('allocate')
@@ -563,12 +562,12 @@ def merge_back(
                 return SqliteStrategyRepository(conn).gate_exists_by_token(strategy, attempt_token)
 
         def intake() -> dict:
-            # Paper equity is read READ-ONLY before the txn (no trading); the doc sync runs after.
+            # Paper equity is read READ-ONLY before the txn (no trading).
             equity = float(_alpaca_broker_from_settings().account().equity)
             with registry_conn() as conn:
                 result = run_intake(conn, equity=equity, max_concurrent=max_concurrent,
                                     actor=actor_enum)
-            return sync_admitted(result)
+            return result
 
         def target_allocated(name: str) -> bool:
             # Did intake allocate THIS strategy (now paper WITH an active allocation)? FIFO intake
@@ -1219,9 +1218,6 @@ def promote(
         "n_concurrent_forward": outcome.assembled.n_concurrent_forward,
         "n_prior_forward_looks": outcome.assembled.n_prior_forward_looks,
     }
-    # Re-sync the kb doc to the (possibly) new stage (#331): best-effort, out-of-transaction —
-    # the `with registry_conn()` block above has already committed and closed.
-    sync_kb_doc(name)
     # Pass mirrors research_cmd.promote's success envelope; a fail still emits the full
     # decision payload (the evaluation row was recorded) but carries the repo-wide exit-1
     # discriminator ("ok": false, see cli._common.ok) and exits non-zero.

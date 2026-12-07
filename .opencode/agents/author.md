@@ -34,7 +34,7 @@ something else — the caller records that as `run_error`, which is a true and u
 
 Follow the `author-a-strategy` skill precisely:
 - Scaffold with `uv run algua strategy new <name> --family <slug>` first (creates the module and
-  the KB doc). The file lands at `algua/strategies/<family>/<name>.py`. Never edit or overwrite an
+  registers it). The file lands at `algua/strategies/<family>/<name>.py`. Never edit or overwrite an
   existing strategy file (especially algua/strategies/momentum/cross_sectional_momentum.py).
 - The default module exposes `CONFIG` and a pure, cross-sectional `signal(view, params)` returning
   scores. Named construction policies turn scores into weights; do not author `target_weights`.

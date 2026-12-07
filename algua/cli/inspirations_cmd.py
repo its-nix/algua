@@ -1,6 +1,8 @@
-"""`research inspirations` — the vault-side CLI over `algua.knowledge.inspirations` (spec
-2026-09-08 §4/§5). Thin typer wrappers: all validation/IO lives in the knowledge module; this
-module only parses flags, resolves the categories file, and shapes the JSON envelope.
+"""`research inspirations` — the CLI over the registry `inspirations` queue (spec 2026-09-08
+§4/§5; table since v55). Thin typer wrappers: note validation lives in
+`algua.knowledge.inspirations`, storage in `algua.registry.inspirations`; this module only parses
+flags, resolves the categories file, and shapes the JSON envelope. The vault's `inspirations/`
+folder keeps only the sources registry (`_sources.yaml`, `propose` / `write-yield`).
 """
 
 from __future__ import annotations
@@ -17,23 +19,24 @@ from algua.cli.app import emit
 from algua.cli.errors import json_errors
 from algua.config.settings import get_settings
 from algua.knowledge.inspirations import (
+    NOTE_STATUSES,
     SOURCE_KINDS,
-    accept_new_notes,
-    list_notes,
-    mark_exhausted,
-    mark_used,
+    inspirations_dir,
     parse_note,
 )
 from algua.knowledge.sources_registry import SourcesRegistry
 from algua.operator.research_profile import load_research_profile
 from algua.operator.source_recipe import assess_recipe
 from algua.primitives.timeparse import now_iso
+from algua.registry.db import registry_conn
+from algua.registry.inspirations import InspirationRepository, accept_staged
+from algua.registry.inspirations_transfer import export_notes, import_vault
 from algua.research.categories import categories_file_default, load_categories
 from algua.tracking.bounded_local_read import read_local_file
 
 inspirations_app = typer.Typer(
-    help="Inspirations vault domain: accept forage notes, browse them, mark them leapt/exhausted, "
-         "and curate the sources registry.",
+    help="Inspirations queue (registry): accept forage notes, browse/export them, mark them "
+         "leapt/exhausted, import pre-v55 vault notes, and curate the sources registry.",
     no_args_is_help=True,
 )
 
@@ -64,15 +67,16 @@ def accept(
     seen_file: Path = typer.Option(
         None, "--seen-file", help="default: <data_dir>/inspirations-seen.jsonl"),
 ) -> None:
-    """Trusted acceptance of what a forage agent staged: validate, copy into the vault, and
+    """Trusted acceptance of what a forage agent staged: validate, insert into the registry, and
     record the source URL as seen. Never touches a note the forage agent didn't stage this run."""
     settings = get_settings()
     categories = _categories(categories_file)
     seen_path = seen_file if seen_file is not None else (
         settings.data_dir / "inspirations-seen.jsonl")
-    result = accept_new_notes(
-        staged_dir=from_dir, settings=settings, seen_path=seen_path, categories=categories,
-        run_stamp=run, max_notes=max_notes)
+    with registry_conn() as conn:
+        result = accept_staged(
+            InspirationRepository(conn), staged_dir=from_dir, seen_path=seen_path,
+            categories=categories, run_stamp=run, max_notes=max_notes)
     try:
         profile = load_research_profile(settings.data_dir)
     except Exception:
@@ -114,15 +118,16 @@ def list_cmd(
 
     `--exclude-status exhausted` is what the leap driver reads: a `used` note may still hold
     another hypothesis, so leaping only from `fresh` starved leap of material after one pass."""
-    settings = get_settings()
     if status is not None and exclude_status is not None and status == exclude_status:
         raise ValueError(
             f"--status {status} and --exclude-status {exclude_status} contradict each other")
     if found_since is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", found_since):
         raise ValueError(f"--found-since {found_since!r} must be YYYY-MM-DD")
     whole = rare_first or found_since is not None  # filter/sort BEFORE applying the limit
-    notes = list_notes(settings, status=status, exclude_status=exclude_status,
-                       limit=None if whole else limit, source_kind=source_kind)
+    with registry_conn() as conn:
+        notes = InspirationRepository(conn).list(
+            status=status, exclude_status=exclude_status, limit=None if whole else limit,
+            source_kind=source_kind)
     if found_since is not None:
         notes = [n for n in notes if str(n.get("found_at") or "")[:10] >= found_since]
     if rare_first:
@@ -140,9 +145,10 @@ def mark_used_cmd(
     inspiration_id: str = typer.Argument(..., metavar="ID"),
     idea: int = typer.Option(..., "--idea", help="idea id this note leapt into"),
 ) -> None:
-    """Trusted leap-driver edit: append the idea id to `leaps` and flip fresh -> used."""
-    settings = get_settings()
-    fm = mark_used(settings, inspiration_id, idea_id=idea)
+    """Trusted leap-driver edit: flip fresh -> used. The idea must already be linked to the note
+    (`leaps` is derived from the idea pool's inspiration links)."""
+    with registry_conn() as conn:
+        fm = InspirationRepository(conn).mark_used(inspiration_id, idea_id=idea)
     emit(ok(fm))
 
 
@@ -150,9 +156,44 @@ def mark_used_cmd(
 @json_errors
 def mark_exhausted_cmd(inspiration_id: str = typer.Argument(..., metavar="ID")) -> None:
     """Trusted leap-driver edit: flip status -> exhausted (no more leaps to try)."""
-    settings = get_settings()
-    fm = mark_exhausted(settings, inspiration_id)
+    with registry_conn() as conn:
+        fm = InspirationRepository(conn).mark_exhausted(inspiration_id)
     emit(ok(fm))
+
+
+def _status_option(value: str | None) -> str | None:
+    if value is not None and value not in NOTE_STATUSES:
+        raise ValueError(f"invalid status {value!r}: must be one of {sorted(NOTE_STATUSES)}")
+    return value
+
+
+@inspirations_app.command("export")
+@json_errors
+def export_cmd(
+    directory: Path = typer.Option(..., "--dir", file_okay=False, help="destination folder"),
+    exclude_status: str = typer.Option(
+        None, "--exclude-status", help="skip notes with this status (e.g. exhausted)"),
+) -> None:
+    """Render notes as `<dir>/<id>.md` — a read-only scratch copy (e.g. for the leap agent)."""
+    with registry_conn() as conn:
+        written = export_notes(InspirationRepository(conn), directory,
+                               exclude_status=_status_option(exclude_status))
+    emit(ok({"directory": str(directory), "exported": written}))
+
+
+@inspirations_app.command("import-vault")
+@json_errors
+def import_vault_cmd(
+    directory: Path = typer.Option(
+        None, "--dir", file_okay=False, help="default: <knowledge_dir>/inspirations"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="report only; write nothing"),
+) -> None:
+    """One-shot, idempotent import of pre-v55 vault notes. Never edits/deletes a vault file or
+    overwrites a row: differing content is reported as `conflict`."""
+    source = directory if directory is not None else inspirations_dir(get_settings())
+    with registry_conn() as conn:
+        result = import_vault(InspirationRepository(conn), source, dry_run=dry_run)
+    emit(ok(result))
 
 
 @inspirations_app.command("propose")

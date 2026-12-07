@@ -40,7 +40,7 @@ sibling all no-op cleanly.
   research runs), but only when the idea pool is below its refill trigger. See "Ideation engine
   (forage + leap)" below.
 - `algua-forage.{service,timer}` — hourly bounded checks at `:05` for web-search inspiration
-  foraging into `algua-kb/inspirations/`. The trusted driver admits empty-pool refill or 03:00 UTC
+  foraging into the registry `inspirations` queue. The trusted driver admits empty-pool refill or 03:00 UTC
   refresh launches, at most twice/day and at least two hours apart; idle checks do not launch agents.
   See "Ideation engine (forage + leap)" below.
 
@@ -548,8 +548,8 @@ staggered grid, each on its own cadence, all kept off the **paper tick's** minut
 | unit | schedule | does |
 |---|---|---|
 | `algua-research.timer` | every 6h at `:00` | claims ideas from the pool, authors/backtests/gates them |
-| `algua-leap.timer` | every 2h at `:30`, between research runs | inspirations → structured hypotheses, but only when `research idea depth` is below its refill trigger AND the vault still holds a non-exhausted note (either gate exits fast, no worktree) |
-| `algua-forage.timer` | hourly at `:05` | bounded refill/03:00 UTC refresh checks; actual admitted launches forage inspirations under `algua-kb/inspirations/` |
+| `algua-leap.timer` | every 2h at `:30`, between research runs | inspirations → structured hypotheses, but only when `research idea depth` is below its refill trigger AND the registry queue still holds a non-exhausted note (either gate exits fast, no worktree) |
+| `algua-forage.timer` | hourly at `:05` | bounded refill/03:00 UTC refresh checks; actual admitted launches forage inspirations into the registry `inspirations` table |
 
 `algua-leap.timer` **shares the merge-back drainer's `:30` minute**, and that is deliberate: leap
 takes no `operator.lock` — only the drainer and the paper tick contend for that. Leap, forage and
@@ -571,6 +571,13 @@ drivers validate and perform authoritative writes after the agent exits: forage 
 leap imports hypotheses and records critic outcomes, and research records claims/outcomes and
 queues eligible merge-backs. Verify the actual sandbox mode and deployment permissions before
 relying on containment.
+
+**Inspiration notes.** Since schema v55 the notes live in the registry `inspirations` table, not in
+the vault; leap renders its scratch copy with `research inspirations export`. A host upgraded from
+an earlier version imports its existing vault notes ONCE with
+`uv run algua research inspirations import-vault --dry-run`, then without `--dry-run` (idempotent;
+statuses preserved; a differing row is reported as `conflict`, never overwritten; vault files are
+left untouched).
 
 **The vault's sources registry.** `algua-kb/inspirations/` is runtime state and git-ignored; the tracked
 artifact is the SEED at `deploy/kb/inspirations/_sources.yaml`, which `install-user-units.sh` (and

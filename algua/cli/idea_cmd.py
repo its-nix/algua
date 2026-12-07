@@ -15,6 +15,7 @@ from algua.data.capabilities import (
     supported_horizons,
     supported_markets,
 )
+from algua.registry import knowledge_search
 from algua.registry.db import registry_conn
 from algua.registry.ideas import IdeaRepository
 from algua.registry.store import SqliteStrategyRepository
@@ -148,12 +149,21 @@ def dedup_check(
     hypothesis: str = typer.Option(..., "--hypothesis"),
     family: str = typer.Option(None, "--family"),
 ) -> None:
-    """Preflight a candidate against the pool; no write. Reports collisions (incl. refuted)."""
+    """Preflight a candidate against the pool; no write. Reports collisions (incl. refuted).
+
+    ``collisions`` is the binding duplicate check (signature Jaccard within comparable families).
+    ``related_knowledge`` is an ADVISORY full-text retrieval over prior failures, findings and
+    gate verdicts: a re-run of substantially equivalent research must explain what changed.
+    """
     with registry_conn() as conn:
         collisions = IdeaRepository(conn).find_collisions(
             title=title, hypothesis=hypothesis, family=family)
+        related = knowledge_search.search(
+            conn, f"{title} {hypothesis}", limit=8,
+            kinds={"negative_result", "finding", "report", "gate", "attempt"})
     emit(ok({"is_novel": not collisions,
-             "collisions": [collision_json(c) for c in collisions]}))
+             "collisions": [collision_json(c) for c in collisions],
+             "related_knowledge": related}))
 
 
 @idea_app.command("set-status")

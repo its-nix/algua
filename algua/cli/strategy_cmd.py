@@ -12,18 +12,16 @@ from algua.cli.errors import json_errors
 from algua.config.settings import get_settings
 from algua.contracts.registry_metadata import Author, HypothesisStatus
 from algua.knowledge.sync import (
-    family_doc_path,
     generate_indexes,
-    strategy_doc_path,
     strategy_family,
     sync_all,
     sync_family_doc,
     sync_strategy_doc,
 )
-from algua.knowledge.templates import scaffold_family_doc, scaffold_strategy_doc
 from algua.registry.db import registry_conn
 from algua.registry.repository import StrategyNotFound, kb_metadata
 from algua.registry.store import SqliteStrategyRepository
+from algua.registry.strategy_doc_metrics import latest_public_run_metrics
 from algua.strategies.loader import list_strategies
 
 strategy_app = typer.Typer(help="Author and list strategies", no_args_is_help=True)
@@ -97,7 +95,9 @@ def new(
     ),
     description: str = typer.Option(None, "--description"),
 ) -> None:
-    """Scaffold a new strategy module + kb doc AND register it (registry owns the metadata)."""
+    """Scaffold a new strategy module AND register it (the registry owns the metadata).
+
+    No vault doc is written; ``strategy doc`` is the optional Obsidian export."""
     # --- preflight: validate everything before any write ---
     if not name.isidentifier() or keyword.iskeyword(name) or name.startswith("_"):
         raise ValueError(
@@ -113,12 +113,8 @@ def new(
     path = (
         Path(__file__).parent.parent / "strategies" / family_package_dir(family) / f"{name}.py"
     )
-    settings = get_settings()
-    doc_path = strategy_doc_path(settings, name)
     if path.exists():
         raise ValueError(f"strategy already exists: {path}")
-    if doc_path.exists():
-        raise ValueError(f"strategy doc already exists: {doc_path}")
     with registry_conn() as conn:
         repo = SqliteStrategyRepository(conn)
         try:
@@ -137,8 +133,6 @@ def new(
             description=description,
         )
         # --- scaffold; roll the registration back on any failure ---
-        fam_path: Path = family_doc_path(settings, family) if family else Path("/dev/null")
-        fam_created = False
         # Track whether THIS call introduces the family package dir / its __init__.py, so rollback
         # can remove them — a failed scaffold must not leave an empty family package in the tree.
         pkg_dir = path.parent
@@ -151,25 +145,10 @@ def new(
                 init_py.write_text("")
                 init_created = True
             path.write_text(_TEMPLATE.format(name=name))
-            doc_path.parent.mkdir(parents=True, exist_ok=True)
-            doc_path.write_text(
-                scaffold_strategy_doc(name, family=family, derived_from=derived_from)
-            )
-            family_doc: str | None = None
-            if family:
-                fam_path.parent.mkdir(parents=True, exist_ok=True)
-                if not fam_path.exists():
-                    fam_path.write_text(scaffold_family_doc(family))
-                    fam_created = True
-                family_doc = str(fam_path)
-            sync_strategy_doc(settings, name, stage=rec.stage.value, metadata=kb_metadata(rec))
         except Exception as exc:
             repo.delete(name)
             # best-effort: remove half-written files so a retry isn't blocked
             path.unlink(missing_ok=True)
-            doc_path.unlink(missing_ok=True)
-            if fam_created:
-                fam_path.unlink(missing_ok=True)
             # Remove a family package this call introduced — but ONLY if no OTHER strategy module
             # appeared in the meantime (e.g. a concurrent `strategy new` into the same fresh
             # family). Guard the __init__ unlink on the same "no other strategy" condition so we
@@ -185,7 +164,7 @@ def new(
                 if not pkg_existed and pkg_dir.exists() and not any(pkg_dir.iterdir()):
                     pkg_dir.rmdir()
             raise ValueError(f"scaffold failed for {name!r}: {exc}") from exc
-    emit(ok({"name": name, "path": str(path), "doc": str(doc_path), "family_doc": family_doc}))
+    emit(ok({"name": name, "path": str(path), "stage": rec.stage.value}))
 
 
 @strategy_app.command("doc")
@@ -194,21 +173,25 @@ def doc(
     name: str = typer.Argument(None, help="strategy to sync; omit (or --all) for all"),
     all_: bool = typer.Option(False, "--all", help="sync every strategy + family doc"),
 ) -> None:
-    """Regenerate the synced blocks of strategy/family docs + rebuild the indexes."""
+    """OPTIONAL Obsidian export: write strategy/family docs from the registry, then the indexes.
+
+    Nothing reads these docs back. Search the registry with ``research knowledge search``."""
     settings = get_settings()
-    # Read full records at the CLI seam; the knowledge layer stays registry-free.
+    # Read full records and metrics at the CLI seam; the knowledge layer stays registry-free.
     with registry_conn() as conn:
         recs = {rec.name: rec for rec in SqliteStrategyRepository(conn).list_strategies()}
+        metrics = {n: latest_public_run_metrics(conn, n) for n in recs}
     stages = {n: r.stage.value for n, r in recs.items()}
     if all_ or name is None:
-        summary = sync_all(settings, stages, metadata={n: kb_metadata(r) for n, r in recs.items()})
+        summary = sync_all(settings, stages, metadata={n: kb_metadata(r) for n, r in recs.items()},
+                           metrics=metrics)
     else:
         if name not in recs:
             raise ValueError(f"{name!r} is not registered; nothing to document")
         # scaffold=True: a registered strategy is entitled to a doc, and the factory registers
         # strategies without ever going through `strategy new` (see sync_strategy_doc).
         sync_strategy_doc(settings, name, stage=stages.get(name), metadata=kb_metadata(recs[name]),
-                          scaffold=True)
+                          metrics=metrics.get(name), scaffold=True)
         # Keep the family roster consistent with this strategy's freshly-synced stage.
         family = strategy_family(settings, name)
         if family:
