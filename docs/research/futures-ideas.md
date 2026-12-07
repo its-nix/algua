@@ -50,6 +50,10 @@ def rule(bars, ctx, p):
 ## How an idea is judged
 
 `algua futures idea-run` scores new or changed files. `algua futures idea-report` screens them.
+First, an **activity gate**: a rule must propose at least 40 entries on train sessions. That
+count uses no P&L, so it adds no selection bias. An idle rule is logged with its count, is not
+scored and does not count as a trial.
+
 A **candidate** passes every check:
 
 1. Train net dollars are positive.

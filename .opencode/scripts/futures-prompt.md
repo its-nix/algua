@@ -24,10 +24,15 @@ the worktree root. Then stop.
    - The driver automatically scores ±20% neighbours of every parameter.
    - Event dates that are published in advance may be hard-coded from public schedules: FOMC,
      CPI, NFP, quarterly option expiry. Cite the schedule.
-5. Check each file with `"$ALGUA_BIN" futures idea-check <id>`. It runs your rule on invented
+5. **Activity gate.** A rule must propose at least 40 entries across the roughly 1,100 train
+   sessions (about one day in 28) before it is scored. Below that it is logged as idle, not
+   scored, and does not count as a trial. You cannot see real data, so reason about how often
+   your condition occurs in MES (typical cash-session range is about 160 ticks), and avoid
+   stacking rare filters.
+6. Check each file with `"$ALGUA_BIN" futures idea-check <id>`. It runs your rule on invented
    sessions and validates its output. You cannot see real market data or any per-idea results
    beyond the summary below. Do not try to.
-6. Write `.idea-notes.md`, with one line per file: id, mechanism, and the result that would change
+7. Write `.idea-notes.md`, with one line per file: id, mechanism, and the result that would change
    our beliefs. Add any harness or data gap you hit, for example "needs overnight bars" or "needs
    an NQ/ES spread".
 

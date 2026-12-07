@@ -11,7 +11,7 @@ from algua.futures.intraday_ideas import Candidate
 
 def _idea(name="demo_break", stop=8):
     def rule(bars, ctx, p):
-        return [Candidate(60, 1, p["stop"], p["target"])]
+        return [Candidate(60, 1, p["stop"], p["target"])] * 2
 
     m = types.ModuleType(f"{idea_ledger.PACKAGE}.{name}")
     m.META = {"id": name, "family": "breakout", "mechanism": "m", "source": "s",
@@ -26,6 +26,7 @@ def ledger(tmp_path, monkeypatch):
     mods = {"demo_break": _idea()}
     monkeypatch.setattr(idea_ledger, "discover", lambda: mods)
     monkeypatch.setattr(idea_ledger, "_code_hash", lambda m: "h-" + str(m.META["params"]))
+    monkeypatch.setattr(idea_ledger, "MIN_TRAIN_SIGNALS", 40)
     train = idea_ledger._synthetic_sessions(30, date(2023, 9, 1))
     valid = idea_ledger._synthetic_sessions(10, date(2024, 1, 2))
     monkeypatch.setattr(continuation_real, "load_sessions",
@@ -82,3 +83,12 @@ def test_screen_requires_every_check():
     weak = idea_ledger.checks({"train": {**part, "daily_t_stat": 2.9},
                                "validation": {"net_usd": 1.0}}, 3.0)
     assert not weak["train_t_at_bar"]
+
+
+def test_idle_rule_is_not_scored_or_counted(ledger):
+    ledger["demo_break"].rule = lambda bars, ctx, p: []
+    out = idea_ledger.run(store=None)
+    assert out["scored"] == [] and out["inactive"] == {"demo_break": 0}
+    assert out["total_trials"] == idea_ledger.PRIOR_TRIALS
+    assert idea_ledger.report()["inactive"][0]["train_signals"] == 0
+    assert idea_ledger.run(store=None)["inactive"] == {}  # recorded once, not re-tried

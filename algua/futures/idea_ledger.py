@@ -26,13 +26,16 @@ from zoneinfo import ZoneInfo
 
 from algua.futures.continuation_real import SPLIT
 from algua.futures.intraday_ideas import Candidate
-from algua.futures.intraday_search import Context, evaluate_search, summarize
+from algua.futures.intraday_search import Context, contexts, evaluate_search, summarize
 from algua.futures.market import MarketSession, MESContract, MinuteBar
 
 PACKAGE = "algua.futures.ideas"
 # Hand-scored before the ledger: 56 intraday MES + 23 overnight MES + 9 gold (roadmap H4).
 PRIOR_TRIALS = 88
 ALPHA = 0.05
+# A rule must propose at least this many entries on train sessions before it is scored. Activity
+# uses no P&L, so gating on it adds no selection bias; an idle rule spends no counted trials.
+MIN_TRAIN_SIGNALS = 40
 CANDIDATE_CHECKS = (
     "train_net_positive",
     "train_t_at_bar",
@@ -57,6 +60,10 @@ def _db() -> sqlite3.Connection:
     con.execute(
         "create table if not exists trials (variant text primary key, idea text, family text, "
         "code_hash text, params text, is_base int, created text, result text, daily text)"
+    )
+    con.execute(
+        "create table if not exists inactive (variant text primary key, idea text, family text, "
+        "created text, train_signals int)"
     )
     return con
 
@@ -100,19 +107,32 @@ def run(store, only: list[str] | None = None) -> dict[str, Any]:
     modules = discover()
     con = _db()
     seen = {r[0] for r in con.execute("select variant from trials where is_base = 1")}
+    seen |= {r[0] for r in con.execute("select variant from inactive")}
     todo = [
         hid for hid, m in modules.items()
         if (not only or hid in only)
         and _variant(_code_hash(m), m.META["params"]) not in seen
     ]
     if not todo:
-        return {"scored": [], "total_trials": trial_count(con)}
+        return {"scored": [], "inactive": {}, "total_trials": trial_count(con)}
     sessions, skipped = load_sessions(store)
-    scored = []
+    ctx = contexts(sessions)
+    train_days = [d for d in sorted(sessions) if SPLIT.partition(d) == "train"]
+    scored, inactive = [], {}
     for hid in todo:
         m = modules[hid]
         params, code = m.META["params"], _code_hash(m)
         now = datetime.now(UTC).isoformat()
+        try:
+            signals = sum(len(m.rule(sessions[d], ctx[d], dict(params))) for d in train_days)
+        except Exception:  # noqa: BLE001 - scored below, where the error is recorded
+            signals = MIN_TRAIN_SIGNALS
+        if signals < MIN_TRAIN_SIGNALS:
+            con.execute("insert or replace into inactive values (?,?,?,?,?)",
+                        (_variant(code, params), hid, m.META["family"], now, signals))
+            con.commit()
+            inactive[hid] = signals
+            continue
         try:
             out = evaluate_search(
                 sessions, SPLIT, {hid: (m.rule, params, m.META["source"])}, keep_daily=True
@@ -135,7 +155,7 @@ def run(store, only: list[str] | None = None) -> dict[str, Any]:
             )
         con.commit()
         scored.append(hid)
-    return {"scored": scored, "sessions_loaded": len(sessions),
+    return {"scored": scored, "inactive": inactive, "sessions_loaded": len(sessions),
             "sessions_skipped": dict(skipped), "total_trials": trial_count(con)}
 
 
@@ -203,8 +223,12 @@ def report() -> dict[str, Any]:
             top = max(others, key=lambda k: abs(others[k]))
             idea["max_train_corr"] = {"with": top, "rho": others[top]}
     ideas.sort(key=lambda i: -(i.get("train_t") or -99))
+    idle = con.execute(
+        "select idea, family, train_signals from inactive order by created"
+    ).fetchall()
     return {
         "total_trials": total, "t_bar": bar, "ideas_scored": len(ideas),
+        "inactive": [{"id": i, "family": f, "train_signals": n} for i, f, n in idle],
         "candidates": [i for i in ideas if i["verdict"] == "candidate"],
         "ideas": ideas,
     }

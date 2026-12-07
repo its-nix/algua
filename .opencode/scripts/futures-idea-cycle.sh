@@ -108,6 +108,9 @@ for i in r["ideas"]:
     lines.append(f"- {i['id']} ({i['family']}): {fmt(i['train_net_usd'])}, {fmt(i['train_t'])}, "
                  f"{i['train_trades']}, {fmt(i['train_excess_over_control_usd'])}, "
                  f"{fmt(i['validation_net_usd'])}, {corr}, {', '.join(i['failed']) or 'none'}")
+if r.get("inactive"):
+    lines += ["", "Too idle to score (train entries proposed; the gate is 40). Not counted as trials:"]
+    lines += [f"- {i['id']} ({i['family']}): {i['train_signals']}" for i in r["inactive"]]
 text = open(tpl).read().replace("{{N}}", n).replace("{{FOCUS}}", focus)
 open(out, "w").write(text.replace("{{LEDGER}}", "\n".join(lines)))
 PY
