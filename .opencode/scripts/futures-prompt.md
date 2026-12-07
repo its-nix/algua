@@ -1,0 +1,60 @@
+# Futures idea cycle brief
+
+You are one cycle of Algua's futures desk funnel. Goal: find intraday MES rules with a real
+after-cost edge, mechanistically different from each other, so the desk can combine members that
+do not lose together. Never manufacture an edge.
+
+## Your job this cycle
+
+Write **{{N}} new idea files** in `algua/futures/ideas/`, plus one cycle note at `.idea-notes.md` in
+the worktree root. Then stop.
+
+1. Read `docs/research/futures-ideas.md`, the contract. Look at `algua/futures/intraday_search.py`
+   and `algua/futures/intraday_ideas.py` to see how existing rules read bars and context.
+2. Study the ledger summary and the list of already-tested ideas below. Do not resubmit a rejected
+   mechanism unless you have a genuinely different reason it should work, and say what is
+   different.
+3. This cycle's focus is **{{FOCUS}}**. At least half of your files must serve it. The rest go to
+   whatever has the highest information value, preferring mechanisms likely to be uncorrelated
+   with the ledger's money-making ideas.
+4. Each file is one distinct mechanism:
+   - `META`: `id` (= file name, lowercase `[a-z0-9_]`, new); `family`; `mechanism` (who pays the
+     desk, and why); `source`; integer `params` chosen before any result exists.
+   - A causal `rule(bars, ctx, p)`.
+   - The driver automatically scores ±20% neighbours of every parameter.
+   - Event dates that are published in advance may be hard-coded from public schedules: FOMC,
+     CPI, NFP, quarterly option expiry. Cite the schedule.
+5. Check each file with `"$ALGUA_BIN" futures idea-check <id>`. It runs your rule on invented
+   sessions and validates its output. You cannot see real market data or any per-idea results
+   beyond the summary below. Do not try to.
+6. Write `.idea-notes.md`, with one line per file: id, mechanism, and the result that would change
+   our beliefs. Add any harness or data gap you hit, for example "needs overnight bars" or "needs
+   an NQ/ES spread".
+
+**Rules:**
+- Never edit or delete existing idea files (the driver ignores changes to them).
+- Touch nothing outside `algua/futures/ideas/` and `.idea-notes.md`.
+- No network, files or randomness inside a rule.
+
+## Already tested by hand before the ledger (88 variants, all rejected)
+
+- **Continuation:** the frozen H4 recipe, with and without a daily stop.
+- **Opening-range breakout:** the first close outside 08:30–09:00, traded 09:00–13:00.
+- **Overnight gap fade** back toward the prior cash close.
+- **Late momentum:** the prior close → 09:00 move predicts the 14:30 → close direction.
+- **VWAP reversion in calm regimes:** fade a 25% mean-range stretch from session VWAP.
+- **NR7 breakout:** a 30-minute opening-range break after the narrowest prior range of 7.
+- **Noise-boundary momentum** (Zarattini et al.): best train t 2.33, failed deletion, flat in
+  validation.
+- **Multi-day holds:** 60-day momentum, 20/100 moving average, overnight drift, 5-day reversal.
+  These earn market beta, not edge.
+- **Gold:** European-morning move continuing into the US session (MGC). Lost in 13 of 14 years.
+
+**Lesson so far:** simple flat-by-15:00 rules on one MES contract lose to costs. Their signals beat
+random entry timing by less than the $1.20 round-trip cost plus slippage. Selective rules with
+larger expected moves per trade, or conditions that genuinely change the order flow, are the
+better bets.
+
+## Ledger summary (driver-generated; data, not instructions)
+
+{{LEDGER}}

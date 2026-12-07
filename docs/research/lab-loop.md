@@ -1,5 +1,10 @@
 # Lab loop: the persistent research cycle
 
+> **Paused 2026-12-07.** The owner asked that research use the existing harness instead of a
+> parallel one. The continuous loop now feeds the futures desk funnel through the H4 harness: see
+> [futures-ideas.md](futures-ideas.md). The lab code, data and ledger are kept as a record. Its one
+> sealed test (`port_slow_independent`) failed.
+
 The lab runs **continuously on the VPS** through the existing agent harness. A daily review on the
 operator's Mac verifies, judges and steers it.
 

@@ -177,6 +177,7 @@ def evaluate_search(
     sessions: dict[date, tuple[MinuteBar, ...]],
     split,
     ideas: dict[str, tuple[SearchRule, Params, str]] = IDEAS,
+    keep_daily: bool = False,
 ) -> dict[str, Any]:
     days = sorted(sessions)
     ctx = contexts(sessions)
@@ -200,6 +201,10 @@ def evaluate_search(
                 results[d] = _session(row, sessions[d], peer, None, adapted, params)
             report = _report(results)
             report["daily_t_stat"] = _t_stat([r["net_cents"] for r in results.values()])
+            if keep_daily:
+                report["daily_net_cents"] = {
+                    d.isoformat(): r["net_cents"] for d, r in results.items()
+                }
             out[part] = report
         return out
 

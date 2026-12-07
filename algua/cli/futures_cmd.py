@@ -200,3 +200,37 @@ def backtest_gold(
     from algua.futures.gold_research import run
 
     emit(ok(run(raw_dir)))
+
+
+@futures_app.command("idea-run")
+@json_errors
+def idea_run(
+    only: list[str] = typer.Option(None, "--only", help="Idea id (repeatable)."),
+) -> None:
+    """Score new or changed idea files in algua/futures/ideas/ (train/validation; sealed unread).
+
+    Every base and ±20% neighbour is counted in the idea ledger.
+    """
+    from algua.config.settings import get_settings
+    from algua.data.store import DataStore
+    from algua.futures.idea_ledger import run
+
+    emit(ok(run(DataStore(get_settings().data_dir), only)))
+
+
+@futures_app.command("idea-report")
+@json_errors
+def idea_report() -> None:
+    """Screen every scored idea at the global trial-count bar, with daily P&L correlations."""
+    from algua.futures.idea_ledger import report
+
+    emit(ok(report()))
+
+
+@futures_app.command("idea-check")
+@json_errors
+def idea_check(idea: str) -> None:
+    """Run one idea on invented sessions and validate its output (no licensed data, no P&L)."""
+    from algua.futures.idea_ledger import check
+
+    emit(ok(check(idea)))
