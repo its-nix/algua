@@ -17,7 +17,9 @@
 #
 # Env: ALGUA_DATA_DIR (private MES store), ALGUA_FUTURES_IDEA_DIR (ledger + loop state),
 # ALGUA_FUTURES_IDEAS (files per cycle, default 5), ALGUA_FUTURES_AGENT_TIMEOUT (default 30m),
-# ALGUA_FUTURES_UPSTREAM (default /home/algua/Projects/algua, the deployed main checkout), ALGUA_FUTURES_BACKOFF_MIN (default 60).
+# ALGUA_FUTURES_UPSTREAM (default /home/algua/Projects/algua, the deployed main checkout),
+# ALGUA_FUTURES_MODELS (space-separated provider/model fallback order; empty = opencode.json),
+# ALGUA_FUTURES_BACKOFF_MIN (default 60: how long a model that hit its usage limit is skipped).
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -36,8 +38,17 @@ log() { echo "futures-ideas: $*"; }
 
 exec 9>"$STATE/lock"
 flock -n 9 || { log "a cycle is already running"; exit 0; }
-if [ -f "$STATE/backoff_until" ] && [ "$(date +%s)" -lt "$(cat "$STATE/backoff_until")" ]; then
-  log "provider backoff until $(date -u -d "@$(cat "$STATE/backoff_until")" +%FT%TZ)"; exit 0
+# Model fallback: a model whose provider failed terminally (usage limit, auth) is skipped for
+# BACKOFF_MIN and the next one in ALGUA_FUTURES_MODELS runs instead. "-" means opencode.json.
+read -r -a MODELS <<<"${ALGUA_FUTURES_MODELS:--}"
+mkdir -p "$STATE/backoff"
+rm -f "$STATE/backoff_until"  # the single-provider backoff this replaces
+backoff_file() { echo "$STATE/backoff/$(tr -c 'A-Za-z0-9._-' '_' <<<"$1")"; }
+available() { local f; f="$(backoff_file "$1")"; [ ! -f "$f" ] || [ "$(date +%s)" -ge "$(cat "$f")" ]; }
+READY=()
+for m in "${MODELS[@]}"; do available "$m" && READY+=("$m"); done
+if [ "${#READY[@]}" -eq 0 ]; then
+  log "every model is backing off (${MODELS[*]})"; exit 0
 fi
 
 # 1. Harness updates. A conflict leaves the local branch as it was; the cycle still runs.
@@ -123,13 +134,26 @@ export ALGUA_RUFF="$REPO/.venv/bin/ruff"  # `uv run ruff` cannot spawn inside th
 export ALGUA_AGENT_HIDE="$ALGUA_DATA_DIR:$ALGUA_FUTURES_IDEA_DIR"
 export PYTHONPATH="$RUN"  # idea-check imports the worktree's new files, not the checkout's
 AGENT_LOG="$STATE/logs/agent-$STAMP.log"
-"$REPO/.opencode/scripts/run_agent.sh" --mode futures --workdir "$RUN" \
-  --prompt-file "$RUN/.idea-prompt.md" --timeout "$AGENT_TIMEOUT" --log "$AGENT_LOG" >/dev/null
-rc=$?
+rc=3
+MODEL_USED=""
+for m in "${READY[@]}"; do
+  model_args=()
+  [ "$m" != "-" ] && model_args=(--model "$m")
+  "$REPO/.opencode/scripts/run_agent.sh" --mode futures --workdir "$RUN" "${model_args[@]}" \
+    --prompt-file "$RUN/.idea-prompt.md" --timeout "$AGENT_TIMEOUT" --log "$AGENT_LOG" >/dev/null
+  rc=$?
+  MODEL_USED="$m"
+  [ "$rc" -ne 3 ] && break
+  echo $(( $(date +%s) + BACKOFF_MIN * 60 )) > "$(backoff_file "$m")"
+  log "model $m unavailable (rc 3); skipping it for ${BACKOFF_MIN}m"
+  # Discard anything a killed run left behind before the next model starts.
+  git -C "$RUN" clean -fdq -- "$IDEAS_DIR" >/dev/null 2>&1
+  rm -f "$RUN/.idea-notes.md"
+done
 unset ALGUA_AGENT_HIDE PYTHONPATH
+export ALGUA_FUTURES_MODEL_USED="$MODEL_USED"
 if [ "$rc" -eq 3 ]; then
-  echo $(( $(date +%s) + BACKOFF_MIN * 60 )) > "$STATE/backoff_until"
-  log "provider unavailable (rc 3); backing off ${BACKOFF_MIN}m"; exit 0
+  log "no model available this cycle"; exit 0
 fi
 [ "$rc" -eq 2 ] && { log "seam usage error"; exit 1; }
 
@@ -163,7 +187,7 @@ mkdir -p "$(dirname "$NOTE")"
 printf '%s\n' "${REJECTED[@]}" > "$STATE/logs/rejected-$STAMP.txt"
 "$PY" - "$RUN/.idea-notes.md" "$STATE/logs/rejected-$STAMP.txt" "$RESULTS" "$STATE/report.json" \
   "$NOTE" "$CYCLE" "$FOCUS" "$rc" "$STATE" "$STAMP" "${NEW[@]}" <<'PY'
-import json, sys
+import json, os, sys
 from pathlib import Path
 notes, rej, res, rep, out, cycle, focus, rc, state, stamp, *new = sys.argv[1:]
 load = lambda p: json.loads(Path(p).read_text()) if Path(p).exists() and Path(p).read_text().strip() else {}
@@ -194,6 +218,7 @@ Path(out).write_text("\n".join(lines) + "\n")
 Path(state, "candidates.json").write_text(json.dumps(rep.get("candidates", []), indent=1))
 with open(Path(state, "cycles.jsonl"), "a") as fh:
     fh.write(json.dumps({"stamp": stamp, "cycle": int(cycle), "focus": focus, "agent_rc": int(rc),
+                         "model": os.environ.get("ALGUA_FUTURES_MODEL_USED", ""),
                          "accepted": new, "rejected": rejected, "scored": res.get("scored", []),
                          "total_trials": rep.get("total_trials"), "t_bar": rep.get("t_bar"),
                          "candidates": [c["id"] for c in rep.get("candidates", [])]}) + "\n")
