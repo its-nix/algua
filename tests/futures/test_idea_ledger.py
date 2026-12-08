@@ -5,7 +5,7 @@ from datetime import date
 
 import pytest
 
-from algua.futures import continuation_real, idea_ledger
+from algua.futures import continuation_real, idea_ledger, screen
 from algua.futures.intraday_ideas import Candidate
 
 
@@ -35,8 +35,8 @@ def ledger(tmp_path, monkeypatch):
 
 
 def test_bar_rises_with_trials():
-    assert idea_ledger.t_bar(88) < idea_ledger.t_bar(500) < idea_ledger.t_bar(5000)
-    assert 3.2 < idea_ledger.t_bar(88) < 3.3  # Bonferroni z at 5%/88
+    assert screen.t_bar(88) < screen.t_bar(500) < screen.t_bar(5000)
+    assert 3.2 < screen.t_bar(88) < 3.3  # Bonferroni z at 5%/88
 
 
 def test_run_counts_base_and_neighbours_once(ledger):
@@ -48,7 +48,8 @@ def test_run_counts_base_and_neighbours_once(ledger):
     rep = idea_ledger.report()
     row = rep["ideas"][0]
     assert row["id"] == "demo_break" and row["verdict"] in ("candidate", "rejected")
-    assert rep["t_bar"] == idea_ledger.t_bar(first["total_trials"])
+    assert rep["t_bar"] == screen.t_bar(first["total_trials"])
+    assert rep["screen"] == screen.CURRENT
 
 
 def test_changed_params_are_a_new_counted_variant(ledger):
@@ -78,10 +79,11 @@ def test_check_validates_candidates(ledger):
 def test_screen_requires_every_check():
     part = {"net_usd": 100.0, "daily_t_stat": 4.0, "excess_over_control_usd": 1.0,
             "plateau": True, "robustness": "pass"}
-    good = idea_ledger.checks({"train": part, "validation": {"net_usd": 1.0}}, 3.0)
+    trials = 40  # v1 t bar 3.02
+    good = screen.screen_v1({"train": part, "validation": {"net_usd": 1.0}}, {}, trials)
     assert all(good.values())
-    weak = idea_ledger.checks({"train": {**part, "daily_t_stat": 2.9},
-                               "validation": {"net_usd": 1.0}}, 3.0)
+    weak = screen.screen_v1({"train": {**part, "daily_t_stat": 2.9},
+                             "validation": {"net_usd": 1.0}}, {}, trials)
     assert not weak["train_t_at_bar"]
 
 

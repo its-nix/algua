@@ -1,0 +1,138 @@
+"""Futures research commands: idea ledger, screen calibration and outside sources.
+
+Mounted onto ``futures_app`` without a name in ``algua/cli/main.py``, so the commands keep their
+``algua futures <command>`` paths.
+"""
+
+from pathlib import Path
+
+import typer
+
+from algua.cli._common import ok
+from algua.cli.app import emit
+from algua.cli.errors import json_errors
+
+research_app = typer.Typer()
+
+
+def _store():
+    from algua.config.settings import get_settings
+    from algua.data.store import DataStore
+
+    return DataStore(get_settings().data_dir)
+
+
+@research_app.command("idea-run")
+@json_errors
+def idea_run(
+    only: list[str] = typer.Option(None, "--only", help="Idea id (repeatable)."),
+) -> None:
+    """Score new or changed idea files in algua/futures/ideas/ (train/validation; sealed unread).
+
+    Every base and ±20% neighbour is counted in the idea ledger.
+    """
+    from algua.futures.idea_ledger import run
+
+    emit(ok(run(_store(), only)))
+
+
+@research_app.command("idea-report")
+@json_errors
+def idea_report() -> None:
+    """Screen every scored idea with the current screen version, with daily P&L correlations."""
+    from algua.futures.idea_ledger import report
+
+    emit(ok(report()))
+
+
+@research_app.command("idea-check")
+@json_errors
+def idea_check(idea: str) -> None:
+    """Run one idea on invented sessions and validate its output (no licensed data, no P&L)."""
+    from algua.futures.idea_ledger import check
+
+    emit(ok(check(idea)))
+
+
+_SOURCES = Path(__file__).resolve().parents[2] / "deploy" / "futures" / "sources.yaml"
+
+
+@research_app.command("sources-fetch")
+@json_errors
+def sources_fetch(
+    sources: Path = typer.Option(_SOURCES, "--sources", help="Owner-steered source list."),
+) -> None:
+    """Queue new arXiv papers for the idea loop (network; videos come from the operator Mac)."""
+    from algua.futures import idea_sources as src
+
+    added = src.fetch_arxiv(src.root(), src.load_sources(sources))
+    emit(ok({"added": added, **src.status(src.root())}))
+
+
+@research_app.command("source-add")
+@json_errors
+def source_add(
+    url: str = typer.Option(..., "--url"),
+    venue: str = typer.Option(..., "--venue", help="Source key, e.g. youtube/algovibes."),
+    bundle: Path = typer.Option(None, "--bundle", help="A Nix watch-skill transcript bundle."),
+    text_file: Path = typer.Option(None, "--text-file", help="A text document, e.g. an X digest."),
+    doc_id: str = typer.Option("", "--id"),
+    title: str = typer.Option("", "--title"),
+    kind: str = typer.Option("x", "--kind"),
+) -> None:
+    """Queue one video transcript (--bundle) or text document (--text-file, --id, --title)."""
+    from algua.futures import idea_sources as src
+
+    base = src.root()
+    if bundle is not None:
+        added = src.add_video(base, bundle, url, venue)
+    elif text_file is not None and doc_id and title:
+        added = src.add(base, kind=kind, venue=venue, doc_id=doc_id, url=url, title=title,
+                        published=None, text=text_file.read_text())
+    else:
+        raise typer.BadParameter("give --bundle, or --text-file with --id and --title")
+    emit(ok({"added": added, **src.status(base)}))
+
+
+@research_app.command("source-take")
+@json_errors
+def source_take(stamp: str = typer.Option(..., "--stamp", help="Cycle stamp.")) -> None:
+    """Driver-facing: move the next queued source to used/ and print it (null when empty)."""
+    from algua.futures import idea_sources as src
+
+    emit(ok({"source": src.take(src.root(), stamp)}))
+
+
+@research_app.command("source-untake")
+@json_errors
+def source_untake(source_id: str) -> None:
+    """Driver-facing: requeue a source whose cycle never ran a model."""
+    from algua.futures import idea_sources as src
+
+    src.untake(src.root(), source_id)
+    emit(ok({"requeued": source_id}))
+
+
+@research_app.command("screen-calibrate")
+@json_errors
+def screen_calibrate(
+    seeds: int = typer.Option(20, "--seeds", help="Seeds per cell (0..N-1)."),
+    f: list[float] = typer.Option([0.08, 0.3, 1.0], "--f", help="Share of sessions traded."),
+    q: list[float] = typer.Option([0.5, 0.53, 0.56, 0.6, 0.65], "--q", help="Oracle hit rate."),
+) -> None:
+    """Score planted-edge oracle rules (train/validation only); runs already stored are skipped."""
+    from algua.futures.screen_calibration import run
+
+    emit(ok(run(_store(), list(f), list(q), list(range(seeds)))))
+
+
+@research_app.command("screen-calibration")
+@json_errors
+def screen_calibration(
+    version: str = typer.Option(None, "--screen", help="Screen version (default: current)."),
+) -> None:
+    """Power and null false-pass rate of a screen version over every stored calibration run."""
+    from algua.futures import screen
+    from algua.futures.screen_calibration import summary
+
+    emit(ok(summary(version or screen.CURRENT)))
