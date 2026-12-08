@@ -234,3 +234,50 @@ def idea_check(idea: str) -> None:
     from algua.futures.idea_ledger import check
 
     emit(ok(check(idea)))
+
+
+_SOURCES = Path(__file__).resolve().parents[2] / "deploy" / "futures" / "sources.yaml"
+
+
+@futures_app.command("sources-fetch")
+@json_errors
+def sources_fetch(
+    sources: Path = typer.Option(_SOURCES, "--sources", help="Owner-steered source list."),
+) -> None:
+    """Queue new arXiv papers for the idea loop (network; videos come from the operator Mac)."""
+    from algua.futures import idea_sources as src
+
+    added = src.fetch_arxiv(src.root(), src.load_sources(sources))
+    emit(ok({"added": added, **src.status(src.root())}))
+
+
+@futures_app.command("source-add-video")
+@json_errors
+def source_add_video(
+    bundle: Path = typer.Option(..., "--bundle", help="A Nix watch-skill transcript bundle."),
+    url: str = typer.Option(..., "--url"),
+    venue: str = typer.Option(..., "--venue", help="Source key, e.g. youtube/algovibes."),
+) -> None:
+    """Queue one video transcript for the idea loop."""
+    from algua.futures import idea_sources as src
+
+    emit(ok({"added": src.add_video(src.root(), bundle, url, venue), **src.status(src.root())}))
+
+
+@futures_app.command("source-take")
+@json_errors
+def source_take(stamp: str = typer.Option(..., "--stamp", help="Cycle stamp.")) -> None:
+    """Driver-facing: move the next queued source to used/ and print it (null when empty)."""
+    from algua.futures import idea_sources as src
+
+    emit(ok({"source": src.take(src.root(), stamp)}))
+
+
+@futures_app.command("source-untake")
+@json_errors
+def source_untake(source_id: str) -> None:
+    """Driver-facing: requeue a source whose cycle never ran a model."""
+    from algua.futures import idea_sources as src
+
+    src.untake(src.root(), source_id)
+    emit(ok({"requeued": source_id}))

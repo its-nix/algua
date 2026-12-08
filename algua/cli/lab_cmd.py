@@ -12,12 +12,15 @@ lab_app = typer.Typer(help="Research lab: broad, cheap, honestly scored hypothes
 @lab_app.command("refresh")
 @json_errors
 def refresh(
-    dataset: str = typer.Option("all", help="etf, fred, crypto or all (needs network)."),
+    dataset: str = typer.Option(
+        "all", help="etf, fred, crypto or all (needs network); futures (owned files only)."),
 ) -> None:
     """Download the free data lake into ALGUA_LAB_DIR."""
     from algua.lab import data
 
     steps = {"fred": data.refresh_fred, "etf": data.refresh_etf, "crypto": data.refresh_crypto}
+    if dataset == "futures":
+        steps = {"futures": data.refresh_futures}
     emit(ok({k: f() for k, f in steps.items() if dataset in (k, "all")}))
 
 

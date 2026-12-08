@@ -1,0 +1,23 @@
+# Outside sources for the futures idea loop (PRD §13: the owner steers through this file).
+# Trusted fetchers read it; agents never edit it. Each fetched item is queued once, as untrusted
+# text, and every idea written from it records the source. Add a channel or a query to widen
+# the funnel; delete one that keeps yielding nothing.
+
+youtube:  # fetched on the operator Mac (YouTube refuses the VPS): scripts/fetch_video_sources.sh
+  - key: youtube/algovibes
+    url: https://www.youtube.com/@Algovibes/videos
+    latest: 15  # newest uploads considered per run; each video is transcribed at most once
+
+arxiv:  # fetched on the VPS: `algua futures sources-fetch` (abstract, full text when arXiv has HTML)
+  - key: arxiv/futures-intraday
+    query: (cat:q-fin.TR OR cat:q-fin.ST OR cat:q-fin.PM) AND abs:futures AND (abs:intraday OR abs:overnight OR abs:"high frequency") ANDNOT abs:electricity
+    sort: relevance
+    latest: 5
+  - key: arxiv/index-futures-recent
+    query: (cat:q-fin.TR OR cat:q-fin.ST) AND (abs:"S&P 500 futures" OR abs:"E-mini" OR abs:"index futures")
+    sort: submittedDate
+    latest: 3
+  - key: arxiv/intraday-equity-index
+    query: (cat:q-fin.TR OR cat:q-fin.ST) AND abs:intraday AND (abs:momentum OR abs:reversal OR abs:seasonality OR abs:"order flow") ANDNOT abs:electricity
+    sort: relevance
+    latest: 5

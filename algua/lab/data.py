@@ -39,9 +39,10 @@ FRED_SERIES = {
     "BAMLH0A0HYM2": 1, "BAMLC0A0CM": 1, "DTWEXBGS": 1, "DFII10": 1, "T5YIE": 1,
     "DCOILWTICO": 1, "ICSA": 7, "NFCI": 7, "UMCSENT": 35, "CPIAUCSL": 45, "UNRATE": 35,
 }
-COST_BPS = {"etf_1d": 3.0, "crypto_1d": 6.0, "crypto_1h": 6.0}  # per side, per unit turnover
-PERIODS = {"etf_1d": 252, "crypto_1d": 365, "crypto_1h": 8760}
-BENCHMARK = {"etf_1d": "SPY", "crypto_1d": "BTCUSDT", "crypto_1h": "BTCUSDT"}
+# per side, per unit turnover; futures also pay a round trip on each roll (``extra["roll"]``)
+COST_BPS = {"etf_1d": 3.0, "crypto_1d": 6.0, "crypto_1h": 6.0, "futures_1d": 3.0}
+PERIODS = {"etf_1d": 252, "crypto_1d": 365, "crypto_1h": 8760, "futures_1d": 252}
+BENCHMARK = {"etf_1d": "SPY", "crypto_1d": "BTCUSDT", "crypto_1h": "BTCUSDT", "futures_1d": "ES"}
 DATASETS = tuple(COST_BPS)
 
 
@@ -198,6 +199,21 @@ def refresh_crypto() -> dict:
             "funding_rows": len(funding)}
 
 
+def refresh_futures() -> dict:
+    """Build ``futures_1d`` from owned Databento minute files (no network; research rows only)."""
+    from algua.lab.futures_data import build
+
+    root = Path(os.environ.get("ALGUA_FUTURES_RAW_DIR", Path.home() / "algua-data"))
+    frames = build(root)
+    _store(False).mkdir(parents=True, exist_ok=True)
+    wide = pd.concat({k: v.astype(float) for k, v in frames.items()}, axis=1)
+    wide.columns = [f"{field}|{market}" for field, market in wide.columns]
+    wide.to_parquet(_store(False) / "futures_1d.parquet")
+    close = frames["close"]
+    return {"futures_sessions": len(close), "markets": list(close.columns),
+            "first": str(close.index[0].date()), "last": str(close.index[-1].date())}
+
+
 # ---------------------------------------------------------------- load (local only)
 
 
@@ -223,6 +239,14 @@ def _fred_on(index: pd.DatetimeIndex, sealed: bool) -> pd.DataFrame:
 def _load_full(name: str, sealed: bool = False) -> Panel:
     migrate_legacy()
     raw = _store(sealed)
+    if name == "futures_1d":
+        if sealed:
+            raise ValueError("futures_1d has no sealed store; its sealed screen is not built")
+        wide = pd.read_parquet(raw / "futures_1d.parquet")
+        part = {f: wide.filter(like=f"{f}|").rename(columns=lambda c: c.split("|", 1)[1])
+                for f in (*_OHLCV, "roll")}
+        roll = part.pop("roll").astype(bool)
+        return Panel(name, extra={"roll": roll}, **part)
     if name == "etf_1d":
         long = pd.read_parquet(raw / "etf_1d.parquet")
         long["ts"] = pd.to_datetime(long["date"]).dt.tz_localize("UTC")
