@@ -2,7 +2,9 @@
 #
 # Queue systematic trading rules posted on X for the futures idea loop. Runs on the operator Mac,
 # where the official `grok` CLI is signed in with the owner's SuperGrok subscription; its search
-# tool reads X posts directly. Grok runs headless, read-only: no write, edit or shell tools.
+# tool reads X posts directly. Grok runs headless with ONE tool allowed, web_search (which covers X):
+# no shell, file, edit or page-fetch tools. A headless run cannot approve them anyway; without the
+# allowlist it tries to and ends with no answer.
 #
 # For each `x` entry in deploy/futures/sources.yaml, Grok returns up to `max` posts from the last
 # `days` days. Each post must state a testable rule: an entry, an exit and a time or indicator
@@ -32,16 +34,17 @@ while IFS='|' read -r venue topic days max; do
   prompt="Search X posts from the last $days days for $topic. Keep only posts that state a \
 SYSTEMATIC, backtestable rule: a precise entry condition, a precise exit (stop, target or time) and \
 the time window or indicator it uses. Exclude one-day trade plans built on fixed price levels, \
-signals services, recaps and opinions. Return at most $max posts as one JSON object in a \
+signals services, recaps and opinions. Use only your search tool: do not fetch pages or run code, \
+and write the answer directly from the search results. Return at most $max posts as one JSON object in a \
 \`\`\`json fenced block: {\"items\": [{\"url\": \"https://x.com/<handle>/status/<id>\", \"author\": \
 \"@handle\", \"date\": \"YYYY-MM-DD\", \"text\": \"the post's own words, up to 600 characters\", \
 \"rule\": \"the rule restated in one line\"}]}. Return {\"items\": []} if none qualify."
   mkdir -p "$WORK/run" && rm -rf "$WORK/run/"*
   if ! (cd "$WORK/run" && "$GROK" -p "$prompt" --max-turns 10 \
-        --disallowed-tools "write,search_replace,bash" </dev/null >"$WORK/out.txt" 2>"$WORK/err.txt"); then
+        --tools web_search </dev/null >"$WORK/out.txt" 2>"$WORK/err.txt"); then
     log "grok failed for $venue: $(tail -1 "$WORK/err.txt")"; continue
   fi
-  python3 - "$WORK/out.txt" "$WORK/items" "$venue" <<'PY' || { log "unparseable output for $venue"; continue; }
+  python3 - "$WORK/out.txt" "$WORK/items" "$venue" >"$WORK/kept.txt" <<'PY' || { log "unparseable output for $venue"; continue; }
 import json, re, sys
 from pathlib import Path
 out, items_dir, venue = sys.argv[1:4]
@@ -62,8 +65,11 @@ for item in items:
             f"verify at the URL):\n{str(item.get('text', ''))[:600]}\n\nRule as restated by Grok: "
             f"{rule[:400]}\n")
     Path(items_dir, f"{status}.txt").write_text(body)
-    Path(items_dir, f"{status}.meta").write_text(f"{handle}|{date}|https://x.com/{handle}/status/{status}")
+    Path(items_dir, f"{status}.meta").write_text(f"{handle}|{date}|https://x.com/{handle}/status/{status}\n")
+print(f"{len(blocks)} json blocks, {len(items)} posts returned, "
+      f"{len(list(Path(items_dir).glob('*.meta')))} with a valid x.com status URL")
 PY
+  log "$venue: $(cat "$WORK/kept.txt")"
   for meta in "$WORK/items"/*.meta; do
     [ -e "$meta" ] || continue
     status="$(basename "$meta" .meta)"
