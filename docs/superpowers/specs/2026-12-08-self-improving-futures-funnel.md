@@ -139,12 +139,16 @@ One JSON read for the supervisor and the dashboard:
 ## 6. Backlog (in order; tick when merged and deployed)
 
 - [x] B1. This spec; the hourly supervisor replaced the daily orchestrator (2026-12-08).
-- [x] B2. Screen calibration (5.1) with tests. The preregistered grid started on the VPS
-  2026-12-08 13:33 UTC as transient units `algua-screen-calibration-a` (f = 1.0) and `-b`
-  (f = 0.08, 0.3), with about 8 hours of work. Runs already stored are skipped, so after a crash
-  rerun the same commands from the [preregistration](../../research/2026-12-08-screen-v2-preregistration.md).
+- [x] B2. Screen calibration (5.1) with tests. The preregistered grid started on the VPS at
+  2026-12-08 13:32 UTC as transient units, one after the other to protect memory (2 cores, 8 GB):
+  - `algua-screen-calibration-a` covers f = 1.0 and takes about 8 hours;
+  - `algua-screen-calibration-b2` waits for it, then covers f = 0.08 and 0.3 (about 4 hours).
+
+  It is done when both are inactive and `calibrations` holds 2,250 rows (750 per f). Runs already
+  stored are skipped, so after a crash rerun the same commands from the
+  [preregistration](../../research/2026-12-08-screen-v2-preregistration.md).
 - [ ] B3. Screen v2 (5.2). The preregistration is committed. When both calibration units have
-  finished:
+  finished (2,250 rows):
   1. Run `algua futures screen-choose-t` on the VPS (user algua, the deployed checkout).
   2. Record its result in the preregistration's Result section: T\*, the boundary nulls with their
      upper bounds, and the power table.
