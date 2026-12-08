@@ -1,0 +1,152 @@
+# Self-improving futures funnel
+
+**Status: adopted 2026-12-08.** The owner gave Claude end-to-end responsibility for turning the
+research funnel into strategies that can earn prop-firm payouts. This spec is the architecture and
+the ordered backlog that both Claude sessions and the hourly supervisor work from. It extends the
+[PRD](../../PRD.md) (§§9, 11, 13) and the [futures roadmap](../plans/2026-11-26-futures-roadmap.md)
+(H4, E1, E2). It does not change live-money authority: going live, funded purchases and data
+purchases stay with the owner.
+
+## 1. The problem this solves
+
+On 2026-12-08 the idea ledger held 454 scored ideas, 3,626 counted variants and zero candidates.
+The best train t was 2.24 against a bar of 4.19. All 451 ideas with results failed the deletion
+check. A strategy with a planted, uniform +0.13R edge per trade (253 train trades) scored train
+t 2.35 and also failed both checks, so the screen rejects real edges of a size worth trading.
+More ideas cannot fix that. The machinery has to be measured and corrected first, then kept
+measured.
+
+## 2. The funnel
+
+| Stage | Where it lives | Moves on when |
+|---|---|---|
+| Source | `algua/futures/idea_sources.py`, `deploy/futures/sources.yaml` | the worker reads it |
+| Idea | `algua/futures/ideas/<id>.py` (contract: [futures-ideas](../../research/futures-ideas.md)) | it passes lint, `idea-check` and the activity gate |
+| Research screen | `algua/futures/idea_ledger.py` | it passes the current screen version on train and validation |
+| Review | supervisor, different provider from the author | no look-ahead; independent reproduction matches |
+| Holdout screen | blind judge (roadmap E1) | pass / fail / inconclusive under PRD §9.2 |
+| Forward observation | observer on live prices (roadmap E2) | ≥100 forward trades with stability |
+| Paper desk | IBKR paper (roadmap B5, Q3) | ≥10 clean sessions |
+| Pilot and funded | owner-signed (PRD §§9.5, 11) | owner decision |
+
+Every stage writes rows. Nothing moves a strategy by hand.
+
+## 3. The loops
+
+| Loop | Runs | Who | Job |
+|---|---|---|---|
+| Worker | continuously, ~20 min per cycle | Grok via OpenCode (`futures-idea-cycle.sh`) | read one source, write ideas, score them |
+| Watchdog | every 10 min | systemd timer, no model | check liveness and freshness, restart stuck units, write `health.json` |
+| Supervisor | hourly | Claude, T3 scheduled task bound to the owner's thread | read health and funnel metrics, fix the top bottleneck or advance the backlog, report |
+| Owner | on demand | Lior | themes, sources, money, signatures |
+
+The supervisor posts to the owner's thread. It stays silent, apart from a one-line status, unless
+something changed: a fix landed, a candidate appeared, a stage advanced, or it needs the owner.
+
+## 4. Design rules
+
+1. **One harness per payoff shape.** Intraday futures strategies (the only shape prop firms allow)
+   live in `algua/futures` and its idea ledger. Daily multi-day research stays in `algua/lab` for
+   own capital. No third harness, and no copies of either.
+2. **Everything is a row.** Every idea, variant, calibration run, gate version and holdout
+   verdict is stored. The table is the count of everything tried.
+3. **The screen is versioned code.** `SCREEN_VERSION` names the checks and thresholds. The ledger
+   keeps raw measurements, so a new version re-screens history without rescoring, and every report
+   names the version it used.
+4. **The screen changes only from calibration.** A change needs a calibration run stored in the
+   ledger and a dated note, committed before re-screening the real ideas. That note states the null
+   false-pass rate and the power table, and it never looks at which real ideas would pass. The
+   blind holdout and forward evidence are the error control. The research screen's job is to send
+   them real edges, at a known false-pass rate.
+5. **The simulator and context are versioned too.** A new exit type or input is a new version and
+   makes new rows. It never relabels old ones.
+6. **No scratch analysis.** An analysis needed twice becomes a CLI command with tests. One-off
+   read-only queries are allowed but never left behind on a host. All code lands by PR to `main`,
+   and the VPS deploys only CI-green `main`.
+7. **One work lane.** Pushes go to `roadmap/futures-20261126` (the only branch the NixKit gate
+   accepts with `--no-verify`), so at most one change is in flight. The supervisor starts backlog
+   work only when that branch equals `main` and no PR from it is open. Otherwise it monitors only,
+   and merges the open PR if CI is green and the PR is its own.
+8. **Blindness.** The worker never sees holdout results. The supervisor sees only the aggregate
+   holdout pass rate (the PRD leak monitor). Passers flow to observation automatically.
+
+## 5. Components
+
+### 5.1 Screen calibration (`algua futures screen-calibrate`)
+- Planted-edge oracle rules run through the unchanged `evaluate_search`. Each rule trades a fixed
+  share f of sessions at a seeded random minute. It picks the side whose bracket wins with
+  probability q: it reads the future on purpose. q = 0.5 is the null.
+- The grid covers f ∈ {0.08, 0.3, 1.0} (≈250, 1,000 and 3,300 train trades) and q from null up to
+  about +0.20R per trade.
+- Each cell reports the realized R per trade and the pass rate of every check and of the whole
+  screen.
+- Stored in a `calibrations` ledger table with the screen version, simulator version and seeds.
+- The null rows give the per-idea false-pass rate. The others give power.
+
+### 5.2 Screen v2
+Chosen from calibration only (rule 4).
+- **Acceptance target:** per-idea null false-pass rate ≤ 1%, with its one-sided 95% upper bound
+  ≤ 2%. Power at +0.10R per trade is reported for every frequency.
+- **Known fix:** deletion removes the best 5% of *active* sessions. The all-session version cuts
+  most of a sparse strategy's winners. That rejects sparse strategies for being sparse, not for
+  depending on a few days, which is the property §9.6 is after.
+- **Count tracked by the supervisor:** expected false candidates per month = null rate × ideas
+  scored per month.
+
+### 5.3 Funnel metrics (`algua futures funnel-status`)
+One JSON read for the supervisor and the dashboard:
+- **Loop throughput:** cycles, ideas, idle, import failures and scoring errors over the last 24 h.
+- **Screen:** its version, candidates, best t, and power at +0.10R from the latest calibration.
+- **Sources:** yield per source kind.
+- **Downstream:** holdout pass rate (aggregate) and observation progress.
+
+### 5.4 Watchdog (`algua-futures-watchdog.timer`, 10 min)
+- **Red when:** the worker has not finished a cycle within 60 min (excluding a recorded quota
+  back-off), a unit failed, the deploy lags CI-green `main` by more than 30 min, the source queue is
+  empty, or the disk is short.
+- **Restarts** a worker cycle stuck past its timeout.
+- **Writes** `loop/health.json`.
+- **Never** edits code or data.
+
+### 5.5 Prop-rule replay
+- A firm rulebook is data (FundedNext 50K Rapid first, then FTMO), replayed over a candidate's daily
+  P&L at a chosen contract size.
+- Reports pass probability, expected payout and drawdown breach risk, so the funnel optimises
+  payouts (PRD §11).
+
+### 5.6 Holdout judge (roadmap E1, research-screen scope)
+- A separate system user that alone reads sealed sessions. It takes submissions from a one-way
+  mailbox and applies the PRD §9.2 bar:
+  - net profit at 5% one-sided with session-block resampling;
+  - beats random entries;
+  - deletion survival;
+  - too few trades means inconclusive.
+- Writes verdicts to the trading side. Exact package duplicates are idempotent.
+- Built to the roadmap's E1 isolation requirements.
+
+### 5.7 Harness v2
+- **Context:** same-minute bars of the owned markets (ZN, CL, 6E, GC and the rest) and earlier
+  sessions' minute bars.
+- **Exits:** trailing and break-even stops and other timed exits (a new simulator version).
+- Each addition is driven by what the cycle notes most often say they could not express.
+
+### 5.8 Ideation feedback
+- Mechanical lessons from the ledger reach the worker prompt each cycle: yield by family, focus and
+  source, and the common failure checks.
+- After ~10 pulls per arm: Thompson-sampling allocation over focus lenses and source kinds, using
+  research-window rewards only (PRD §13).
+
+## 6. Backlog (in order; tick when merged and deployed)
+
+- [ ] B1. This spec; replace the daily orchestrator with the hourly supervisor.
+- [ ] B2. Screen calibration (5.1) with tests; first calibration run on the VPS.
+- [ ] B3. Screen v2 (5.2): preregistration note, then the version change and a re-screen.
+- [ ] B4. `funnel-status` (5.3) and the watchdog (5.4).
+- [ ] B5. Prop-rule replay (5.5).
+- [ ] B6. Holdout judge (5.6).
+- [ ] B7. Harness v2 context (5.7), most-requested input first.
+- [ ] B8. Harness v2 exits (5.7).
+- [ ] B9. Ideation feedback (5.8).
+- [ ] B10. Forward observer (E2) once live prices arrive with the IBKR account.
+
+The supervisor may reorder when a measured bottleneck says so, and records why in this list.
