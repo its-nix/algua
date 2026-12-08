@@ -24,7 +24,7 @@ from typing import Any
 
 from algua.futures import cross_market, screen
 from algua.futures.continuation_real import LONG_SPLIT as SPLIT
-from algua.futures.intraday_ideas import Candidate
+from algua.futures.intraday_ideas import Candidate, exit_problem
 from algua.futures.intraday_search import (
     PRIOR_SESSIONS,
     Context,
@@ -270,8 +270,8 @@ def check(hid: str) -> dict[str, Any]:
                 raise ValueError(f"bad candidate {c!r}")
             if c.side not in (1, -1) or c.stop <= 0 or c.target <= 0:
                 raise ValueError(f"bad candidate {c!r}")
-            if c.exit_index is not None and not c.index + 1 < c.exit_index < len(bars):
-                raise ValueError(f"bad candidate {c!r}: exit_index must be index+2..389")
+            if problem := exit_problem(c, len(bars)):
+                raise ValueError(f"bad candidate {c!r}: {problem}")
             emitted += 1
     missing = [k for k in ("family", "mechanism", "source", "params") if k not in module.META]
     if missing or not all(isinstance(v, int) for v in module.META["params"].values()):

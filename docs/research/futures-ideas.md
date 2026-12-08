@@ -27,7 +27,7 @@ META = {
 
 
 def rule(bars, ctx, p):
-    """Return Candidate(index, side, stop, target[, exit_index=]) entries in time order."""
+    """Return Candidate(index, side, stop, target[, exit_index=, trail=, breakeven=]) entries."""
 ```
 
 **What the rule sees**
@@ -67,6 +67,12 @@ def rule(bars, ctx, p):
   clock exit (`exit_index=180` is 11:30 CT) or a hold (`index + 30`). It must be at least
   `index + 2` and below 390, or the candidate is skipped. Without it the bracket runs to the
   14:55 CT exit. Episodes with a time exit carry the simulator version `mes-minute-time-exit-v1`.
+- An optional managed stop per candidate, in ticks: `trail=N` keeps the stop N ticks behind the
+  best price since the fill, and `breakeven=N` moves it to the entry once the trade is N ticks in
+  profit. Use either or both, with or without `exit_index`. The stop only tightens, a moved stop
+  applies from the next minute, and the fill minute counts only its close. Both must be positive
+  integers, or the candidate is skipped. Episodes with a managed stop carry the simulator version
+  `mes-minute-managed-stop-v1`.
 - A timed exit at 14:55 CT; flat by 15:00 CT.
 - Costs: $0.60 per side, 1-tick stop and timed-exit slippage.
 - A limit fills only when price trades through it.

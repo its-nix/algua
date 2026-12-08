@@ -163,12 +163,13 @@ One JSON read for the supervisor and the dashboard:
   timer every 15 min, deployed 2026-12-08. Still missing: E2 observation of passers (B10).
 - [x] B7. Harness v2 context (5.7): same-minute cross-market paths (`ctx.markets`) and the
   earlier 60 sessions' minute bars (`ctx.sessions`, 2026-12-08).
-- [ ] B8. Harness v2 exits (5.7). Ordered by how often the committed cycle notes name the
+- [x] B8. Harness v2 exits (5.7). Ordered by how often the committed cycle notes name the
   missing exit (2026-12-08: a timed exit or N-minute hold in 9 of 36 notes, trailing and
   break-even stops in 2 each).
   - [x] B8a. Per-candidate time exit (`Candidate.exit_index`, simulator
     `mes-minute-time-exit-v1`); fixed-bracket episodes are unchanged.
-  - [ ] B8b. Trailing and break-even stops.
+  - [x] B8b. Trailing and break-even stops (`Candidate.trail` / `breakeven`, simulator
+    `mes-minute-managed-stop-v1`); other episodes are unchanged.
 - [x] B9a. Bounded ledger lessons in the worker prompt (`algua/futures/lessons.py`). It gives
   yield by family and source kind, the most-failed checks and the top 25 ideas, and points at the
   idea files for dedup instead of listing them.

@@ -13,6 +13,8 @@ VERSION = "mes-minute-fixture-v2"
 # its rows are never confused with fixed-bracket rows (futures funnel spec, design rule 5). Without
 # ``exit_at`` every episode is byte-identical to ``VERSION``.
 TIME_EXIT_VERSION = "mes-minute-time-exit-v1"
+# A managed stop (``trail`` or ``breakeven``) is another version; it may also carry a time exit.
+MANAGED_STOP_VERSION = "mes-minute-managed-stop-v1"
 _FEE = Decimal("0.60")
 _TICK_VALUE = MES_TICK_VALUE_USD
 STOP_SLIPPAGE_TICKS = 1
@@ -74,6 +76,8 @@ def simulate(
     decision: MinuteBar,
     following: Iterable[MinuteBar],
     exit_at: datetime | None = None,
+    trail: int | None = None,
+    breakeven: int | None = None,
 ) -> Episode:
     """Consume consecutive selected-contract minutes up to a terminal modeled outcome.
 
@@ -81,6 +85,13 @@ def simulate(
     minute an unfilled entry is cancelled (``expired``) and an open position leaves at the minute's
     open with the timed-exit slippage (``time_exit``), unless the open gaps through the stop. The
     session's 14:55 CT exit still applies when it comes first.
+
+    ``trail`` and ``breakeven`` manage the stop of a filled position, in ticks. After each minute
+    the stop ratchets (never loosens) to ``trail`` ticks behind the best price seen, and to the
+    entry once the best price is ``breakeven`` ticks in profit. The best price of a minute is its
+    high (low for a short), or only its close on the fill minute when the open did not fill, the
+    same conservative path the target uses. A moved stop applies from the next minute, so a
+    minute never both raises and hits its own stop.
     """
     session = decision.session
     if not row_id or not proposal.episode:
@@ -92,7 +103,10 @@ def simulate(
 
     if exit_at is not None and exit_at <= decision.end:
         raise ValueError("time exit must come after the decision minute")
-    version = VERSION if exit_at is None else TIME_EXIT_VERSION
+    if any(v is not None and (type(v) is not int or v <= 0) for v in (trail, breakeven)):
+        raise ValueError("trail and breakeven must be positive integer ticks")
+    managed = trail is not None or breakeven is not None
+    version = MANAGED_STOP_VERSION if managed else VERSION if exit_at is None else TIME_EXIT_VERSION
     eligible = None
     entry = None
 
@@ -173,5 +187,20 @@ def simulate(
         target_crossed = favorable > target if long else favorable < target
         if target_crossed:
             return finish("target", bar.end, Fill(bar.start, target))
+        if managed:
+            stop = _ratchet(stop, favorable, limit, long, trail, breakeven)
 
     raise IncompleteEpisode("unable to establish flat by the session deadline", entry)
+
+
+def _ratchet(
+    stop: int, best: int, entry: int, long: bool, trail: int | None, breakeven: int | None
+) -> int:
+    """Tighten a stop toward ``best`` by the trail and break-even rules; never loosen it."""
+    sign = 1 if long else -1
+    levels = [stop]
+    if trail is not None:
+        levels.append(best - sign * trail)
+    if breakeven is not None and (best - entry) * sign >= breakeven:
+        levels.append(entry)
+    return max(levels) if long else min(levels)
