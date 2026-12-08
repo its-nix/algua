@@ -91,7 +91,9 @@ echo "$CYCLE" > "$STATE/cycle"
 # Ranked by the ledger's lessons (2026-12-07, 141 ideas): reversion-after-shock, breakout and
 # volume-profile families were the worst and most explored; overnight, event, calendar and
 # momentum ideas were the least negative, and overnight context now exists (ctx.overnight).
+# Cross-market minutes (ctx.markets) arrived 2026-12-08 and lead the rotation.
 FOCI=(
+  "cross-market lead-lag and confirmation (ctx.markets): bonds, crude, currencies, metals moving before or against MES"
   "the overnight Globex session (ctx.overnight): how overnight range, volume and the European-morning move shape the cash session"
   "event days with dates published in advance (FOMC, CPI, NFP, option expiry, month-end)"
   "calendar effects inside the cash session: day of week, turn of month, pre-holiday, year-end"
