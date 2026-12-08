@@ -5,3 +5,5 @@ algua-deploy.service
 algua-deploy.timer
 algua-futures-ideas.service
 algua-futures-ideas.timer
+algua-futures-watchdog.service
+algua-futures-watchdog.timer

@@ -21,6 +21,7 @@ from algua.cli import (  # noqa: F401 - imports register subcommands
     deployment_cmd,
     fleet_cmd,
     futures_cmd,
+    futures_research_cmd,
     handoff_cmd,
     idea_cmd,
     idea_ops_cmd,
@@ -83,6 +84,8 @@ data_cmd.data_app.add_typer(sharadar_cmd.sharadar_app, name="sharadar")
 backtest_cmd.backtest_app.add_typer(portfolio_cmd.portfolio_app)
 app.add_typer(deployment_cmd.deployment_app, name="deployment")
 app.add_typer(model_cmd.model_app, name="model")
+# futures_research_cmd (idea ledger, screen calibration, sources) keeps its `algua futures` paths.
+futures_cmd.futures_app.add_typer(futures_research_cmd.research_app)
 app.add_typer(futures_cmd.futures_app, name="futures")
 app.add_typer(lab_cmd.lab_app, name="lab")
 

@@ -139,15 +139,11 @@ in its note why it skipped any claim.
 which sources yield anything. An empty queue falls back to the focus lens. To widen the funnel, add
 a channel or query; delete one that keeps yielding nothing.
 
-## Daily review (orchestrator)
+## Supervision
 
-1. **Health.** Check that the timer is firing, look at `loop/cycles.jsonl`, and fix anything that
-   is failing.
-2. **Sync.** Merge `futures/vps` into the roadmap branch and push.
-3. **Candidates.** For each candidate:
-   - A different model provider than the author reviews the code for look-ahead, then
-     independently reimplements the rule and reproduces the train result.
-   - A verified candidate goes to the desk evidence path (E1 sealed screen, then paper desk
-     observation). Nothing in this loop reads sealed years or trades.
-4. **Steer.** Re-rank the focus list. Add harness inputs the cycle notes ask for, such as overnight
-   bars, other contracts or event calendars, when they are the bottleneck.
+The loop is watched by a 10-minute watchdog and an hourly supervisor. Their jobs, the screen
+calibration rule and the ordered backlog are in the
+[self-improving funnel spec](../superpowers/specs/2026-12-08-self-improving-futures-funnel.md).
+For each candidate, a model provider different from the author reviews the code for look-ahead and
+independently reproduces the train result before it goes to the blind holdout screen. Nothing in
+this loop reads sealed years or trades.

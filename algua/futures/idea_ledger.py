@@ -4,10 +4,10 @@ An idea is one file in ``algua/futures/ideas/`` (contract: ``docs/research/futur
 ``run`` scores each new or changed file with ``intraday_search.evaluate_search``: the H3 simulator,
 the base parameters plus every ±20% neighbour, the matched random-time control and the deletion
 check, on train and validation only (``load_sessions`` never reads the sealed years). Every variant
-is a row in the ledger. ``report`` screens with a one-sided Bonferroni bar on the global futures
-trial count, including the variants scored by hand before this ledger existed, and shows how each
-idea's daily P&L correlates with the other ideas that made money in train, so the desk can prefer
-members that do not move together.
+is a row in the ledger. ``report`` applies the current ``screen`` version to every idea, with the
+global futures trial count (including the variants scored by hand before this ledger existed), and
+shows how each idea's daily P&L correlates with the other ideas that made money in train, so the
+desk can prefer members that do not move together.
 """
 
 import hashlib
@@ -19,9 +19,10 @@ import pkgutil
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
-from statistics import NormalDist, mean, pstdev
+from statistics import mean, pstdev
 from typing import Any
 
+from algua.futures import screen
 from algua.futures.continuation_real import LONG_SPLIT as SPLIT
 from algua.futures.intraday_ideas import Candidate
 from algua.futures.intraday_search import Context, contexts, evaluate_search, summarize
@@ -32,18 +33,9 @@ from algua.futures.synthetic_sessions import synthetic_sessions as _synthetic_se
 PACKAGE = "algua.futures.ideas"
 # Hand-scored before the ledger: 56 intraday MES + 23 overnight MES + 9 gold (roadmap H4).
 PRIOR_TRIALS = 88
-ALPHA = 0.05
 # A rule must propose at least this many entries on train sessions before it is scored. Activity
 # uses no P&L, so gating on it adds no selection bias; an idle rule spends no counted trials.
 MIN_TRAIN_SIGNALS = 40
-CANDIDATE_CHECKS = (
-    "train_net_positive",
-    "train_t_at_bar",
-    "beats_random_control",
-    "neighbour_plateau",
-    "deletion_robust",
-    "validation_net_positive",
-)
 
 
 def ledger_dir() -> Path:
@@ -107,11 +99,6 @@ def trial_count(con: sqlite3.Connection) -> int:
     return PRIOR_TRIALS + con.execute(sql).fetchone()[0]
 
 
-def t_bar(trials: int) -> float:
-    """One-sided Bonferroni z for ALPHA across every futures variant ever scored."""
-    return round(NormalDist().inv_cdf(1 - ALPHA / max(trials, 1)), 2)
-
-
 def run(store, only: list[str] | None = None) -> dict[str, Any]:
     from algua.futures.continuation_real import load_sessions
 
@@ -172,18 +159,6 @@ def run(store, only: list[str] | None = None) -> dict[str, Any]:
             "sessions_skipped": dict(skipped), "total_trials": trial_count(con)}
 
 
-def checks(partitions: dict[str, Any], bar: float) -> dict[str, bool]:
-    tr, va = partitions["train"], partitions["validation"]
-    return {
-        "train_net_positive": tr["net_usd"] > 0,
-        "train_t_at_bar": (tr.get("daily_t_stat") or 0) >= bar,
-        "beats_random_control": tr["excess_over_control_usd"] > 0,
-        "neighbour_plateau": bool(tr["plateau"]),
-        "deletion_robust": tr["robustness"] == "pass",
-        "validation_net_positive": va["net_usd"] > 0,
-    }
-
-
 def _corr(a: dict[str, int], b: dict[str, int]) -> float | None:
     days = sorted(set(a) | set(b))
     x, y = [a.get(d, 0) for d in days], [b.get(d, 0) for d in days]
@@ -198,7 +173,6 @@ def _corr(a: dict[str, int], b: dict[str, int]) -> float | None:
 def report() -> dict[str, Any]:
     con = _db()
     total = trial_count(con)
-    bar = t_bar(total)
     rows = con.execute(
         f"select idea, family, result, daily from {TRIALS} where is_base = 1 order by created"
     ).fetchall()
@@ -210,8 +184,8 @@ def report() -> dict[str, Any]:
             ideas.append({"id": hid, "family": family, "verdict": "error", "error": res["error"]})
             continue
         parts, d = res["partitions"], json.loads(daily)
-        c = checks(parts, bar)
-        failed = [k for k in CANDIDATE_CHECKS if not c[k]]
+        c = screen.evaluate(parts, d, total)
+        failed = [k for k, passed in c.items() if not passed]
         tr, va = parts["train"], parts["validation"]
         if tr["net_usd"] > 0:
             train_daily[hid] = d["train"]
@@ -240,7 +214,8 @@ def report() -> dict[str, Any]:
         f"select idea, family, train_signals from {INACTIVE} order by created"
     ).fetchall()
     return {
-        "total_trials": total, "t_bar": bar, "ideas_scored": len(ideas),
+        "screen": screen.CURRENT, "total_trials": total, "t_bar": screen.t_bar(total),
+        "ideas_scored": len(ideas),
         "inactive": [{"id": i, "family": f, "train_signals": n} for i, f, n in idle],
         "candidates": [i for i in ideas if i["verdict"] == "candidate"],
         "ideas": ideas,
