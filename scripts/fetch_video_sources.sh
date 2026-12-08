@@ -7,7 +7,7 @@
 # For each channel in deploy/futures/sources.yaml it lists the newest uploads. For each one the
 # VPS has never seen, it makes a transcript with the Nix `watch` skill: captions, otherwise local
 # Whisper. No cookies, sign-ins or workarounds. The transcript and its metadata are copied to the
-# VPS, where `algua futures source-add-video` queues them once.
+# VPS, where `algua futures source-add` queues them once.
 #
 # Env: ALGUA_VPS_HOST (ssh alias, default vps), WATCH_SKILL (watch.py path),
 #      ALGUA_VIDEO_MAX (videos transcribed per run, default 5).
@@ -46,9 +46,11 @@ while IFS='|' read -r venue url latest; do
     remote="/tmp/algua-video-$vid"
     ssh -n "$HOST" "rm -rf $remote && mkdir -p $remote"
     scp -q "$bundle/transcript.txt" "$bundle/metadata.json" "$HOST:$remote/" </dev/null
-    ssh -n "$HOST" "chmod -R a+rX $remote && sudo -u algua env ALGUA_FUTURES_IDEA_DIR=$IDEA_DIR \
-      $ALGUA futures source-add-video --bundle $remote --url '$video' --venue '$venue' \
-      >/dev/null; rm -rf $remote"
+    if ! ssh -n "$HOST" "chmod -R a+rX $remote && sudo -u algua env ALGUA_FUTURES_IDEA_DIR=$IDEA_DIR \
+      $ALGUA futures source-add --bundle $remote --url '$video' --venue '$venue' \
+      >/dev/null; rc=\$?; rm -rf $remote; exit \$rc"; then
+      log "VPS refused $video"; continue
+    fi
     log "queued $video ($venue)"
     done_count=$((done_count + 1))
   done < <(yt-dlp --flat-playlist --playlist-end "$latest" --print "%(id)s" "$url" 2>/dev/null)

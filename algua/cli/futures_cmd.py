@@ -251,17 +251,29 @@ def sources_fetch(
     emit(ok({"added": added, **src.status(src.root())}))
 
 
-@futures_app.command("source-add-video")
+@futures_app.command("source-add")
 @json_errors
-def source_add_video(
-    bundle: Path = typer.Option(..., "--bundle", help="A Nix watch-skill transcript bundle."),
+def source_add(
     url: str = typer.Option(..., "--url"),
     venue: str = typer.Option(..., "--venue", help="Source key, e.g. youtube/algovibes."),
+    bundle: Path = typer.Option(None, "--bundle", help="A Nix watch-skill transcript bundle."),
+    text_file: Path = typer.Option(None, "--text-file", help="A text document, e.g. an X digest."),
+    doc_id: str = typer.Option("", "--id"),
+    title: str = typer.Option("", "--title"),
+    kind: str = typer.Option("x", "--kind"),
 ) -> None:
-    """Queue one video transcript for the idea loop."""
+    """Queue one video transcript (--bundle) or text document (--text-file, --id, --title)."""
     from algua.futures import idea_sources as src
 
-    emit(ok({"added": src.add_video(src.root(), bundle, url, venue), **src.status(src.root())}))
+    base = src.root()
+    if bundle is not None:
+        added = src.add_video(base, bundle, url, venue)
+    elif text_file is not None and doc_id and title:
+        added = src.add(base, kind=kind, venue=venue, doc_id=doc_id, url=url, title=title,
+                        published=None, text=text_file.read_text())
+    else:
+        raise typer.BadParameter("give --bundle, or --text-file with --id and --title")
+    emit(ok({"added": added, **src.status(base)}))
 
 
 @futures_app.command("source-take")
