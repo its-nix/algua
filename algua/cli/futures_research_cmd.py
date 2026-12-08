@@ -136,3 +136,30 @@ def screen_calibration(
     from algua.futures.screen_calibration import summary
 
     emit(ok(summary(version or screen.CURRENT)))
+
+
+def _ledger():
+    from algua.futures.idea_ledger import ledger_dir
+
+    return ledger_dir()
+
+
+@research_app.command("funnel-status")
+@json_errors
+def funnel_status() -> None:
+    """Funnel metrics: 24 h throughput, source yield, screen, candidates and calibration power."""
+    from algua.futures.funnel import status
+
+    emit(ok(status(_ledger())))
+
+
+@research_app.command("watchdog")
+@json_errors
+def watchdog() -> None:
+    """Write loop/health.json; exit 1 when a red flag is up (stalled, failing, sources empty)."""
+    from algua.futures.funnel import watchdog as run
+
+    health = run(_ledger())
+    emit(ok(health))
+    if not health["healthy"]:
+        raise typer.Exit(1)

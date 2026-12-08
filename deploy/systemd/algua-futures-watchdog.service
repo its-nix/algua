@@ -1,0 +1,17 @@
+[Unit]
+Description=Algua futures funnel watchdog — liveness and freshness, writes loop/health.json
+# Reads only the idea loop's own state files, the source queue and the calibration table; no model
+# runs and nothing is scored. Exits non-zero when a red flag is up, so a red funnel is visible in
+# `systemctl --failed` and to the hourly supervisor (spec 2026-12-08-self-improving-futures-funnel).
+
+[Service]
+Type=oneshot
+User=algua
+WorkingDirectory=/home/algua/Projects/algua
+Environment=HOME=/home/algua
+Environment=PATH=/home/algua/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=ALGUA_FUTURES_IDEA_DIR=/home/algua/algua-data/futures-ideas
+Environment=MLFLOW_DISABLE_TELEMETRY=true
+Nice=10
+TimeoutStartSec=300
+ExecStart=/home/algua/Projects/algua/.venv/bin/algua futures watchdog
