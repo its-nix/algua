@@ -39,7 +39,7 @@ conditional late momentum (a re-cut of an already losing idea).
 """
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from math import sqrt
 from statistics import mean, median, stdev
@@ -47,6 +47,7 @@ from typing import Any
 
 from algua.futures.continuation import SEED, digest
 from algua.futures.continuation_real import _peers, _report
+from algua.futures.cross_market import MarketPath
 from algua.futures.intraday_ideas import Candidate, Params, _neighbours, _session, _t
 from algua.futures.market import MinuteBar
 from algua.futures.overnight_context import Overnight
@@ -66,6 +67,7 @@ class Context:
     prior_close: int | None  # prior cash close on the same contract
     history: tuple[Summary, ...]  # prior loaded sessions, oldest first
     overnight: Overnight | None = None  # Globex trading since the prior cash close (idea ledger)
+    markets: dict[str, MarketPath] = field(default_factory=dict)  # same-minute other markets
 
 
 Bars = Sequence[MinuteBar]
@@ -158,7 +160,9 @@ IDEAS: dict[str, tuple[SearchRule, Params, str]] = {
 
 
 def contexts(
-    sessions: dict[date, tuple[MinuteBar, ...]], overnight: dict[date, Overnight] | None = None
+    sessions: dict[date, tuple[MinuteBar, ...]],
+    overnight: dict[date, Overnight] | None = None,
+    markets: dict[date, dict[str, MarketPath]] | None = None,
 ) -> dict[date, Context]:
     days = sorted(sessions)
     summaries = [summarize(sessions[d]) for d in days]
@@ -168,7 +172,8 @@ def contexts(
         same = before is not None and sessions[before][0].contract == sessions[day][0].contract
         prior = _t(sessions[before][-1].close) if same and before else None
         night = (overnight or {}).get(day)
-        out[day] = Context(prior, tuple(summaries[max(0, k - HISTORY) : k]), night)
+        out[day] = Context(prior, tuple(summaries[max(0, k - HISTORY) : k]), night,
+                           (markets or {}).get(day, {}))
     return out
 
 
@@ -184,9 +189,10 @@ def evaluate_search(
     ideas: dict[str, tuple[SearchRule, Params, str]] = IDEAS,
     keep_daily: bool = False,
     overnight: dict[date, Overnight] | None = None,
+    markets: dict[date, dict[str, MarketPath]] | None = None,
 ) -> dict[str, Any]:
     days = sorted(sessions)
-    ctx = contexts(sessions, overnight)
+    ctx = contexts(sessions, overnight, markets)
     parts = {
         part: [d for d in days if split.partition(d) == part] for part in ("train", "validation")
     }
@@ -210,6 +216,9 @@ def evaluate_search(
             if keep_daily:
                 report["daily_net_cents"] = {
                     d.isoformat(): r["net_cents"] for d, r in results.items()
+                }
+                report["daily_control_cents"] = {
+                    d.isoformat(): r["control_cents"] for d, r in results.items()
                 }
             out[part] = report
         return out
