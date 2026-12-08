@@ -211,6 +211,9 @@ def evaluate_search(
                 report["daily_net_cents"] = {
                     d.isoformat(): r["net_cents"] for d, r in results.items()
                 }
+                report["daily_control_cents"] = {
+                    d.isoformat(): r["control_cents"] for d, r in results.items()
+                }
             out[part] = report
         return out
 

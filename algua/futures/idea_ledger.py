@@ -139,6 +139,8 @@ def run(store, only: list[str] | None = None) -> dict[str, Any]:
             )
             entry = out["ideas"][hid]["partitions"]
             daily = {p: entry[p].pop("daily_net_cents") for p in entry}
+            for p in entry:
+                entry[p].pop("daily_control_cents")
             result: dict[str, Any] = {"partitions": entry}
         except Exception as exc:  # noqa: BLE001 - a broken idea is recorded, not fatal
             daily, result = {}, {"error": f"{type(exc).__name__}: {exc}"[:400]}

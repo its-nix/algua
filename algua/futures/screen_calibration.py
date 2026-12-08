@@ -78,6 +78,8 @@ def run(store, fs: list[float], qs: list[float], seeds: list[int]) -> dict[str, 
                               keep_daily=True)
         parts = out["ideas"][name]["partitions"]
         daily = {p: parts[p].pop("daily_net_cents") for p in parts}
+        for p in parts:
+            parts[p].pop("daily_control_cents")
         con.execute(
             f"insert into {TABLE} values (?,?,?,?,?,?,?,?)",
             (name, ORACLE_VERSION, f, q, s, datetime.now(UTC).isoformat(),

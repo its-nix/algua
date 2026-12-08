@@ -7,3 +7,5 @@ algua-futures-ideas.service
 algua-futures-ideas.timer
 algua-futures-watchdog.service
 algua-futures-watchdog.timer
+algua-futures-judge.service
+algua-futures-judge.timer

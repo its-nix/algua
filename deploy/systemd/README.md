@@ -448,6 +448,29 @@ sudo install -m 0644 deploy/systemd/algua-deploy.{service,timer} /etc/systemd/sy
 sudo systemctl daemon-reload && sudo systemctl enable --now algua-deploy.timer
 ```
 
+## Blind holdout judge (futures)
+
+`algua-futures-judge.timer` runs `algua futures holdout-judge` every 15 minutes as `algua-judge`,
+the only user that can read the sealed store, with no network (PRD §9.2, roadmap E1). Reviewed
+candidates are queued from the research side with `algua futures holdout-submit ID` (run in the
+idea loop's checkout, where the idea file lives). Full records stay private to the judge. The owner
+reads pass / fail / inconclusive with `sudo cat /var/lib/algua-judge/state/owner.json`, and
+everyone else gets aggregate counts with `algua futures holdout-summary`.
+
+One-time host setup (the store copy carries the sealed years the research user must not need):
+
+```bash
+sudo useradd --system --home /var/lib/algua-judge --shell /usr/sbin/nologin algua-judge
+sudo usermod -aG algua algua-judge            # traverse /home/algua to the code and mailbox
+sudo install -d -o algua-judge -g algua-judge -m 0700 /var/lib/algua-judge
+sudo rsync -a --chown=algua-judge:algua-judge /home/algua/algua-data/mes-store/ \
+  /var/lib/algua-judge/mes-store/
+sudo -u algua install -d -m 0755 /home/algua/algua-data/futures-ideas/holdout-inbox
+```
+
+Until the research store is rebuilt without the sealed years, the wall on the research side is the
+loaders' sealed cutoff (`load_sessions`), not file permissions.
+
 ## Autonomous research loop
 
 `algua-research.{service,timer}` runs the candidate **producer** — the piece that was "out of scope"

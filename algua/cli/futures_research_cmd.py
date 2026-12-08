@@ -193,3 +193,43 @@ def watchdog() -> None:
     emit(ok(health))
     if not health["healthy"]:
         raise typer.Exit(1)
+
+
+def _judge_paths():
+    import os
+
+    inbox = Path(os.environ.get("ALGUA_JUDGE_INBOX") or _ledger() / "holdout-inbox")
+    state = Path(os.environ.get("ALGUA_JUDGE_STATE", "/var/lib/algua-judge/state"))
+    return inbox, state
+
+
+@research_app.command("holdout-submit")
+@json_errors
+def holdout_submit(idea: str) -> None:
+    """Queue a reviewed idea (id under algua/futures/ideas/, or a file path) for the blind judge."""
+    from algua.futures import holdout
+    from algua.futures.idea_ledger import PACKAGE
+
+    path = Path(idea)
+    if not path.suffix:
+        path = Path(__file__).resolve().parents[2].joinpath(*PACKAGE.split("."), f"{idea}.py")
+    emit(ok(holdout.submit(_judge_paths()[0], path)))
+
+
+@research_app.command("holdout-judge")
+@json_errors
+def holdout_judge() -> None:
+    """Judge user only: score unjudged submissions on the sealed window; prints counts only."""
+    from algua.futures import holdout
+
+    inbox, state = _judge_paths()
+    emit(ok(holdout.judge(_store(), inbox, state)))
+
+
+@research_app.command("holdout-summary")
+@json_errors
+def holdout_summary() -> None:
+    """Aggregate holdout counts (the leak monitor); never per-idea results or numbers."""
+    import json
+
+    emit(ok(json.loads((_judge_paths()[1] / "summary.json").read_text())))

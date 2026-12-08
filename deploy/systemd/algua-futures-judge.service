@@ -1,0 +1,28 @@
+[Unit]
+Description=Algua futures blind holdout judge — scores reviewed submissions on the sealed window
+# PRD §9.2 and roadmap E1. Runs as algua-judge, the only user that can read the sealed store
+# (/var/lib/algua-judge/mes-store), with no network. Reads submissions from the research side's
+# one-way mailbox and writes pass/fail/inconclusive to /var/lib/algua-judge/state: full records are
+# private to this user; summary.json holds aggregate counts only. One-time host setup is in
+# deploy/systemd/README.md ("Blind holdout judge").
+
+[Service]
+Type=oneshot
+User=algua-judge
+Group=algua-judge
+WorkingDirectory=/var/lib/algua-judge
+Environment=HOME=/var/lib/algua-judge
+Environment=ALGUA_DATA_DIR=/var/lib/algua-judge/mes-store
+Environment=ALGUA_JUDGE_INBOX=/home/algua/algua-data/futures-ideas/holdout-inbox
+Environment=ALGUA_JUDGE_STATE=/var/lib/algua-judge/state
+Environment=MLFLOW_DISABLE_TELEMETRY=true
+PrivateNetwork=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/algua-judge
+PrivateTmp=yes
+Nice=10
+CPUWeight=20
+MemoryMax=3G
+TimeoutStartSec=3600
+ExecStart=/home/algua/Projects/algua/.venv/bin/algua futures holdout-judge
