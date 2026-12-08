@@ -124,31 +124,13 @@ if doc:
                            doc["text"].replace("SOURCE TEXT>>>", ""), "SOURCE TEXT>>>"])
 else:
     src_text = "No outside source this cycle: the queue is empty. Spend every file on the focus."
-r = report()
-fmt = lambda v: "-" if v is None else f"{v:.2f}"
-lines = [f"Futures variants scored so far: {r['total_trials']}; current t bar {r['t_bar']}. "
-         f"Ledger ideas: {r['ideas_scored']}; candidates: {len(r['candidates'])}.", ""]
-fam = {}
-for i in r["ideas"]:
-    fam[i["family"]] = fam.get(i["family"], 0) + 1
-lines += ["Ideas per family: " + (", ".join(f"{k} {v}" for k, v in sorted(fam.items())) or "none"), ""]
-lines.append("Ledger ideas (train net $, train t, trades, excess over random $, validation net $, "
-             "max train correlation, failed checks):")
-for i in r["ideas"]:
-    if i["verdict"] == "error":
-        lines.append(f"- {i['id']} ({i['family']}): error")
-        continue
-    corr = i.get("max_train_corr")
-    corr = f"{corr['rho']} with {corr['with']}" if corr else "-"
-    lines.append(f"- {i['id']} ({i['family']}): {fmt(i['train_net_usd'])}, {fmt(i['train_t'])}, "
-                 f"{i['train_trades']}, {fmt(i['train_excess_over_control_usd'])}, "
-                 f"{fmt(i['validation_net_usd'])}, {corr}, {', '.join(i['failed']) or 'none'}")
-if r.get("inactive"):
-    lines += ["", "Too idle to score (train entries proposed; the gate is 40). Not counted as trials:"]
-    lines += [f"- {i['id']} ({i['family']}): {i['train_signals']}" for i in r["inactive"]]
+from algua.futures.lessons import render
+from algua.futures.funnel import read_cycles
+from algua.futures.idea_ledger import ledger_dir
+ledger = render(report(), read_cycles(ledger_dir() / "loop"))
 text = open(tpl).read().replace("{{N}}", n).replace("{{FOCUS}}", focus)
 text = text.replace("{{SOURCE}}", src_text)
-open(out, "w").write(text.replace("{{LEDGER}}", "\n".join(lines)))
+open(out, "w").write(text.replace("{{LEDGER}}", ledger))
 PY
 
 # 3. The agent writes files in the worktree only; it cannot see the data or the ledger.

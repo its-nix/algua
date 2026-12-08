@@ -138,15 +138,37 @@ One JSON read for the supervisor and the dashboard:
 
 ## 6. Backlog (in order; tick when merged and deployed)
 
-- [ ] B1. This spec; replace the daily orchestrator with the hourly supervisor.
-- [ ] B2. Screen calibration (5.1) with tests; first calibration run on the VPS.
-- [ ] B3. Screen v2 (5.2): preregistration note, then the version change and a re-screen.
-- [ ] B4. `funnel-status` (5.3) and the watchdog (5.4).
+- [x] B1. This spec; the hourly supervisor replaced the daily orchestrator (2026-12-08).
+- [x] B2. Screen calibration (5.1) with tests. The preregistered grid started on the VPS at
+  2026-12-08 13:32 UTC as transient units, one after the other to protect memory (2 cores, 8 GB):
+  - `algua-screen-calibration-a` covers f = 1.0 and takes about 8 hours;
+  - `algua-screen-calibration-b2` waits for it, then covers f = 0.08 and 0.3 (about 4 hours).
+
+  It is done when both are inactive and `calibrations` holds 2,250 rows (750 per f). Runs already
+  stored are skipped, so after a crash rerun the same commands from the
+  [preregistration](../../research/2026-12-08-screen-v2-preregistration.md).
+- [ ] B3. Screen v2 (5.2). The preregistration is committed. When both calibration units have
+  finished (2,250 rows):
+  1. Run `algua futures screen-choose-t` on the VPS (user algua, the deployed checkout).
+  2. Record its result in the preregistration's Result section: T\*, the boundary nulls with their
+     upper bounds, and the power table.
+  3. If T\* exists, set `V2_T_MIN` and `CURRENT = "v2"` in `algua/futures/screen.py`, all in one
+     PR.
+  4. After the deploy, read `algua futures idea-report` and send every v2 candidate through review
+     (supervisor runbook, step 2.3).
+  5. If no T\* exists, record that and keep v1.
+- [x] B4. `funnel-status` (5.3) and the watchdog (5.4), deployed 2026-12-08.
 - [x] B5. Prop-rule replay (5.5): FundedNext 50K Rapid Daily; FTMO waits for a confirmed 50K mapping.
-- [ ] B6. Holdout judge (5.6).
-- [ ] B7. Harness v2 context (5.7), most-requested input first.
+- [x] B6. Holdout judge (5.6): `algua-judge` user, private sealed store and cross-market cache,
+  timer every 15 min, deployed 2026-12-08. Still missing: E2 observation of passers (B10).
+- [~] B7. Harness v2 context (5.7). Done: same-minute cross-market paths (`ctx.markets`). Next,
+  from the cycle notes: earlier sessions' minute bars.
 - [ ] B8. Harness v2 exits (5.7).
-- [ ] B9. Ideation feedback (5.8).
+- [x] B9a. Bounded ledger lessons in the worker prompt (`algua/futures/lessons.py`). It gives
+  yield by family and source kind, the most-failed checks and the top 25 ideas, and points at the
+  idea files for dedup instead of listing them.
+- [ ] B9b. Thompson-sampling allocation over focus lenses and source kinds after ~10 pulls each
+  (5.8).
 - [ ] B10. Forward observer (E2) once live prices arrive with the IBKR account.
 
 The supervisor may reorder when a measured bottleneck says so, and records why in this list.

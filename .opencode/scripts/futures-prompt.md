@@ -11,8 +11,8 @@ the worktree root. Then stop.
 
 1. Read `docs/research/futures-ideas.md`, the contract. Look at `algua/futures/intraday_search.py`
    and `algua/futures/intraday_ideas.py` to see how existing rules read bars and context.
-2. Study the ledger summary and the list of already-tested ideas below. Do not resubmit a rejected
-   mechanism unless you have a genuinely different reason it should work, and say what is
+2. Study the ledger summary below and the existing idea files in `algua/futures/ideas/`. Do not
+   resubmit a rejected mechanism unless you have a genuinely different reason it should work, and say what is
    different.
 3. **Outside source first.** Read the source below: a paper or a video transcript from the
    owner's source list. List the concrete trading claims it makes. For each claim you can
