@@ -1,0 +1,34 @@
+# Prop-firm rulebooks replayed by `algua futures prop-replay` (algua/futures/prop_replay.py).
+# Money is USD; `target`, `max_loss` and `lock` are profit over the phase's starting balance.
+# Rules change: re-check the source before any purchase (PRD §11), and record conflicts here.
+#
+# FTMO Futures is not listed yet: its own pages (checked 2026-12-08) do not map the 50K fee,
+# contract cap, funded drawdown or payout cap to the 50K size.
+
+fundednext-50k-rapid-daily:
+  source: https://helpfutures.fundednext.com/en/articles/18568768-fundednext-futures-rapid-daily
+  checked: 2026-12-08
+  # Conflicts with the 2026-10 blog: lock $50,000 vs $50,100; payout cap $1,200 vs $1,000.
+  # The help center (modified 2026-12-03) is used. A floating loss through the trailing limit
+  # breaches instantly; the replay sees closing balances only.
+  fee: 149.99  # first purchase; $179.99 recurring, $177.99 reset
+  max_micros: 40  # 4 minis or 40 micros
+  challenge:
+    target: 3000
+    max_loss: 2000
+    trailing: eod
+    lock: 100
+    daily_loss: 1000
+    daily_loss_hard: false  # pauses the day; only the max loss terminates
+    best_day_share: null
+  funded:
+    target: 2600  # $52,100 buffer (+2,100) plus the $500 minimum cycle profit
+    max_loss: 2000
+    trailing: eod
+    lock: 100
+    daily_loss: 1000
+    daily_loss_hard: false
+    best_day_share: null
+  split: 0.9
+  payout_from: 2100  # only profit above the $52,100 buffer is withdrawable
+  payout_cap: 1000  # withdrawals 1-3; $1,250 for 4-5; the account closes after the 5th

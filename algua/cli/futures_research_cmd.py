@@ -147,6 +147,27 @@ def screen_choose_t() -> None:
     emit(ok(choose_t()))
 
 
+@research_app.command("prop-replay")
+@json_errors
+def prop_replay(
+    idea: str,
+    firm: str = typer.Option(None, "--firm", help="Rulebook name (default: every firm)."),
+    partition: str = typer.Option("train", "--partition", help="train or validation."),
+) -> None:
+    """Replay a scored idea's daily P&L under prop-firm rules at every contract multiple."""
+    from algua.futures import prop_replay as pr
+    from algua.futures.idea_ledger import daily
+
+    series = daily(idea).get(partition)
+    if not series:
+        raise typer.BadParameter(f"no scored {partition} P&L for {idea}")
+    usd = [series[d] / 100 for d in sorted(series)]
+    books = pr.load()
+    names = [firm] if firm else sorted(books)
+    emit(ok({"idea": idea, "partition": partition,
+             "firms": [{**pr.best_size(books[n], usd), "sizes": None} for n in names]}))
+
+
 def _ledger():
     from algua.futures.idea_ledger import ledger_dir
 

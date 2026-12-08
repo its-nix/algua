@@ -213,13 +213,27 @@ def report() -> dict[str, Any]:
     idle = con.execute(
         f"select idea, family, train_signals from {INACTIVE} order by created"
     ).fetchall()
+    from algua.futures.prop_replay import summarize
+
+    candidates = [i for i in ideas if i["verdict"] == "candidate"]
+    for c in candidates:
+        c["prop_train"] = summarize(train_daily.get(c["id"], {}))
     return {
         "screen": screen.CURRENT, "total_trials": total, "t_bar": screen.t_bar(total),
         "ideas_scored": len(ideas),
         "inactive": [{"id": i, "family": f, "train_signals": n} for i, f, n in idle],
-        "candidates": [i for i in ideas if i["verdict"] == "candidate"],
+        "candidates": candidates,
         "ideas": ideas,
     }
+
+
+def daily(hid: str) -> dict[str, dict[str, int]]:
+    """The latest scored base variant's daily net cents per partition (empty if never scored)."""
+    row = _db().execute(
+        f"select daily from {TRIALS} where idea = ? and is_base = 1 order by created desc limit 1",
+        (hid,),
+    ).fetchone()
+    return json.loads(row[0]) if row and row[0] else {}
 
 
 # --- Synthetic smoke check: lets an author test a rule without any licensed data. ---

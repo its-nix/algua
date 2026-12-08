@@ -142,7 +142,7 @@ One JSON read for the supervisor and the dashboard:
 - [ ] B2. Screen calibration (5.1) with tests; first calibration run on the VPS.
 - [ ] B3. Screen v2 (5.2): preregistration note, then the version change and a re-screen.
 - [ ] B4. `funnel-status` (5.3) and the watchdog (5.4).
-- [ ] B5. Prop-rule replay (5.5).
+- [x] B5. Prop-rule replay (5.5): FundedNext 50K Rapid Daily; FTMO waits for a confirmed 50K mapping.
 - [ ] B6. Holdout judge (5.6).
 - [ ] B7. Harness v2 context (5.7), most-requested input first.
 - [ ] B8. Harness v2 exits (5.7).
