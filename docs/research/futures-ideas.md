@@ -114,6 +114,25 @@ cycle skips it for `ALGUA_FUTURES_BACKOFF_MIN` minutes and runs the next one; ea
 the model it used in `cycles.jsonl`. Prefer strong models only: every scored variant raises the
 bar, so a weak model's ideas cost real trials.
 
+**Outside sources (PRD §13).** The owner steers the loop's reading through
+`deploy/futures/sources.yaml`, which lists YouTube channels and arXiv searches. No model runs while
+sources are fetched:
+
+- **Papers** are fetched on the VPS by `algua futures sources-fetch`, at most once a day, inside the
+  cycle.
+- **Video transcripts** are made on the operator Mac by `scripts/fetch_video_sources.sh`, a daily
+  launchd job (`deploy/macos/`) that uses the Nix `watch` skill. YouTube refuses the VPS's
+  datacenter address.
+
+Each item is queued once in `$ALGUA_FUTURES_IDEA_DIR/sources/`. Each cycle takes one item, rotating
+source kinds equally, and the agent reads it as data. The agent turns every claim it can honestly
+test as an MES intraday rule into a file whose `META["source"]` starts with `source:<id>`. It says
+in its note why it skipped any claim.
+
+`cycles.jsonl` records each cycle's source and the ideas written from it, so the ledger can show
+which sources yield anything. An empty queue falls back to the focus lens. To widen the funnel, add
+a channel or query; delete one that keeps yielding nothing.
+
 ## Daily review (orchestrator)
 
 1. **Health.** Check that the timer is firing, look at `loop/cycles.jsonl`, and fix anything that
