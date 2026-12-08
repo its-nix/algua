@@ -36,7 +36,7 @@ def forward_returns(panel: Panel, mode: str) -> pd.DataFrame:
 
 # Minimum 20-bar median traded value (USD) before a symbol may be held: stale, thin prices
 # (e.g. 1990s country ETFs) otherwise manufacture reversal and lead-lag "edges".
-MIN_DOLLAR_VOLUME = {"etf_1d": 5e6, "crypto_1d": 2e7, "crypto_1h": 1e6}
+MIN_DOLLAR_VOLUME = {"etf_1d": 5e6, "crypto_1d": 2e7, "crypto_1h": 1e6, "futures_1d": 0.0}
 
 
 def tradable(panel: Panel) -> pd.DataFrame:
@@ -62,6 +62,9 @@ def net_returns(panel: Panel, w: pd.DataFrame, mode: str, cost_mult: float = 1.0
     else:
         turnover = 2 * w.abs().sum(axis=1)
     net = gross - turnover * panel.cost_bps * cost_mult / 1e4
+    if "roll" in panel.extra:  # the position held into a roll day pays a round trip
+        rolls = panel.extra["roll"].shift(-1, fill_value=False).reindex_like(w).fillna(False)
+        net = net - (w.abs() * rolls).sum(axis=1) * 2 * panel.cost_bps * cost_mult / 1e4
     if "funding" in panel.extra and mode == "close_to_close":
         net = net - (w * panel.extra["funding"].reindex_like(w).fillna(0.0)).sum(axis=1)
     return net[live]
