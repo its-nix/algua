@@ -53,6 +53,7 @@ from algua.futures.market import MinuteBar
 from algua.futures.overnight_context import Overnight
 
 HISTORY = 200  # prior sessions kept in context; covers the largest regime neighbour (144)
+PRIOR_SESSIONS = 60  # prior sessions' full minute bars in context (shared references, no copies)
 _TAG = "intraday-search-v1"
 
 
@@ -68,6 +69,7 @@ class Context:
     history: tuple[Summary, ...]  # prior loaded sessions, oldest first
     overnight: Overnight | None = None  # Globex trading since the prior cash close (idea ledger)
     markets: dict[str, MarketPath] = field(default_factory=dict)  # same-minute other markets
+    sessions: tuple[tuple[MinuteBar, ...], ...] = ()  # prior loaded sessions' bars, oldest first
 
 
 Bars = Sequence[MinuteBar]
@@ -172,8 +174,9 @@ def contexts(
         same = before is not None and sessions[before][0].contract == sessions[day][0].contract
         prior = _t(sessions[before][-1].close) if same and before else None
         night = (overnight or {}).get(day)
+        earlier = tuple(sessions[d] for d in days[max(0, k - PRIOR_SESSIONS) : k])
         out[day] = Context(prior, tuple(summaries[max(0, k - HISTORY) : k]), night,
-                           (markets or {}).get(day, {}))
+                           (markets or {}).get(day, {}), earlier)
     return out
 
 

@@ -161,8 +161,8 @@ One JSON read for the supervisor and the dashboard:
 - [x] B5. Prop-rule replay (5.5): FundedNext 50K Rapid Daily; FTMO waits for a confirmed 50K mapping.
 - [x] B6. Holdout judge (5.6): `algua-judge` user, private sealed store and cross-market cache,
   timer every 15 min, deployed 2026-12-08. Still missing: E2 observation of passers (B10).
-- [~] B7. Harness v2 context (5.7). Done: same-minute cross-market paths (`ctx.markets`). Next,
-  from the cycle notes: earlier sessions' minute bars.
+- [x] B7. Harness v2 context (5.7): same-minute cross-market paths (`ctx.markets`) and the
+  earlier 60 sessions' minute bars (`ctx.sessions`, 2026-12-08).
 - [ ] B8. Harness v2 exits (5.7).
 - [x] B9a. Bounded ledger lessons in the worker prompt (`algua/futures/lessons.py`). It gives
   yield by family and source kind, the most-failed checks and the top 25 ideas, and points at the

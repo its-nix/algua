@@ -25,7 +25,13 @@ from typing import Any
 from algua.futures import cross_market, screen
 from algua.futures.continuation_real import LONG_SPLIT as SPLIT
 from algua.futures.intraday_ideas import Candidate
-from algua.futures.intraday_search import Context, contexts, evaluate_search, summarize
+from algua.futures.intraday_search import (
+    PRIOR_SESSIONS,
+    Context,
+    contexts,
+    evaluate_search,
+    summarize,
+)
 from algua.futures.overnight_context import load_overnight
 from algua.futures.overnight_context import synthetic as synthetic_overnight
 from algua.futures.synthetic_sessions import synthetic_sessions as _synthetic_sessions
@@ -257,7 +263,8 @@ def check(hid: str) -> dict[str, Any]:
         night = None if k % 4 == 3 else synthetic_overnight(bars, k)
         # Every fifth invented day lacks ZN, so rules must handle an absent market.
         others = {m: p for m, p in cross_market.synthetic(k).items() if k % 5 != 4 or m != "ZN"}
-        ctx = Context(prior, tuple(summaries[max(0, k - 200):k]), night, others)
+        earlier = tuple(sessions[d] for d in days[max(0, k - PRIOR_SESSIONS):k])
+        ctx = Context(prior, tuple(summaries[max(0, k - 200):k]), night, others, earlier)
         for c in module.rule(bars, ctx, dict(module.META["params"])):
             if not isinstance(c, Candidate) or not 0 <= c.index < len(bars) - 1:
                 raise ValueError(f"bad candidate {c!r}")
