@@ -138,6 +138,15 @@ def screen_calibration(
     emit(ok(summary(version or screen.CURRENT)))
 
 
+@research_app.command("screen-choose-t")
+@json_errors
+def screen_choose_t() -> None:
+    """Screen v2's T* by the preregistered rule, with the boundary nulls and the power table."""
+    from algua.futures.screen_calibration import choose_t
+
+    emit(ok(choose_t()))
+
+
 def _ledger():
     from algua.futures.idea_ledger import ledger_dir
 

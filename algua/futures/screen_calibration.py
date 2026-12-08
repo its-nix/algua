@@ -122,3 +122,47 @@ def summary(version: str = screen.CURRENT) -> dict[str, Any]:
             "screen_pass_upper95": _upper95(passed, n),
         })
     return {"screen": version, "oracle": ORACLE_VERSION, "trials": trials, "cells": out}
+
+
+T_GRID = [round(1.5 + 0.05 * i, 2) for i in range(61)]  # 1.50 .. 4.50
+NULL_UPPER = 0.02
+
+
+def choose_t() -> dict[str, Any]:
+    """Screen v2's T* by the preregistered rule (docs/research/2026-12-08-screen-v2-
+    preregistration.md): per f, the boundary null is the q cell with mean train R closest to zero
+    while <= 0; T* is the smallest grid t whose boundary-null pass count has a one-sided 95%
+    upper bound <= 2% at every f. Power at T* is reported, never used to choose it."""
+    con = _con()
+    cells: dict[float, dict[float, list[tuple[float, float, bool]]]] = {}
+    for f, q, result, daily in con.execute(
+        f"select f, q, result, daily from {TABLE} where oracle = ?", (ORACLE_VERSION,)
+    ):
+        parts = json.loads(result)["partitions"]
+        tr = parts["train"]
+        rest = screen.checks_v2(parts, json.loads(daily), t_min=float("-inf"))
+        r = tr["net_usd"] / tr["trades"] / R_USD if tr["trades"] else 0.0
+        cells.setdefault(f, {}).setdefault(q, []).append(
+            (r, tr.get("daily_t_stat") or 0.0, all(rest.values())))
+    boundary = {}
+    for f, by_q in cells.items():
+        nulls = [(mean(x[0] for x in runs), q) for q, runs in by_q.items()
+                 if mean(x[0] for x in runs) <= 0]
+        if not nulls:
+            return {"t_star": None, "reason": f"no zero-or-worse edge cell at f={f}"}
+        boundary[f] = max(nulls)[1]
+
+    def passes(runs, t):
+        return sum(ok and tt >= t for _, tt, ok in runs)
+
+    t_star = next((t for t in T_GRID if all(
+        _upper95(passes(cells[f][q], t), len(cells[f][q])) <= NULL_UPPER
+        for f, q in boundary.items())), None)
+    if t_star is None:
+        return {"t_star": None, "reason": "no grid t meets the null bound", "boundary_q": boundary}
+    table = [{"f": f, "q": q, "runs": len(runs), "r_per_trade": round(mean(x[0] for x in runs), 3),
+              "pass_rate": round(passes(runs, t_star) / len(runs), 3),
+              "pass_upper95": _upper95(passes(runs, t_star), len(runs)),
+              "boundary_null": boundary[f] == q}
+             for f, by_q in sorted(cells.items()) for q, runs in sorted(by_q.items())]
+    return {"t_star": t_star, "boundary_q": boundary, "cells": table}

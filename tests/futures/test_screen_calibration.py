@@ -54,3 +54,33 @@ def _fake_parts():
     part = {"net_usd": 1.0, "daily_t_stat": 1.0, "excess_over_control_usd": 1.0,
             "plateau": True, "robustness": "pass"}
     return {"train": part, "validation": part}, {}
+
+
+def _store(con, f, q, seed, r, t, ok=True):
+    import json
+
+    trades = 100
+    net = r * screen_calibration.R_USD * trades
+    days = {f"2015-{m:02d}-01": (100 if ok else -1000) for m in range(1, 13)}
+    part = {"net_usd": net, "daily_t_stat": t, "excess_over_control_usd": 1.0, "plateau": True,
+            "trades": trades}
+    con.execute(f"insert into {screen_calibration.TABLE} values (?,?,?,?,?,?,?,?)",
+                (f"{screen_calibration.ORACLE_VERSION}|{f}|{q}|{seed}",
+                 screen_calibration.ORACLE_VERSION, f, q, seed, "t",
+                 json.dumps({"partitions": {"train": part, "validation": part}}),
+                 json.dumps({"train": days})))
+
+
+def test_choose_t_follows_the_preregistered_rule(sessions):
+    con = screen_calibration._con()
+    for s in range(200):  # boundary null: mean R -0.0005; net > 0 only for s > 100; t = s/50
+        _store(con, 1.0, 0.55, s, (s - 100) / 1000, s / 50)
+        _store(con, 1.0, 0.6, s, 0.1, 4.2)
+    _store(con, 1.0, 0.5, 0, -0.1, -2.0)
+    con.commit()
+    out = screen_calibration.choose_t()
+    assert out["boundary_q"] == {1.0: 0.55}
+    # 200 runs: only zero passes keep the upper bound <= 2%; the best null (s=199) has t 3.98.
+    assert out["t_star"] == 4.0
+    power = next(c for c in out["cells"] if c["q"] == 0.6)
+    assert power["pass_rate"] == 1.0 and power["boundary_null"] is False

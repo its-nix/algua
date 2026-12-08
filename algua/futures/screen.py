@@ -7,6 +7,7 @@ would pass (spec ``docs/superpowers/specs/2026-12-08-self-improving-futures-funn
 """
 
 from collections.abc import Callable
+from math import ceil
 from statistics import NormalDist
 from typing import Any
 
@@ -35,7 +36,51 @@ def screen_v1(parts: Partitions, daily: Daily, trials: int) -> dict[str, bool]:
     }
 
 
-SCREENS: dict[str, Screen] = {"v1": screen_v1}
+# Set only from `screen_calibration.choose_t`:
+# docs/research/2026-12-08-screen-v2-preregistration.md
+V2_T_MIN: float | None = None
+
+
+def deletion_active(daily: dict[str, int]) -> bool:
+    """Profitable without the best ceil(5%) of active sessions, without any one calendar quarter,
+    and in at least three of four chronological blocks (all sessions, zero days included)."""
+    days = sorted(daily)
+    values = [daily[d] for d in days]
+    active = sorted((v for v in values if v), reverse=True)
+    total = sum(values)
+    if not active or total <= sum(active[: ceil(len(active) * 0.05)]):
+        return False
+    quarters: dict[str, int] = {}
+    for d, v in zip(days, values, strict=True):
+        key = f"{d[:4]}Q{(int(d[5:7]) - 1) // 3}"
+        quarters[key] = quarters.get(key, 0) + v
+    if len(quarters) < 4 or any(total <= q for q in quarters.values()):
+        return False
+    n = len(values)
+    blocks = [sum(values[n * i // 4 : n * (i + 1) // 4]) for i in range(4)]
+    return sum(b > 0 for b in blocks) >= 3
+
+
+def checks_v2(parts: Partitions, daily: Daily, t_min: float) -> dict[str, bool]:
+    tr = parts["train"]
+    return {
+        "train_net_positive": tr["net_usd"] > 0,
+        "train_t_at_bar": (tr.get("daily_t_stat") or 0) >= t_min,
+        "beats_random_control": tr["excess_over_control_usd"] > 0,
+        "neighbour_plateau": bool(tr["plateau"]),
+        "deletion_robust": deletion_active(daily.get("train", {})),
+    }
+
+
+def screen_v2(parts: Partitions, daily: Daily, trials: int) -> dict[str, bool]:
+    """Preregistered 2026-12-08: fixed calibrated t; deletion over active sessions; validation
+    reported, not required."""
+    if V2_T_MIN is None:
+        raise ValueError("screen v2 has no calibrated T* yet (run screen-choose-t)")
+    return checks_v2(parts, daily, V2_T_MIN)
+
+
+SCREENS: dict[str, Screen] = {"v1": screen_v1, "v2": screen_v2}
 CURRENT = "v1"
 
 
