@@ -270,6 +270,8 @@ def check(hid: str) -> dict[str, Any]:
                 raise ValueError(f"bad candidate {c!r}")
             if c.side not in (1, -1) or c.stop <= 0 or c.target <= 0:
                 raise ValueError(f"bad candidate {c!r}")
+            if c.exit_index is not None and not c.index + 1 < c.exit_index < len(bars):
+                raise ValueError(f"bad candidate {c!r}: exit_index must be index+2..389")
             emitted += 1
     missing = [k for k in ("family", "mechanism", "source", "params") if k not in module.META]
     if missing or not all(isinstance(v, int) for v in module.META["params"].values()):

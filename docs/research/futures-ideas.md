@@ -27,7 +27,7 @@ META = {
 
 
 def rule(bars, ctx, p):
-    """Return Candidate(index, side, stop, target) entries in time order for one cash session."""
+    """Return Candidate(index, side, stop, target[, exit_index=]) entries in time order."""
 ```
 
 **What the rule sees**
@@ -62,6 +62,11 @@ def rule(bars, ctx, p):
 **What the desk enforces for you**
 - One contract, one position at a time: a candidate is skipped while an episode is open.
 - A fixed bracket per candidate: `stop` and `target` in ticks.
+- An optional time exit per candidate: `exit_index` is the bar whose open closes the position
+  (with the 1-tick timed-exit slippage) or cancels an entry that has not filled. Use it for a
+  clock exit (`exit_index=180` is 11:30 CT) or a hold (`index + 30`). It must be at least
+  `index + 2` and below 390, or the candidate is skipped. Without it the bracket runs to the
+  14:55 CT exit. Episodes with a time exit carry the simulator version `mes-minute-time-exit-v1`.
 - A timed exit at 14:55 CT; flat by 15:00 CT.
 - Costs: $0.60 per side, 1-tick stop and timed-exit slippage.
 - A limit fills only when price trades through it.

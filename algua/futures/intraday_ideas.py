@@ -27,6 +27,9 @@ class Candidate:
     side: int  # +1 long, -1 short
     stop: int  # ticks from entry
     target: int  # ticks from entry
+    # Optional time exit: the bar index whose open closes the position (or cancels an unfilled
+    # entry). It must be at least ``index + 2``; None keeps the fixed bracket to 14:55 CT.
+    exit_index: int | None = None
 
 
 Rule = Callable[[tuple[MinuteBar, ...], int | None, Params], list[Candidate]]
@@ -100,7 +103,8 @@ def _replay(row: str, bars, c: Candidate) -> Episode:
         entry - c.side * c.stop,
         entry + c.side * c.target,
     )
-    return simulate(row, proposal, bar, bars[c.index + 1 :])
+    exit_at = None if c.exit_index is None else bars[c.exit_index].start
+    return simulate(row, proposal, bar, bars[c.index + 1 :], exit_at)
 
 
 def _session(row, bars, peer, prior_close, rule, params) -> dict[str, Any]:
@@ -109,6 +113,8 @@ def _session(row, bars, peer, prior_close, rule, params) -> dict[str, Any]:
     attempts = []
     for c in rule(bars, prior_close, params):
         if bars[c.index].end < available or c.stop <= 0 or c.target <= 0:
+            continue
+        if c.exit_index is not None and not c.index + 1 < c.exit_index < len(bars):
             continue
         actual = _replay(row, bars, c)
         base = _replay(row + "/random", peer, c)
