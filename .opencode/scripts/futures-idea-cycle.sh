@@ -75,13 +75,15 @@ jail() {
 }
 
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-# Outside sources: refresh the paper queue daily, or hourly while it is empty (a cycle uses one
-# document every ~20 min, a fetch adds ~13), with network here, never in the jail. Then take one
-# document for this cycle. Videos and X digests are queued from the operator Mac.
+# Outside sources: refresh the paper queue daily, or hourly once it is down to SRC_LOW documents
+# (a cycle uses one every ~20 min, a fetch adds ~13), with network here, never in the jail. Refilling
+# before the queue is empty keeps the watchdog's sources_empty flag for fetches that find nothing.
+# Then take one document for this cycle. Videos and X digests are queued from the operator Mac.
+SRC_LOW="${ALGUA_FUTURES_SOURCES_LOW:-3}"
 SRC_STAMP="$ALGUA_FUTURES_IDEA_DIR/sources/fetched_at"
 SRC_AGE=$(( $(date +%s) - $(stat -c %Y "$SRC_STAMP" 2>/dev/null || echo 0) ))
 SRC_QUEUED=$(find "$ALGUA_FUTURES_IDEA_DIR/sources/queue" -name '*.json' 2>/dev/null | wc -l)
-if [ "$SRC_AGE" -ge 86400 ] || { [ "$SRC_QUEUED" -eq 0 ] && [ "$SRC_AGE" -ge 3600 ]; }; then
+if [ "$SRC_AGE" -ge 86400 ] || { [ "$SRC_QUEUED" -le "$SRC_LOW" ] && [ "$SRC_AGE" -ge 3600 ]; }; then
   mkdir -p "$(dirname "$SRC_STAMP")" && touch "$SRC_STAMP"
   "$ALGUA" futures sources-fetch > "$STATE/logs/sources-$STAMP.json" 2>&1 \
     || log "source fetch failed (see logs/sources-$STAMP.json)"
