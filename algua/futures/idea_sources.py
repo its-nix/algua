@@ -16,6 +16,7 @@ written from it can be traced to its source. A document's id is never queued twi
 import json
 import os
 import re
+import time
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
 from html.parser import HTMLParser
@@ -28,6 +29,8 @@ import yaml
 
 MAX_CHARS = 40_000  # text kept per document: a long paper or a ~1 hour video
 _ATOM = {"a": "http://www.w3.org/2005/Atom"}
+ARXIV_PAGE = 50  # results per export-API call
+ARXIV_DEPTH = 300  # deepest result read per query; a query may set its own `depth`
 _AGENT = {"User-Agent": "algua-research/1.0 (futures idea sources)"}
 
 
@@ -94,26 +97,46 @@ def _arxiv_text(arxiv_id: str, abstract: str) -> str:
         return abstract
 
 
-def fetch_arxiv(base: Path, sources: dict) -> dict[str, int]:
-    """Queue up to ``latest`` unseen papers per configured arXiv query."""
+def _arxiv_page(src: dict, start: int) -> list[ET.Element]:
+    url = ("https://export.arxiv.org/api/query?search_query=" + quote(src["query"])
+           + f"&sortBy={src.get('sort', 'relevance')}&sortOrder=descending"
+           + f"&start={start}&max_results={ARXIV_PAGE}")
+    return ET.fromstring(_get(url)).findall("a:entry", _ATOM)
+
+
+def fetch_arxiv(base: Path, sources: dict, pause: float = 3.0) -> dict[str, int]:
+    """Queue up to ``latest`` unseen papers per configured arXiv query.
+
+    Pages past the first ``ARXIV_PAGE`` results (to ``depth``, default ``ARXIV_DEPTH``) once the
+    top ones are all seen, so a query keeps feeding the loop instead of drying up after a few
+    fetches. ``pause`` seconds separate API calls, as arXiv asks.
+    """
     added: dict[str, int] = {}
+    calls = 0
     for src in sources.get("arxiv") or []:
-        url = ("https://export.arxiv.org/api/query?search_query=" + quote(src["query"])
-               + f"&sortBy={src.get('sort', 'relevance')}&sortOrder=descending&max_results=50")
-        feed = ET.fromstring(_get(url))
+        latest, depth = int(src.get("latest", 5)), int(src.get("depth", ARXIV_DEPTH))
         count = 0
-        for entry in feed.findall("a:entry", _ATOM):
-            if count >= int(src.get("latest", 5)):
+        for start in range(0, depth, ARXIV_PAGE):
+            if count >= latest:
                 break
-            arxiv_id = (entry.findtext("a:id", "", _ATOM).rsplit("/abs/", 1)[-1]).split("v")[0]
-            if not arxiv_id or _slug(f"arxiv-{arxiv_id}") in _seen(base):
-                continue
-            abstract = " ".join(entry.findtext("a:summary", "", _ATOM).split())
-            count += add(base, kind="paper", venue=src["key"], doc_id=f"arxiv-{arxiv_id}",
-                         url=f"https://arxiv.org/abs/{arxiv_id}",
-                         title=" ".join(entry.findtext("a:title", "", _ATOM).split()),
-                         published=entry.findtext("a:published", "", _ATOM)[:10] or None,
-                         text=_arxiv_text(arxiv_id, abstract))
+            if calls:
+                time.sleep(pause)
+            calls += 1
+            entries = _arxiv_page(src, start)
+            for entry in entries:
+                if count >= latest:
+                    break
+                arxiv_id = (entry.findtext("a:id", "", _ATOM).rsplit("/abs/", 1)[-1]).split("v")[0]
+                if not arxiv_id or _slug(f"arxiv-{arxiv_id}") in _seen(base):
+                    continue
+                abstract = " ".join(entry.findtext("a:summary", "", _ATOM).split())
+                count += add(base, kind="paper", venue=src["key"], doc_id=f"arxiv-{arxiv_id}",
+                             url=f"https://arxiv.org/abs/{arxiv_id}",
+                             title=" ".join(entry.findtext("a:title", "", _ATOM).split()),
+                             published=entry.findtext("a:published", "", _ATOM)[:10] or None,
+                             text=_arxiv_text(arxiv_id, abstract))
+            if len(entries) < ARXIV_PAGE:  # the query has no more results
+                break
         added[src["key"]] = count
     return added
 

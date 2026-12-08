@@ -36,3 +36,36 @@ def test_video_bundle_becomes_a_dated_source(tmp_path):
     assert src.add_video(base, bundle, "https://www.youtube.com/watch?v=-AbC_1", "youtube/x")
     doc = src.take(base, "s1")
     assert (doc["id"], doc["published"], doc["kind"]) == ("youtube-abc-1", "2026-12-01", "video")
+
+
+def _feed(ids):
+    entries = "".join(
+        f"<entry><id>http://arxiv.org/abs/{i}v1</id><title>T {i}</title>"
+        f"<summary>abstract {i}</summary><published>2026-01-01T00:00:00Z</published></entry>"
+        for i in ids)
+    return f'<feed xmlns="http://www.w3.org/2005/Atom">{entries}</feed>'
+
+
+def test_arxiv_fetch_pages_past_seen_results(tmp_path, monkeypatch):
+    results = [f"2601.{n:05d}" for n in range(120)]  # 120 hits: pages of 50, 50, 20
+    calls = []
+
+    def fake_get(url, timeout=60):
+        if "/html/" in url:
+            raise OSError("no html")
+        start = int(url.split("&start=")[1].split("&")[0])
+        calls.append(start)
+        return _feed(results[start:start + src.ARXIV_PAGE])
+
+    monkeypatch.setattr(src, "_get", fake_get)
+    for i in results[:55]:  # the first page and a bit are already seen
+        _add(tmp_path, f"arxiv-{i}")
+    sources = {"arxiv": [{"key": "arxiv/q", "query": "q", "latest": 3}]}
+    assert src.fetch_arxiv(tmp_path, sources, pause=0) == {"arxiv/q": 3}
+    assert calls == [0, 50]
+    assert src.status(tmp_path)["queued"] == 58
+
+    calls.clear()  # exhausting the query stops at its last short page
+    sources["arxiv"][0]["latest"] = 500
+    assert src.fetch_arxiv(tmp_path, sources, pause=0) == {"arxiv/q": 62}
+    assert calls == [0, 50, 100]
