@@ -430,8 +430,9 @@ upgrade `exchange-calendars`**.
 ## Continuous deployment (research VPS)
 
 `algua-deploy.timer` checks `origin/main` every 5 minutes. `deploy/scripts/algua-deploy.sh` (root)
-fast-forwards `/home/algua/Projects/algua` to the newest `main` commit only after CI's `gate` job
-passed on that exact commit (CI runs on every push to `main`). It then runs `uv sync --frozen` as
+fast-forwards `/home/algua/Projects/algua` to the newest `main` commit (first parent, up to 10
+back) on which CI's `gate` job passed (CI runs on every push to `main`). A commit whose CI is still
+running is skipped, so frequent merges cannot starve deploys, and a red commit is never deployed. It then runs `uv sync --frozen` as
 `algua`, rolling back to the previous commit if that fails, rebuilds the dashboard when `web/`
 changed, installs the units listed in `vps-managed-units` verbatim and enables their timers.
 Deploys are logged to `/var/lib/algua-deploy/deployed.jsonl`; a CI failure or dirty checkout fails

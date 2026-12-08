@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Pull-based continuous deployment for the research VPS (algua-deploy.service, as root).
 #
-# Moves the deployed checkout to origin/main only when CI's `gate` job passed on that exact
-# commit, then syncs dependencies as the service user, installs the units listed in
+# Moves the deployed checkout to the newest origin/main commit on which CI's `gate` job passed,
+# then syncs dependencies as the service user, installs the units listed in
 # deploy/systemd/vps-managed-units and rebuilds the dashboard when web/ changed. A failed sync
 # returns the checkout to the previous commit. The research loops pick up the new code at their
 # next cycle (the futures loop merges this checkout's HEAD). Trading code is not deployed here:
@@ -28,22 +28,34 @@ exec 9>"$STATE/lock"
 flock -n 9 || { log "another deploy is running"; exit 0; }
 
 git_ fetch -q origin main
-target="$(git_ rev-parse origin/main)"
 current="$(git_ rev-parse HEAD)"
-[ "$target" = "$current" ] && exit 0
 
-# CI must have completed successfully on this exact commit (CI runs on every push to main).
-ci="$(curl -fsS --max-time 30 -H "Accept: application/vnd.github+json" \
-  "https://api.github.com/repos/$GH_REPO/commits/$target/check-runs?check_name=$CHECK" |
-  python3 -c 'import json,sys
+# CI's state on one exact commit (CI runs on every push to main).
+ci_state() {
+  curl -fsS --max-time 30 -H "Accept: application/vnd.github+json" \
+    "https://api.github.com/repos/$GH_REPO/commits/$1/check-runs?check_name=$CHECK" |
+    python3 -c 'import json,sys
 runs = json.load(sys.stdin)["check_runs"]
 done = [r for r in runs if r["status"] == "completed"]
-print("success" if any(r["conclusion"] == "success" for r in done) else (done[0]["conclusion"] if done else "pending"))')"
-case "$ci" in
-  success) ;;
-  pending) log "waiting for CI on ${target:0:10}"; exit 0 ;;
-  *) log "not deploying ${target:0:10}: CI $ci"; exit 1 ;;
-esac
+print("success" if any(r["conclusion"] == "success" for r in done) else (done[0]["conclusion"] if done else "pending"))'
+}
+
+# Deploy the newest main commit (first parent, newest first) whose CI passed. Looking only at the
+# tip starved deploys whenever merges landed faster than CI finished. A red commit is never
+# deployed; if nothing newer than HEAD is green and something is red, the unit fails visibly.
+target="" red=""
+for c in $(git_ rev-list --first-parent --max-count=10 "$current..origin/main"); do
+  state="$(ci_state "$c" || true)"  # an unreachable API counts as pending, never as red
+  case "${state:-pending}" in
+    success) target="$c"; break ;;
+    pending) log "CI pending on ${c:0:10}" ;;
+    *) red="$c"; log "not deploying ${c:0:10}: CI failed" ;;
+  esac
+done
+if [ -z "$target" ]; then
+  [ -n "$red" ] && exit 1
+  exit 0
+fi
 
 if [ -n "$(git_ status --porcelain --untracked-files=no)" ]; then
   log "deployed checkout has local changes; refusing"; exit 1
