@@ -23,7 +23,7 @@ def _stamp(s: str) -> datetime:
     return datetime.strptime(s, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
 
 
-def _cycles(loop: Path) -> list[dict[str, Any]]:
+def read_cycles(loop: Path) -> list[dict[str, Any]]:
     path = loop / "cycles.jsonl"
     if not path.exists():
         return []
@@ -44,7 +44,7 @@ def status(base: Path, now: datetime | None = None) -> dict[str, Any]:
 
     now = now or datetime.now(UTC)
     loop = base / "loop"
-    cycles = _cycles(loop)
+    cycles = read_cycles(loop)
     day = [c for c in cycles if now - _stamp(c["stamp"]) <= timedelta(hours=24)]
     last = cycles[-1] if cycles else None
     by_kind: dict[str, dict[str, int]] = {}
@@ -100,7 +100,7 @@ def watchdog(base: Path, now: datetime | None = None) -> dict[str, Any]:
     """Status plus red flags, written atomically to loop/health.json."""
     st = status(base, now)
     free_gb = round(shutil.disk_usage(base).free / 1e9, 1)
-    flags = _flags(st, _cycles(base / "loop"), free_gb)
+    flags = _flags(st, read_cycles(base / "loop"), free_gb)
     health = {"healthy": not flags, "flags": flags, "disk_free_gb": free_gb, **st}
     out = base / "loop" / "health.json"
     out.parent.mkdir(parents=True, exist_ok=True)

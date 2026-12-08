@@ -160,12 +160,11 @@ One JSON read for the supervisor and the dashboard:
 - [~] B7. Harness v2 context (5.7). Done: same-minute cross-market paths (`ctx.markets`). Next,
   from the cycle notes: earlier sessions' minute bars.
 - [ ] B8. Harness v2 exits (5.7).
-- [ ] B9. Ideation feedback (5.8). The worker prompt still lists every ledger idea in full (~70 KB
-  and growing). Replace it with mechanical lessons:
-  - yield by family, focus and source;
-  - the most-failed checks;
-  - the top ideas by train t;
-  - a compact list of ids for dedup.
+- [x] B9a. Bounded ledger lessons in the worker prompt (`algua/futures/lessons.py`). It gives
+  yield by family and source kind, the most-failed checks and the top 25 ideas, and points at the
+  idea files for dedup instead of listing them.
+- [ ] B9b. Thompson-sampling allocation over focus lenses and source kinds after ~10 pulls each
+  (5.8).
 - [ ] B10. Forward observer (E2) once live prices arrive with the IBKR account.
 
 The supervisor may reorder when a measured bottleneck says so, and records why in this list.
