@@ -50,6 +50,12 @@ def rule(bars, ctx, p):
   close). Prices are in each market's own units, so compare changes or returns, not levels. A
   market that did not trade is absent, and any value can be `None` or NaN; a rule must handle that.
   Read `closes` only up to the decision index, as with `bars`.
+- `ctx.sessions` holds up to 60 earlier loaded cash sessions' full minute bars, oldest first
+  (the same `MinuteBar`s as `bars`; a skipped day is absent). Use it for things a `Summary`
+  cannot give, such as the minute of the prior session's high or low, its VWAP or close-auction
+  path, or analogue paths. Check `s[0].contract` when a level must be on the current contract,
+  because a roll changes prices. Compute what you need once per session: scanning all 60 at every
+  minute is slow.
 - The rule may use bars up to and including `bars[index]` only: the entry is a limit at that bar's
   close, filled through the H3 simulator from the next minute.
 
