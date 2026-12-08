@@ -79,6 +79,11 @@ def test_check_validates_candidates(ledger):
     ledger["demo_break"].rule = lambda bars, ctx, p: [Candidate(60, 1, 4, 4, exit_index=61)]
     with pytest.raises(ValueError, match="exit_index"):
         idea_ledger.check("demo_break")
+    ledger["demo_break"].rule = lambda bars, ctx, p: [Candidate(60, 1, 4, 4, trail=6, breakeven=4)]
+    assert idea_ledger.check("demo_break")["ok"]
+    ledger["demo_break"].rule = lambda bars, ctx, p: [Candidate(60, 1, 4, 4, trail=0)]
+    with pytest.raises(ValueError, match="trail must be a positive integer"):
+        idea_ledger.check("demo_break")
 
 
 def test_screen_requires_every_check():

@@ -30,6 +30,21 @@ class Candidate:
     # Optional time exit: the bar index whose open closes the position (or cancels an unfilled
     # entry). It must be at least ``index + 2``; None keeps the fixed bracket to 14:55 CT.
     exit_index: int | None = None
+    # Optional managed stop, in ticks: trail the best price since the fill by ``trail``, and move
+    # the stop to the entry once the trade is ``breakeven`` ticks in profit. Both are positive.
+    trail: int | None = None
+    breakeven: int | None = None
+
+
+def exit_problem(c: Candidate, n_bars: int) -> str | None:
+    """Why a candidate's optional exits cannot run, or None. The harness skips such a candidate."""
+    if c.exit_index is not None and not c.index + 1 < c.exit_index < n_bars:
+        return "exit_index must be index+2..389"
+    for name in ("trail", "breakeven"):
+        value = getattr(c, name)
+        if value is not None and (type(value) is not int or value <= 0):
+            return f"{name} must be a positive integer"
+    return None
 
 
 Rule = Callable[[tuple[MinuteBar, ...], int | None, Params], list[Candidate]]
@@ -104,7 +119,7 @@ def _replay(row: str, bars, c: Candidate) -> Episode:
         entry + c.side * c.target,
     )
     exit_at = None if c.exit_index is None else bars[c.exit_index].start
-    return simulate(row, proposal, bar, bars[c.index + 1 :], exit_at)
+    return simulate(row, proposal, bar, bars[c.index + 1 :], exit_at, c.trail, c.breakeven)
 
 
 def _session(row, bars, peer, prior_close, rule, params) -> dict[str, Any]:
@@ -114,7 +129,7 @@ def _session(row, bars, peer, prior_close, rule, params) -> dict[str, Any]:
     for c in rule(bars, prior_close, params):
         if bars[c.index].end < available or c.stop <= 0 or c.target <= 0:
             continue
-        if c.exit_index is not None and not c.index + 1 < c.exit_index < len(bars):
+        if exit_problem(c, len(bars)):
             continue
         actual = _replay(row, bars, c)
         base = _replay(row + "/random", peer, c)
