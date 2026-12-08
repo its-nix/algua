@@ -13,7 +13,7 @@ trip on the position held through it. Prices are rebuilt as a ratio-adjusted ind
 returns. A market holiday carries the last close forward, for at most 5 sessions.
 
 The futures sealed window starts on 2024-11-26 (PRD §9.2). Raw files starting at or after it are
-never opened, and later rows are dropped on read. Only the research store is written.
+never opened; later rows, and the session that ends on the sealed date, are dropped on read. Only the research store is written.
 """
 
 from pathlib import Path
@@ -43,6 +43,7 @@ def _sessions(path: Path) -> pd.DataFrame:
     ct = ts[bars.index].dt.tz_convert("America/Chicago")
     bars = bars.assign(session=(ct + pd.Timedelta(hours=7)).dt.tz_localize(None).dt.normalize(),
                        ts=ts[bars.index]).sort_values("ts")
+    bars = bars[bars["session"] < FUTURES_SEALED]  # a session ending in the sealed window
     return bars.groupby(["session", "instrument_id"], as_index=False).agg(
         open=("open", "first"), high=("high", "max"), low=("low", "min"),
         close=("close", "last"), volume=("volume", "sum"))

@@ -19,6 +19,7 @@ def test_returns_stay_inside_one_contract_and_sealed_rows_are_never_read(tmp_pat
         _bar("2024-01-02T14:00:00.000000000Z", 1, 99.0, 100.0),
         _bar("2024-01-03T14:00:00.000000000Z", 1, 100.0, 110.0),
         _bar("2024-01-04T14:00:00.000000000Z", 2, 200.0, 210.0),  # roll: new contract
+        _bar("2024-11-25T23:30:00.000000000Z", 2, 800.0, 888.0),  # session ends 11-26: sealed
         _bar("2024-11-27T14:00:00.000000000Z", 2, 900.0, 999.0),  # sealed: dropped on read
     ]
     (folder / "CL.v.0_ohlcv-1m_2024-01-01_2025-01-01.csv").write_text(HEADER + "".join(rows))

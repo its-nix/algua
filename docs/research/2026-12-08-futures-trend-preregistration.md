@@ -61,3 +61,37 @@ These are the lab's own checks, unchanged:
 
 There are no rescue variants. A survivor would get an independent review, and then the owner would
 decide whether a sealed futures screen and an own-account desk are worth building.
+
+## Result (2026-12-08, scored once)
+
+The panel covers 3,732 sessions from 2010-06-07 to 2024-11-25. Before scoring I checked:
+
+- volatilities are realistic (ES 17%, CL 40%, ZN 5%);
+- each contract has the expected number of rolls per year;
+- no market has missing sessions;
+- cross-market correlations match known relationships.
+
+While checking I fixed one leak: the session that ends on 2024-11-26 is in the sealed window and is
+now dropped. Both rules are rejected, so the lab trial count is now 244.
+
+| | `fut_tsmom_12m` | `fut_trend_1_3_12` |
+|---|---|---|
+| Train net Sharpe | 0.42 | 0.21 |
+| Train Sharpe at 2× costs | 0.28 | −0.04 |
+| Train alpha t over ES | 1.60 | 1.59 |
+| Placebo p | 0.23 | 0.25 |
+| Deflated Sharpe | 0.09 | 0.02 |
+| Validation Sharpe | −0.13 | −0.50 |
+| Years positive in train | 7 of 13 | 8 of 13 |
+
+**The profit came from two years.** The 12-month rule earned almost all of its train profit in
+2014 (+10%) and 2022 (+11%), at about 5% annual volatility. It lost in 2016 (−8%) and 2018 (−4%), and
+it was about flat in validation.
+
+This matches the published record of trend since 2010, so trend is not a mistake in our data. On
+eight markets, though, it is a weak and lumpy premium that does not clear the placebo or the
+multiple-testing bar. It is also not usable for a prop account, which must be flat every day.
+There are no rescue variants.
+
+**What a stronger test would need.** Breadth: managed-futures programs trade 50 or more markets.
+That needs more data, which requires the owner's approval at a quoted price.
