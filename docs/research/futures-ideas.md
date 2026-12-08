@@ -43,6 +43,13 @@ def rule(bars, ctx, p):
   window starts at 15:00 CT on the contract's previous cash date (Monday's includes the Sunday
   reopen) and ends before 08:30 CT, so it is known before the first cash bar closes. It is `None`
   when nothing traded; a rule must handle that.
+- `ctx.markets` maps `ZN`, `CL`, `6E`, `6J`, `GC`, `HG` and `NG` to the same day's
+  `MarketPath` (`algua/futures/cross_market.py`): `closes[i]` is that market's last price in the
+  minute of MES `bars[i]` (390 floats, carried forward through quiet minutes), plus
+  `prior_close` (its last trade before 08:30 CT) and `prev_cash_close` (its previous cash-window
+  close). Prices are in each market's own units, so compare changes or returns, not levels. A
+  market that did not trade is absent, and any value can be `None` or NaN; a rule must handle that.
+  Read `closes` only up to the decision index, as with `bars`.
 - The rule may use bars up to and including `bars[index]` only: the entry is a limit at that bar's
   close, filled through the H3 simulator from the next minute.
 

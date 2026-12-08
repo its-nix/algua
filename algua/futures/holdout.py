@@ -28,6 +28,7 @@ from pathlib import Path
 from statistics import mean
 from typing import Any
 
+from algua.futures import cross_market
 from algua.futures.price_partitions import PartitionDates
 from algua.futures.screen import deletion_active
 
@@ -119,11 +120,13 @@ def judge(store, inbox: Path, state: Path) -> dict[str, Any]:
     if todo:
         sessions, _ = load_sessions(store, HOLDOUT)
         overnight = load_overnight(store, sessions, HOLDOUT)
+        markets = cross_market.load(store.data_dir, HOLDOUT.sealed_start) if store else {}
         for doc in todo:
             try:
                 m = _load_rule(doc)
                 out = evaluate_search(sessions, HOLDOUT, {doc["id"]: (m.rule, m.META["params"],
-                                      m.META["source"])}, keep_daily=True, overnight=overnight)
+                                      m.META["source"])}, keep_daily=True, overnight=overnight,
+                                      markets=markets)
                 part = out["ideas"][doc["id"]]["partitions"]["validation"]
                 v = verdict(part["daily_net_cents"], part["daily_control_cents"], part["trades"])
             except Exception as exc:  # noqa: BLE001 - a broken submission is a recorded failure

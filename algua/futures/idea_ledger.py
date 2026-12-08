@@ -22,7 +22,7 @@ from pathlib import Path
 from statistics import mean, pstdev
 from typing import Any
 
-from algua.futures import screen
+from algua.futures import cross_market, screen
 from algua.futures.continuation_real import LONG_SPLIT as SPLIT
 from algua.futures.intraday_ideas import Candidate
 from algua.futures.intraday_search import Context, contexts, evaluate_search, summarize
@@ -115,7 +115,10 @@ def run(store, only: list[str] | None = None) -> dict[str, Any]:
         return {"scored": [], "inactive": {}, "total_trials": trial_count(con)}
     sessions, skipped = load_sessions(store, SPLIT)
     overnight = load_overnight(store, sessions, SPLIT) if store is not None else {}
-    ctx = contexts(sessions, overnight)
+    markets = cross_market.load(store.data_dir, SPLIT.sealed_start) if store is not None else {}
+    if store is not None and not markets:  # ideas reading ctx.markets would score as idle
+        raise RuntimeError("cross-market cache missing: run `algua futures build-markets`")
+    ctx = contexts(sessions, overnight, markets)
     train_days = [d for d in sorted(sessions) if SPLIT.partition(d) == "train"]
     scored, inactive = [], {}
     for hid in todo:
@@ -135,7 +138,7 @@ def run(store, only: list[str] | None = None) -> dict[str, Any]:
         try:
             out = evaluate_search(
                 sessions, SPLIT, {hid: (m.rule, params, m.META["source"])}, keep_daily=True,
-                overnight=overnight,
+                overnight=overnight, markets=markets,
             )
             entry = out["ideas"][hid]["partitions"]
             daily = {p: entry[p].pop("daily_net_cents") for p in entry}
@@ -252,7 +255,9 @@ def check(hid: str) -> dict[str, Any]:
         prior = int(sessions[days[k - 1]][-1].close * 4) if k else None
         # Every fourth invented day has no overnight trade, so rules must handle None.
         night = None if k % 4 == 3 else synthetic_overnight(bars, k)
-        ctx = Context(prior, tuple(summaries[max(0, k - 200):k]), night)
+        # Every fifth invented day lacks ZN, so rules must handle an absent market.
+        others = {m: p for m, p in cross_market.synthetic(k).items() if k % 5 != 4 or m != "ZN"}
+        ctx = Context(prior, tuple(summaries[max(0, k - 200):k]), night, others)
         for c in module.rule(bars, ctx, dict(module.META["params"])):
             if not isinstance(c, Candidate) or not 0 <= c.index < len(bars) - 1:
                 raise ValueError(f"bad candidate {c!r}")

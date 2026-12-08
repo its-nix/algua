@@ -168,6 +168,22 @@ def prop_replay(
              "firms": [{**pr.best_size(books[n], usd), "sizes": None} for n in names]}))
 
 
+@research_app.command("build-markets")
+@json_errors
+def build_markets(
+    raw_dir: Path = typer.Option(..., "--raw-dir",
+                                 help="Root holding markets-raw/<M>/ minute files."),
+    through: str = typer.Option("2024-11-26", "--through",
+                                help="Exclusive end date (research: the sealed start)."),
+) -> None:
+    """Build the same-minute cross-market cache (ctx.markets) under the data dir."""
+    from datetime import date
+
+    from algua.futures.cross_market import build
+
+    emit(ok({"sessions": build(raw_dir, _store().data_dir, date.fromisoformat(through))}))
+
+
 def _ledger():
     from algua.futures.idea_ledger import ledger_dir
 

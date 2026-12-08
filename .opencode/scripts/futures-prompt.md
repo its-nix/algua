@@ -18,10 +18,11 @@ the worktree root. Then stop.
    owner's source list. List the concrete trading claims it makes. For each claim you can
    honestly express as an intraday MES rule, write one file and start its `META["source"]` with
    `source:<source id>`, followed by the author and title. Possible rules include a fixed stop
-   and target, flat by 15:00 CT, and use of bars, `ctx.history` and `ctx.overnight`. Translate the
+   and target, flat by 15:00 CT, and use of bars, `ctx.history`, `ctx.overnight` and
+   `ctx.markets` (same-minute ZN, CL, 6E, 6J, GC, HG, NG). Translate the
    claim faithfully: same mechanism, parameters from the source where given. Do not rescue it.
    Skip a claim if any of these hold:
-   - it needs data we lack (options, order book, other markets);
+   - it needs data we lack (options, order book, markets other than those in `ctx.markets`);
    - it holds for days;
    - it is already in the ledger.
 
@@ -75,7 +76,11 @@ the worktree root. Then stop.
 62 of 138 beat random entry timing: the population so far is indistinguishable from no timing
 information minus costs. Reversion after shocks (−1.48) and breakouts (−1.33) were worst; momentum,
 seasonality and event rules were least negative. Busier rules paid more cost (mean t −1.22 at 150+
-trades, −0.64 below). The best idea used the overnight move. `ctx.overnight` is new: use it.
+trades, −0.64 below). The best idea used the overnight move.
+
+**New input (2026-12-08):** `ctx.markets` gives same-minute prices of Treasury notes (ZN), crude
+(CL), euro (6E), yen (6J), gold (GC), copper (HG) and natural gas (NG). Lead-lag, divergence and
+risk-on/risk-off confirmation across markets are now testable; see the idea contract.
 
 **Lesson so far:** simple flat-by-15:00 rules on one MES contract lose to costs. Their signals beat
 random entry timing by less than the $1.20 round-trip cost plus slippage. Selective rules with
