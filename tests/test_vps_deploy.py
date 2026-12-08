@@ -15,5 +15,6 @@ def test_managed_units_exist_and_deploy_units_are_managed():
 
 def test_deploy_and_cycle_scripts_parse():
     for script in ("deploy/scripts/algua-deploy.sh", ".opencode/scripts/futures-idea-cycle.sh",
-                   "scripts/fetch_video_sources.sh"):
+                   "scripts/fetch_video_sources.sh", "scripts/fetch_x_sources.sh",
+                   "scripts/fetch_mac_sources.sh"):
         subprocess.run(["bash", "-n", str(ROOT / script)], check=True)

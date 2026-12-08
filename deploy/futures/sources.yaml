@@ -21,3 +21,11 @@ arxiv:  # fetched on the VPS: `algua futures sources-fetch` (abstract, full text
     query: (cat:q-fin.TR OR cat:q-fin.ST) AND abs:intraday AND (abs:momentum OR abs:reversal OR abs:seasonality OR abs:"order flow") ANDNOT abs:electricity
     sort: relevance
     latest: 5
+
+x:  # searched on the operator Mac with the official `grok` CLI (SuperGrok sign-in, X post search):
+    # scripts/fetch_x_sources.sh. Grok summarises each post, so provenance is weaker than a paper:
+    # every idea keeps the post URL. Only systematic rules are kept, never one-day price levels.
+  - key: x/es-intraday-rules
+    topic: intraday trading rules for S&P 500 futures (ES, MES), or for SPY or SPX applied intraday
+    days: 14
+    max: 5
