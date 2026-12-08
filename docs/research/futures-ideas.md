@@ -66,7 +66,14 @@ First, an **activity gate**: a rule must propose at least 40 entries on train se
 count uses no P&L, so it adds no selection bias. An idle rule is logged with its count, is not
 scored and does not count as a trial.
 
-A **candidate** passes every check:
+A **candidate** passes every check of the current **screen version** (`algua/futures/screen.py`;
+`idea-report` names it). The ledger keeps raw measurements, so a new version re-screens every idea
+without rescoring. A version changes only from planted-edge calibration
+(`futures screen-calibrate`, `futures screen-calibration`, `futures screen-choose-t`), committed
+as a preregistration before its threshold is computed. It never changes from which real ideas would
+pass.
+
+**v1** (adopted 2026-12-06):
 
 1. Train net dollars are positive.
 2. The train daily t statistic reaches the one-sided Bonferroni bar at 5% across every futures
@@ -79,11 +86,18 @@ A **candidate** passes every check:
    three of four time blocks are positive.
 6. Validation net dollars are positive.
 
-The report also shows each idea's largest daily P&L correlation with the other ideas that made
-money in train. The desk wants members that do not move together.
+**v2** ([preregistration](2026-12-08-screen-v2-preregistration.md)) replaces the Bonferroni bar
+with a fixed calibrated t, runs deletion over active sessions only, and reports validation without
+requiring it.
 
-A candidate is not an edge. It goes to independent review, then to the sealed screen in the evidence
-engine (roadmap E1). Sealed years are never loaded by research.
+The report also shows each idea's largest daily P&L correlation with the other ideas that made
+money in train. The desk wants members that do not move together. Each candidate also carries its
+prop-firm replay (`futures prop-replay`): pass and first-payout rates and expected payout at its
+best contract size, under the rulebooks in `deploy/futures/prop_firms.yaml`.
+
+A candidate is not an edge. It goes to independent review, then to the blind holdout judge
+(`futures holdout-submit`, PRD §9.2). Research never sees holdout numbers, and the sealed years
+are never loaded by research.
 
 ## Continuous loop (VPS)
 
