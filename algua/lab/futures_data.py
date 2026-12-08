@@ -13,7 +13,8 @@ trip on the position held through it. Prices are rebuilt as a ratio-adjusted ind
 returns. A market holiday carries the last close forward, for at most 5 sessions.
 
 The futures sealed window starts on 2024-11-26 (PRD §9.2). Raw files starting at or after it are
-never opened; later rows, and the session that ends on the sealed date, are dropped on read. Only the research store is written.
+never opened; later rows, and the session that ends on the sealed date, are dropped on read.
+Only the research store is written.
 """
 
 from pathlib import Path
