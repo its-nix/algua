@@ -157,6 +157,9 @@ One JSON read for the supervisor and the dashboard:
   4. After the deploy, read `algua futures idea-report` and send every v2 candidate through review
      (supervisor runbook, step 2.3).
   5. If no T\* exists, record that and keep v1.
+  - 2026-12-09: no T\* exists. The f = 0.08 and 0.3 boundary nulls fell at q = 0.575, which has
+    only 30 runs. With 30 runs no T can meet the 2% bound. Amendment 1 of the preregistration
+    tops those cells up to 150 runs; then rerun steps 1–5.
 - [x] B4. `funnel-status` (5.3) and the watchdog (5.4), deployed 2026-12-08.
 - [x] B5. Prop-rule replay (5.5): FundedNext 50K Rapid Daily; FTMO waits for a confirmed 50K mapping.
 - [x] B6. Holdout judge (5.6): `algua-judge` user, private sealed store and cross-market cache,
