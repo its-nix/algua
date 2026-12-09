@@ -93,21 +93,23 @@ SOURCE="$STATE/logs/source-$STAMP.json"
 SOURCE_ID="$("$PY" -c 'import json,sys; print((json.load(open(sys.argv[1])).get("source") or {}).get("id",""))' "$SOURCE" 2>/dev/null)"
 CYCLE=$(( $(cat "$STATE/cycle" 2>/dev/null || echo 0) + 1 ))
 echo "$CYCLE" > "$STATE/cycle"
-# Ranked by the ledger's lessons (2026-12-07, 141 ideas): reversion-after-shock, breakout and
-# volume-profile families were the worst and most explored; overnight, event, calendar and
-# momentum ideas were the least negative, and overnight context now exists (ctx.overnight).
-# Cross-market minutes (ctx.markets) arrived 2026-12-08 and lead the rotation.
+# Steering 2026-12-09 (supervisor, 620 ideas, research-window yields only): event (mean train
+# t -0.53, 39% net positive) and calendar/seasonality (-0.70, 7 of the 25 strongest ideas) lead
+# and get two slots each in the round-robin; flow is the most explored family (220 ideas, -1.19)
+# and reversion/breakout stay worst (-1.36/-1.31), so order-flow lenses move to the back.
 FOCI=(
-  "cross-market lead-lag and confirmation (ctx.markets): bonds, crude, currencies, metals moving before or against MES"
-  "the overnight Globex session (ctx.overnight): how overnight range, volume and the European-morning move shape the cash session"
   "event days with dates published in advance (FOMC, CPI, NFP, option expiry, month-end)"
   "calendar effects inside the cash session: day of week, turn of month, pre-holiday, year-end"
+  "cross-market lead-lag and confirmation (ctx.markets): bonds, crude, currencies, metals moving before or against MES"
+  "the overnight Globex session (ctx.overnight): how overnight range, volume and the European-morning move shape the cash session"
+  "event days: how the session behaves before, at and after a scheduled release (ctx.sessions for the prior days)"
   "selective rules that trade on 5-20% of days with large expected moves per trade"
+  "calendar effects across sessions: holidays, tax dates, quarter-end and expiry weeks (ctx.sessions)"
+  "momentum and trend persistence across horizons inside the session"
   "the overnight-to-cash handoff: does the cash session accept or reject the overnight range (ctx.overnight)"
   "the last hour: market-on-close imbalance and end-of-day flows (14:00-14:55 CT)"
   "volatility-regime conditioning: when to fade and when to follow, using ctx.history and ctx.overnight"
   "the opening auction and first-hour order-flow imbalance"
-  "momentum and trend persistence across horizons inside the session"
   "your choice: the least-explored family in the ledger"
 )
 FOCUS="${FOCI[$(( (CYCLE - 1) % ${#FOCI[@]} ))]}"

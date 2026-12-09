@@ -178,3 +178,9 @@ One JSON read for the supervisor and the dashboard:
 - [ ] B10. Forward observer (E2) once live prices arrive with the IBKR account.
 
 The supervisor may reorder when a measured bottleneck says so, and records why in this list.
+
+Steering notes (supervisor, every ~6 hours):
+- 2026-12-09 01:30 UTC. Focus rotation re-ranked from family yields (620 ideas, screen v1):
+  event and calendar lead with two slots each; flow and order-flow lenses move back. Source
+  kinds are not compared yet (video 3 and x 4 pulls, below ~10). B9b waits for screen v2: under
+  v1 no arm has a single pass, so a pass-based reward cannot separate arms.
