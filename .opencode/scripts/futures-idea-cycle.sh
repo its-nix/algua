@@ -93,23 +93,25 @@ SOURCE="$STATE/logs/source-$STAMP.json"
 SOURCE_ID="$("$PY" -c 'import json,sys; print((json.load(open(sys.argv[1])).get("source") or {}).get("id",""))' "$SOURCE" 2>/dev/null)"
 CYCLE=$(( $(cat "$STATE/cycle" 2>/dev/null || echo 0) + 1 ))
 echo "$CYCLE" > "$STATE/cycle"
-# Steering 2026-12-09 (supervisor, 620 ideas, research-window yields only): event (mean train
-# t -0.53, 39% net positive) and calendar/seasonality (-0.70, 7 of the 25 strongest ideas) lead
-# and get two slots each in the round-robin; flow is the most explored family (220 ideas, -1.19)
-# and reversion/breakout stay worst (-1.36/-1.31), so order-flow lenses move to the back.
+# Steering 2026-12-09 13:30 UTC (supervisor, 698 ideas, screen v2, research-window yields only):
+# no idea passes v2 (bar t 2.8, best 2.24), and its top six fail only the t bar. Near misses
+# (train t >= 2) by family: seasonality 2 of 71, breakout 1 of 61, momentum 1 of 78, flow 2 of
+# 246, event 0 of 82 (best 1.75), volatility 0 of 80, reversion 0 of 77. Counts are tiny, so this
+# is a nudge: calendar keeps two slots, event drops to one, trend and breakout lenses move up,
+# volatility-regime moves to the back.
 FOCI=(
-  "event days with dates published in advance (FOMC, CPI, NFP, option expiry, month-end)"
   "calendar effects inside the cash session: day of week, turn of month, pre-holiday, year-end"
-  "cross-market lead-lag and confirmation (ctx.markets): bonds, crude, currencies, metals moving before or against MES"
-  "the overnight Globex session (ctx.overnight): how overnight range, volume and the European-morning move shape the cash session"
-  "event days: how the session behaves before, at and after a scheduled release (ctx.sessions for the prior days)"
-  "selective rules that trade on 5-20% of days with large expected moves per trade"
-  "calendar effects across sessions: holidays, tax dates, quarter-end and expiry weeks (ctx.sessions)"
   "momentum and trend persistence across horizons inside the session"
+  "event days with dates published in advance (FOMC, CPI, NFP, option expiry, month-end): before, at and after the release (ctx.sessions for the prior days)"
+  "trend days and range breaks: opening-range or stop-run breakouts that keep running into the close"
+  "calendar effects across sessions: holidays, tax dates, payment dates, quarter-end and expiry weeks (ctx.sessions)"
+  "cross-market lead-lag and confirmation (ctx.markets): bonds, crude, currencies, metals moving before or against MES"
+  "selective rules that trade on 5-20% of days with large expected moves per trade"
+  "the overnight Globex session (ctx.overnight): how overnight range, volume and the European-morning move shape the cash session"
   "the overnight-to-cash handoff: does the cash session accept or reject the overnight range (ctx.overnight)"
   "the last hour: market-on-close imbalance and end-of-day flows (14:00-14:55 CT)"
-  "volatility-regime conditioning: when to fade and when to follow, using ctx.history and ctx.overnight"
   "the opening auction and first-hour order-flow imbalance"
+  "volatility-regime conditioning: when to fade and when to follow, using ctx.history and ctx.overnight"
   "your choice: the least-explored family in the ledger"
 )
 FOCUS="${FOCI[$(( (CYCLE - 1) % ${#FOCI[@]} ))]}"
