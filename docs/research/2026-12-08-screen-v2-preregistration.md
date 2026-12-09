@@ -57,4 +57,47 @@ been looked at. Rules: [funnel spec](../superpowers/specs/2026-12-08-self-improv
 
 ## Result
 
-Not yet run.
+**Run 2026-12-09 09:20 UTC** (supervisor, `algua futures screen-choose-t` on the VPS over all
+2,250 stored calibration runs). **No T\* exists, so v2 is not adopted and v1 stays current.**
+
+| f | boundary null q | runs | mean train R/trade | v2 passes at any t | upper bound with 0 passes |
+|---|---|---|---|---|---|
+| 0.08 | 0.575 | 30 | −0.015 | 0 | 9.5% |
+| 0.3 | 0.575 | 30 | −0.007 | 0 | 9.5% |
+| 1.0 | 0.56 | 150 | −0.022 | 0 | 2.0% |
+
+**Why no T\* exists:** the costs cancel the edge near q = 0.575 at f = 0.08 and 0.3, not inside
+the 0.53–0.56 band that got 150 runs. Those two boundary cells have 30 runs each. With 30 runs,
+the one-sided 95% Clopper–Pearson bound is at least 9.5% even with zero passes. That is above the
+2% target for every T. The miss comes from how many runs the boundary cells have, not from the
+screen passing nulls: neither boundary cell had a single v2 pass at any t.
+
+No power table is reported, because the rule reports power only at a chosen T\*. No real idea
+was screened under v2.
+
+## Amendment 1 (committed 2026-12-09, before any new run)
+
+**What was seen before writing this:** the Result above, plus the per-cell v2 pass counts of the
+stored runs, which a read-only query printed while diagnosing the result. No real idea was looked
+at under v2.
+
+**The one change:** each cell picked as a boundary null needs at least 150 runs, the size the
+original design gave its near-null cells.
+
+**Run:**
+
+```bash
+algua futures screen-calibrate --f 0.08 --f 0.3 --q 0.575 --seeds 150
+```
+
+- It adds seeds 30–149 to the two 30-run boundary cells. Stored seeds are skipped.
+- That is 240 runs, about 40 minutes on the VPS.
+
+**Then:**
+- Rerun `screen-choose-t` with the rule otherwise unchanged:
+  - the same choice of boundary null, recomputed from the new means;
+  - the same 0.05 grid and the same ≤ 2% upper bound.
+- If a recomputed boundary cell still has fewer than 150 runs, top it up the same way first.
+- Record the outcome here as Result 2, then follow "After T\* is chosen", or keep v1 if there is
+  still no T\*.
+- There is no further amendment of this rule without a new preregistration.
