@@ -57,10 +57,15 @@ def ledger_dir() -> Path:
 TRIALS, INACTIVE, LEGACY_TRIALS = "trials_long", "inactive_long", "trials"
 
 
+# The worker's idea-run and long calibration runs share the ledger. sqlite's default 5 s wait
+# made a calibration step fail with "database is locked" behind a worker write (2026-12-09).
+BUSY_TIMEOUT_S = 300.0
+
+
 def _db() -> sqlite3.Connection:
     path = ledger_dir()
     path.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(path / "ledger.db")
+    con = sqlite3.connect(path / "ledger.db", timeout=BUSY_TIMEOUT_S)
     for table in (LEGACY_TRIALS, TRIALS):
         con.execute(
             f"create table if not exists {table} (variant text primary key, idea text, "

@@ -121,3 +121,11 @@ def test_rescoring_on_longer_history_is_not_a_new_trial(ledger):
     out = idea_ledger.run(store=None)
     assert out["scored"] == ["demo_break"]  # legacy scores do not block the long-history run
     assert out["total_trials"] == idea_ledger.PRIOR_TRIALS + 1 + 4
+
+
+
+def test_ledger_waits_for_a_busy_writer(tmp_path, monkeypatch):
+    """Calibration and the worker share the ledger: a held lock is waited out, not a 5 s failure."""
+    monkeypatch.setenv("ALGUA_FUTURES_IDEA_DIR", str(tmp_path))
+    con = idea_ledger._db()
+    assert con.execute("pragma busy_timeout").fetchone()[0] >= 60_000
