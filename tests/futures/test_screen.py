@@ -33,9 +33,17 @@ def test_v2_needs_calibrated_t_and_ignores_validation(monkeypatch):
             "plateau": True}
     daily = {"train": _days([0, 300, 0, 200, -100] * 40)}
     parts = {"train": part, "validation": {"net_usd": -50.0}}
+    monkeypatch.setattr(screen, "V2_T_MIN", None)
     with pytest.raises(ValueError):
         screen.evaluate(parts, daily, 1000, "v2")
     monkeypatch.setattr(screen, "V2_T_MIN", 2.4)
     assert all(screen.evaluate(parts, daily, 1000, "v2").values())
     monkeypatch.setattr(screen, "V2_T_MIN", 2.6)
     assert not screen.evaluate(parts, daily, 1000, "v2")["train_t_at_bar"]
+
+
+def test_current_screen_is_calibrated():
+    # v2 is adopted only with its preregistered T* (screen-v2 preregistration, Result 2).
+    assert screen.CURRENT in screen.SCREENS
+    if screen.CURRENT == "v2":
+        assert screen.V2_T_MIN == screen.current_t_bar(10_000) == 2.8

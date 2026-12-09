@@ -101,3 +101,48 @@ algua futures screen-calibrate --f 0.08 --f 0.3 --q 0.575 --seeds 150
 - Record the outcome here as Result 2, then follow "After T\* is chosen", or keep v1 if there is
   still no T\*.
 - There is no further amendment of this rule without a new preregistration.
+
+## Result 2
+
+**Run 2026-12-09 11:25 UTC** (supervisor, `algua futures screen-choose-t` on the VPS over all
+2,490 stored calibration runs, after Amendment 1's 240 top-up runs finished at 11:01 UTC).
+**T\* = 2.80. Screen v2 is adopted with `V2_T_MIN = 2.8`.**
+
+Boundary nulls at T\* (each has 150 runs, so no further top-up is needed):
+
+| f | boundary null q | runs | mean train R/trade | v2 passes at T\* | one-sided 95% upper bound |
+|---|---|---|---|---|---|
+| 0.08 | 0.575 | 150 | −0.000 | 0 | 1.98% |
+| 0.3 | 0.575 | 150 | −0.001 | 0 | 1.98% |
+| 1.0 | 0.56 | 150 | −0.022 | 0 | 1.98% |
+
+T\* is above the grid floor because some boundary-null runs pass every other v2 check with a train
+t below 2.8; one such pass in 150 runs already puts the upper bound above 2%.
+
+**Power at T\*** (pass rate of the whole v2 screen; reported, never used to choose T\*):
+
+| f | q | runs | mean train R/trade | pass rate |
+|---|---|---|---|---|
+| 0.08 | 0.6 | 30 | +0.032 | 0% |
+| 0.08 | 0.625 | 30 | +0.075 | 6.7% |
+| 0.08 | 0.65 | 30 | +0.125 | 33% |
+| 0.3 | 0.6 | 30 | +0.038 | 3.3% |
+| 0.3 | 0.625 | 30 | +0.081 | 43% |
+| 0.3 | 0.65 | 30 | +0.126 | 93% |
+| 1.0 | 0.575 | 30 | +0.004 | 0% |
+| 1.0 | 0.6 | 30 | +0.048 | 53% |
+| 1.0 | 0.625 | 30 | +0.092 | 100% |
+| 1.0 | 0.65 | 30 | +0.137 | 100% |
+
+At about +0.10R per trade, power is roughly 100% for a rule trading every session, roughly 60% at
+f = 0.3, and about 20% for a sparse rule (f = 0.08). Sparse edges stay hard to detect on
+train alone.
+
+**Expected false candidates per month:** the boundary-null pass rate at T\* is 0 of 150 at every
+f, so the point estimate is 0. The upper bound is 1.98% × 676 ideas scored in the last 30 days ≈
+13. The ledger's long-history table started 2026-12-07, so the scoring pace (about 200 ideas a
+day) will raise that bound; the blind holdout remains the error control.
+
+Next: `screen.CURRENT = "v2"` ships in the same PR as this result. After the deploy, every v2
+candidate goes to independent review, then the blind holdout. No real idea had been screened
+under v2 when this was written.

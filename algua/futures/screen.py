@@ -38,7 +38,7 @@ def screen_v1(parts: Partitions, daily: Daily, trials: int) -> dict[str, bool]:
 
 # Set only from `screen_calibration.choose_t`:
 # docs/research/2026-12-08-screen-v2-preregistration.md
-V2_T_MIN: float | None = None
+V2_T_MIN: float | None = 2.8  # Result 2, 2026-12-09
 
 
 def deletion_active(daily: dict[str, int]) -> bool:
@@ -81,7 +81,15 @@ def screen_v2(parts: Partitions, daily: Daily, trials: int) -> dict[str, bool]:
 
 
 SCREENS: dict[str, Screen] = {"v1": screen_v1, "v2": screen_v2}
-CURRENT = "v1"
+CURRENT = "v2"
+
+
+def current_t_bar(trials: int) -> float:
+    """The t a variant needs under the current screen (v1 rises with trials; v2 is fixed)."""
+    if CURRENT == "v1":
+        return t_bar(trials)
+    assert V2_T_MIN is not None
+    return V2_T_MIN
 
 
 def evaluate(parts: Partitions, daily: Daily, trials: int, version: str = CURRENT) -> dict:

@@ -235,7 +235,7 @@ def report() -> dict[str, Any]:
     for c in candidates:
         c["prop_train"] = summarize(train_daily.get(c["id"], {}))
     return {
-        "screen": screen.CURRENT, "total_trials": total, "t_bar": screen.t_bar(total),
+        "screen": screen.CURRENT, "total_trials": total, "t_bar": screen.current_t_bar(total),
         "ideas_scored": len(ideas),
         "inactive": [{"id": i, "family": f, "train_signals": n} for i, f, n in idle],
         "candidates": candidates,
