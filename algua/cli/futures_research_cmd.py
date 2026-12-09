@@ -202,11 +202,12 @@ def funnel_status() -> None:
 @research_app.command("watchdog")
 @json_errors
 def watchdog() -> None:
-    """Write loop/health.json; exit 1 when a red flag is up (stalled, failing, sources empty)."""
+    """Write loop/health.json, post changes to the ops channel; exit 1 when a red flag is up."""
     from algua.futures.funnel import watchdog as run
+    from algua.futures.ops_notify import notify
 
     health = run(_ledger())
-    emit(ok(health))
+    emit(ok({**health, "notify": notify(_ledger(), health)}))
     if not health["healthy"]:
         raise typer.Exit(1)
 
