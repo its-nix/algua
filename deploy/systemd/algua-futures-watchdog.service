@@ -3,6 +3,10 @@ Description=Algua futures funnel watchdog — liveness and freshness, writes loo
 # Reads only the idea loop's own state files, the source queue and the calibration table; no model
 # runs and nothing is scored. Exits non-zero when a red flag is up, so a red funnel is visible in
 # `systemctl --failed` and to the hourly supervisor (spec 2026-12-08-self-improving-futures-funnel).
+# It also posts red/recovered alerts, a daily heartbeat and the supervisor's outbox to the owner's
+# ops Discord channel (algua/futures/ops_notify.py). The webhook is a root-owned 0600 file passed
+# only to this unit as a credential; create it before the unit runs:
+#   sudo install -m 0600 -o root -g root /dev/stdin /etc/algua/discord-ops-webhook
 
 [Service]
 Type=oneshot
@@ -12,6 +16,7 @@ Environment=HOME=/home/algua
 Environment=PATH=/home/algua/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=ALGUA_FUTURES_IDEA_DIR=/home/algua/algua-data/futures-ideas
 Environment=MLFLOW_DISABLE_TELEMETRY=true
+LoadCredential=discord_webhook:/etc/algua/discord-ops-webhook
 Nice=10
 TimeoutStartSec=300
 ExecStart=/home/algua/Projects/algua/.venv/bin/algua futures watchdog
