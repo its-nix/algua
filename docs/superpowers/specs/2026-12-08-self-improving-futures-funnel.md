@@ -147,7 +147,7 @@ One JSON read for the supervisor and the dashboard:
   It is done when both are inactive and `calibrations` holds 2,250 rows (750 per f). Runs already
   stored are skipped, so after a crash rerun the same commands from the
   [preregistration](../../research/2026-12-08-screen-v2-preregistration.md).
-- [ ] B3. Screen v2 (5.2). The preregistration is committed. When both calibration units have
+- [x] B3. Screen v2 (5.2). The preregistration is committed. When both calibration units have
   finished (2,250 rows):
   1. Run `algua futures screen-choose-t` on the VPS (user algua, the deployed checkout).
   2. Record its result in the preregistration's Result section: T\*, the boundary nulls with their
@@ -162,6 +162,9 @@ One JSON read for the supervisor and the dashboard:
     tops those cells up to 150 runs; then rerun steps 1–5.
   - 2026-12-09 11:25 UTC: Result 2 gives T\* = 2.8 (all three boundary nulls 0/150 at T\*).
     Steps 1–3 land together; step 4 (review of v2 candidates after the deploy) remains, then tick.
+  - 2026-12-09 13:20 UTC: v2 deployed (`fbb4263d`). `idea-report` screens 698 ideas: 0 candidates,
+    696 rejected, 2 scoring errors. Best train t is 2.24, and the top six fail only the t bar.
+    Nothing to review; B3 done.
 - [x] B4. `funnel-status` (5.3) and the watchdog (5.4), deployed 2026-12-08.
 - [x] B5. Prop-rule replay (5.5): FundedNext 50K Rapid Daily; FTMO waits for a confirmed 50K mapping.
 - [x] B6. Holdout judge (5.6): `algua-judge` user, private sealed store and cross-market cache,
@@ -189,3 +192,9 @@ Steering notes (supervisor, every ~6 hours):
   event and calendar lead with two slots each; flow and order-flow lenses move back. Source
   kinds are not compared yet (video 3 and x 4 pulls, below ~10). B9b waits for screen v2: under
   v1 no arm has a single pass, so a pass-based reward cannot separate arms.
+- 2026-12-09 13:30 UTC. Re-ranked under screen v2 (698 ideas, 0 passes). Near misses (train
+  t ≥ 2, failing only the t bar) come from seasonality (2 of 71), breakout (1/61), momentum (1/78)
+  and flow (2/246); event (0/82), volatility (0/80) and reversion (0/77) have none. Calendar keeps
+  two slots, event drops to one, trend and breakout lenses move up, and volatility-regime moves to
+  the back. Source kinds: paper 43 pulls (14 ideas), video 7 (6), x 5 (2); video and x are still
+  below ~10 pulls. B9b still waits: no arm has a v2 pass.
