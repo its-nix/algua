@@ -160,6 +160,8 @@ One JSON read for the supervisor and the dashboard:
   - 2026-12-09: no T\* exists. The f = 0.08 and 0.3 boundary nulls fell at q = 0.575, which has
     only 30 runs. With 30 runs no T can meet the 2% bound. Amendment 1 of the preregistration
     tops those cells up to 150 runs; then rerun steps 1–5.
+  - 2026-12-09 11:25 UTC: Result 2 gives T\* = 2.8 (all three boundary nulls 0/150 at T\*).
+    Steps 1–3 land together; step 4 (review of v2 candidates after the deploy) remains, then tick.
 - [x] B4. `funnel-status` (5.3) and the watchdog (5.4), deployed 2026-12-08.
 - [x] B5. Prop-rule replay (5.5): FundedNext 50K Rapid Daily; FTMO waits for a confirmed 50K mapping.
 - [x] B6. Holdout judge (5.6): `algua-judge` user, private sealed store and cross-market cache,

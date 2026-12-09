@@ -48,7 +48,7 @@ def test_run_counts_base_and_neighbours_once(ledger):
     rep = idea_ledger.report()
     row = rep["ideas"][0]
     assert row["id"] == "demo_break" and row["verdict"] in ("candidate", "rejected")
-    assert rep["t_bar"] == screen.t_bar(first["total_trials"])
+    assert rep["t_bar"] == screen.current_t_bar(first["total_trials"])
     assert rep["screen"] == screen.CURRENT
 
 
