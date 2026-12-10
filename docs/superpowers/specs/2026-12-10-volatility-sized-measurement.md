@@ -53,9 +53,9 @@ The submission carries the research side as three numbers (sessions, sum and sum
 R). The judge adds the sealed sessions and publishes only pass, fail or inconclusive. Research still
 never sees sealed data or results.
 
-**For the owner to confirm before the first submission:** the old rule returns *inconclusive* below
-100 sealed trades. A rule trading on 1 day in 10 makes about 50 in two years, so it could never pass.
-Proposed: 30, because the 15-year t now carries most of the evidence.
+Below 30 sealed trades the verdict is *inconclusive* (owner-confirmed 2026-12-10; the old minimum was
+100). A rule trading on 1 day in 10 makes about 50 in two years, so it could never have passed, and the
+15-year t now carries most of the evidence.
 
 ### 5. Old ideas
 All scored ideas are re-scored once after T\* is committed. Most use fixed ticks, so one formula

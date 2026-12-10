@@ -58,7 +58,13 @@ packages = ["algua"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-exclude = [".claude/worktrees"]
+exclude = [
+    ".claude/worktrees",
+    # Third-party skills, kept as published (each has a SOURCE.md).
+    ".opencode/skills/statistical-power",
+    ".opencode/skills/preregistering-analysis",
+    ".opencode/skills/backtest-expert",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
