@@ -85,10 +85,12 @@ while read -r unit; do
   case "$unit" in ''|'#'*) continue ;; esac
   src="$REPO/deploy/systemd/$unit"
   [ -f "$src" ] || { log "managed unit $unit missing from the repo"; continue; }
+  # Enable a timer only when this deploy first installs it: one an operator disabled stays off
+  # (2026-12-10: a docs-only deploy restarted the paused idea worker).
+  [ -e "$UNITS_DIR/$unit" ] || case "$unit" in *.timer) timers+=("$unit") ;; esac
   if ! cmp -s "$src" "$UNITS_DIR/$unit"; then
     install -m 0644 "$src" "$UNITS_DIR/$unit"; reload=1; log "installed $unit"
   fi
-  case "$unit" in *.timer) timers+=("$unit") ;; esac
 done < "$REPO/deploy/systemd/vps-managed-units"
 [ "$reload" = 1 ] && systemctl daemon-reload
 [ "${#timers[@]}" -gt 0 ] && systemctl enable --now "${timers[@]}" >/dev/null 2>&1

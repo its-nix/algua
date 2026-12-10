@@ -1,6 +1,6 @@
 # Units the research VPS installs verbatim from main (deploy/scripts/algua-deploy.sh).
-# Listed timers are enabled. Units not listed keep their host-specific drop-ins and are
-# installed by hand (deploy/systemd/README.md).
+# A listed timer is enabled when first installed; one an operator disabled later stays off. Units
+# not listed keep their host-specific drop-ins and are installed by hand (deploy/systemd/README.md).
 algua-deploy.service
 algua-deploy.timer
 algua-futures-ideas.service
