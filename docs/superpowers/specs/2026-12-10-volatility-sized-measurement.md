@@ -74,8 +74,8 @@ is the clean period. 2020 onwards, including the sealed years, is not blind for 
 published.
 
 ## Slices
-- [ ] 1. This spec and the preregistration.
-- [ ] 2. ADR sizing, R results, the settings grid and the v3 checks, with tests.
+- [x] 1. This spec and the preregistration.
+- [x] 2. ADR sizing, R results, the settings grid and the v3 checks, with tests.
 - [ ] 3. The outcome bank and calibration; commit T\* and its power table.
 - [ ] 4. Adopt screen v3 and judge v2, re-score the old ideas, update the worker's contract.
 - [ ] 5. Nasdaq loader and the viewer-strategy test.
