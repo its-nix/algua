@@ -1,6 +1,8 @@
 """Equal-risk units, the v3 checks and the planted-edge bank, on invented sessions."""
 
 from datetime import date, timedelta
+from decimal import Decimal
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -8,6 +10,7 @@ import pytest
 from algua.futures import screen_v3 as v3
 from algua.futures import screen_v3_calibration as cal
 from algua.futures.price_partitions import PartitionDates
+from algua.futures.simulator import Fill
 from algua.futures.synthetic_sessions import synthetic_sessions
 
 DAYS = [date(2012, 1, 2) + timedelta(days=i) for i in range(1600)]
@@ -33,6 +36,22 @@ def test_legacy_distances_scale_with_adr_and_have_a_floor():
     assert v3.from_legacy(40, 160) == 40
     assert v3.from_legacy(40, 320) == 80
     assert v3.from_legacy(40, 20) == v3.MIN_STOP
+
+
+@pytest.mark.parametrize("outcome, exit_ticks, slip", [("target", 5040, 0), ("stop", 4959, 1),
+                                                       ("force_flat", 5009, 1)])
+def test_costs_are_restated_at_the_reference_level(outcome, exit_ticks, slip):
+    def episode(level):
+        shift = level - 5000
+        return SimpleNamespace(
+            entry=Fill(None, level), outcome=outcome, fees=Decimal("1.20"),
+            net_dollars=(exit_ticks + shift - level) * Decimal("1.25") - Decimal("1.20"))
+
+    clean = (exit_ticks + slip - 5000) / 40  # R before fees and slippage
+    actual = (1.20 + slip * 1.25) / 50
+    assert v3.net_r(episode(5000), 40) == pytest.approx(clean - actual * 5000 / v3.COST_LEVEL)
+    assert v3.net_r(episode(30000), 40) == pytest.approx(clean - actual)  # never above actual
+    assert v3.net_r(SimpleNamespace(entry=None), 40) == 0
 
 
 def test_settings_are_the_base_and_two_steps_of_the_first_four_parameters():

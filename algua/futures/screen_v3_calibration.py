@@ -19,7 +19,7 @@ from algua.futures.continuation_real import _peers
 from algua.futures.intraday_ideas import Candidate, _replay, _t
 from algua.futures.screen_calibration import NULL_UPPER, _upper95
 
-VERSION = "bank-v1"
+VERSION = "bank-v2"  # v2 restates costs at one index level (amendment 1)
 BARS = tuple(range(30, 226, 15))
 SIDES = (1, -1)
 # stop, target, trail as percent of ADR; a missing target is placed out of reach.
@@ -88,7 +88,7 @@ def build_bank(sessions, split) -> Bank:
             episode = _replay(VERSION, sessions[day], c)
             if episode.entry is not None:
                 filled[d, b, s, p, e] = True
-                r[d, b, s, p, e] = float(episode.net_dollars) / (c.stop * v3.TICK_USD)
+                r[d, b, s, p, e] = v3.net_r(episode, c.stop)
     return Bank(days, np.array([sized[d] for d in days]), np.array([p == "train" for p in parts]),
                 peer, r, filled)
 

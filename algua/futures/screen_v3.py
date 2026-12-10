@@ -1,7 +1,8 @@
 """Equal-risk units and research screen v3 (spec 2026-12-10-volatility-sized-measurement).
 
 Distances are shares of ADR, the mean cash-session range of the prior ``ADR_DAYS`` sessions, and
-every result is in R: net dollars over the dollars lost at the trade's own planned stop. The screen
+every result is in R: net dollars over the dollars lost at the trade's own planned stop, with costs
+restated at one index level. The screen
 keeps the best of at most nine settings and judges the whole procedure, so calibration and real
 ideas call the same ``judge``. Pure arithmetic: no data access.
 """
@@ -14,12 +15,18 @@ from math import ceil
 import numpy as np
 
 from algua.futures.market import MES_TICK_SIZE
+from algua.futures.simulator import STOP_SLIPPAGE_TICKS, TIMED_EXIT_SLIPPAGE_TICKS, Episode
 
 ADR_DAYS = 20
 # The range the worker brief quoted when the fixed-tick ideas were written ("about 160 ticks").
 LEGACY_ADR = 160
 MIN_STOP = 8  # ticks; a tighter stop is mostly costs
 TICK_USD = float(MES_TICK_SIZE) * 5  # MES multiplier $5 per index point
+# Costs are fixed per contract, so they took a larger share of each trade when the index was low.
+# The level is the mean close of the last 20 research sessions, to 100 points (amendment 1).
+COST_LEVEL = 5900 / float(MES_TICK_SIZE)  # ticks
+SLIPPAGE = {"stop": STOP_SLIPPAGE_TICKS, "time_exit": TIMED_EXIT_SLIPPAGE_TICKS,
+            "force_flat": TIMED_EXIT_SLIPPAGE_TICKS}  # ticks, by episode outcome
 MIN_TRADES = 40  # a setting with fewer train trades cannot be kept
 STEPS = ((2, 3), (3, 2))
 MAX_TUNED = 4
@@ -35,6 +42,19 @@ def adr(ranges: Sequence[int]) -> float | None:
 def from_legacy(ticks: int, adr_ticks: float, floor: int = MIN_STOP) -> int:
     """A distance written for a ``LEGACY_ADR`` day, resized to today's ADR."""
     return max(round(ticks * adr_ticks / LEGACY_ADR), floor)
+
+
+def net_r(episode: Episode, stop: int) -> float:
+    """Net result in R of the planned ``stop``, with research costs as at ``COST_LEVEL``.
+
+    Fees and exit slippage shrink by entry price over ``COST_LEVEL`` and never grow. Sealed exams
+    and live results keep their actual costs and must not use this.
+    """
+    if episode.entry is None:
+        return 0.0
+    costs = float(episode.fees) + SLIPPAGE.get(episode.outcome, 0) * TICK_USD
+    waived = costs * (1 - min(episode.entry.ticks / COST_LEVEL, 1.0))
+    return (float(episode.net_dollars) + waived) / (stop * TICK_USD)
 
 
 def settings(params: dict[str, int]) -> list[dict[str, int]]:

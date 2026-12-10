@@ -21,7 +21,8 @@ and changes no live, capital or broker authority. The idea worker stays paused u
   with fewer than 20.
 - Stops, targets, trails and break-even distances are shares of ADR.
 - **R** is the dollars lost at the planned stop. Every trade risks the same R, so each result is its
-  net dollars (after simulator fees and slippage) divided by its own stop's dollars. Contract counts
+  net dollars (after simulator fees and slippage, restated for research at
+  one index level: [amendment 1](../../research/2026-12-10-screen-v3-preregistration.md)) divided by its own stop's dollars. Contract counts
   are fractional in research. Whole-contract rounding is a deployment check.
 - Every statistic below uses the daily sum of R, zero days included.
 

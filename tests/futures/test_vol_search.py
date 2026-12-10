@@ -39,7 +39,7 @@ def test_fixed_ticks_are_resized_to_adr_and_results_are_in_r(data):
     stop, target = v3.from_legacy(40, adr), v3.from_legacy(80, adr)
     assert stop != 40
     episode = _replay(vs.ROW, sessions[day], Candidate(60, 1, stop, target))
-    assert s.daily[0, 3] == pytest.approx(float(episode.net_dollars) / (stop * 1.25))
+    assert s.daily[0, 3] == pytest.approx(v3.net_r(episode, stop))
 
 
 def test_distances_a_rule_already_scales_are_left_alone(data):
