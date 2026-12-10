@@ -119,3 +119,34 @@ makes money at today's costs, not whether it did in 2012.
 **Limits.** This assumes strategies' moves scale with price, as the range has roughly done. Ticks
 were coarser relative to price in early years, so fills there stay slightly pessimistic. Research R is
 no longer the money an account would have made in those years, and reports must say so.
+
+## Result 2 (adopted)
+**Run 2026-12-10 22:52–23:22 UTC** on the VPS at commit `2fde29af`, which holds amendment 1: 3,501 sessions
+(3,250 train), 54,000 null and 108,000 planted runs. **T\* = 2.70, the same as before.** Every cell is in
+[the result file](2026-12-11-screen-v3-calibration-2.json.gz).
+
+- **False passes:** 0.73% of zero-edge ideas pass the screen on average. The worst cell (double, f 0.08,
+  overlap 0.6) has an upper bound of 1.91%. 0.15% pass the screen and the exam.
+- **Power** is close to the first run's for the same planted edge. Restating costs does not make the
+  screen easier. It changes how much of a strategy's gross edge is left to find in early years.
+
+| Share of days traded | Planted net edge | Passes screen: mean (range) | Passes screen and exam: mean (range) |
+|---|---|---|---|
+| 8% | none | 0.9% (0.2–1.4) | 0.2% (0.1–0.3) |
+| 8% | +0.05 R | 7.6% (3.3–14.6) | 3.0% (1.0–6.7) |
+| 8% | +0.10 R | 28.0% (10.3–53.2) | 15.7% (4.4–31.3) |
+| 8% | +0.15 R | 58.1% (29.0–91.0) | 41.2% (16.9–72.4) |
+| 8% | +0.20 R | 81.9% (54.3–99.6) | 67.7% (40.1–91.4) |
+| 30% | none | 0.8% (0.2–1.2) | 0.2% (0.0–0.2) |
+| 30% | +0.05 R | 27.1% (12.8–49.9) | 14.6% (5.9–29.7) |
+| 30% | +0.10 R | 81.3% (55.2–99.1) | 67.2% (39.6–90.2) |
+| 30% | +0.15 R | 98.6% (93.4–100.0) | 92.8% (84.4–97.8) |
+| 30% | +0.20 R | 99.9% (99.6–100.0) | 97.9% (95.9–99.7) |
+| 100% | none | 0.5% (0.2–0.9) | 0.1% (0.1–0.2) |
+| 100% | +0.05 R | 73.7% (47.9–96.4) | 59.4% (35.6–84.8) |
+| 100% | +0.10 R | 99.9% (99.1–100.0) | 97.0% (94.6–99.4) |
+| 100% | +0.15 R | 100.0% (100.0–100.0) | 99.7% (99.2–100.0) |
+| 100% | +0.20 R | 100.0% (100.0–100.0) | 100.0% (99.9–100.0) |
+
+**Before the old ideas are re-scored:** about 850 worthless ideas would give about 6 screen passes
+and 1 exam pass. Passes near those counts are therefore no evidence of an edge.

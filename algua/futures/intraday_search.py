@@ -51,6 +51,7 @@ from algua.futures.cross_market import MarketPath
 from algua.futures.intraday_ideas import Candidate, Params, _neighbours, _session, _t
 from algua.futures.market import MinuteBar
 from algua.futures.overnight_context import Overnight
+from algua.futures.screen_v3 import adr
 
 HISTORY = 200  # prior sessions kept in context; covers the largest regime neighbour (144)
 PRIOR_SESSIONS = 60  # prior sessions' full minute bars in context (shared references, no copies)
@@ -70,6 +71,11 @@ class Context:
     overnight: Overnight | None = None  # Globex trading since the prior cash close (idea ledger)
     markets: dict[str, MarketPath] = field(default_factory=dict)  # same-minute other markets
     sessions: tuple[tuple[MinuteBar, ...], ...] = ()  # prior loaded sessions' bars, oldest first
+
+    @property
+    def adr(self) -> float | None:
+        """Mean range of the prior 20 sessions in ticks; None without that much history."""
+        return adr([s.range for s in self.history])
 
 
 Bars = Sequence[MinuteBar]

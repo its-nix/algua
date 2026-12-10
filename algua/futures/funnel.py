@@ -1,7 +1,7 @@
 """Funnel metrics and the watchdog verdict (funnel spec §§5.3-5.4).
 
 Reads only loop state the idea cycle already writes (``loop/cycles.jsonl``, ``loop/backoff/``,
-``loop/candidates.json``), the source queue and the calibration table. No model runs, nothing is
+``loop/candidates.json``) and the source queue. No model runs, nothing is
 scored, and the sealed years are never touched. ``status`` is the one read the supervisor and the
 dashboard use. ``watchdog`` adds the red flags, writes ``loop/health.json`` and lets the caller exit
 non-zero, so a red funnel shows as a failed unit in ``systemctl --failed``.
@@ -38,9 +38,9 @@ def _backed_off(loop: Path, now: datetime) -> list[str]:
 
 
 def status(base: Path, now: datetime | None = None) -> dict[str, Any]:
-    """Throughput over the last 24 hours, source yield, screen state and calibration power."""
-    from algua.futures import idea_sources, screen
-    from algua.futures.screen_calibration import summary
+    """Throughput over the last 24 hours, source yield and screen state."""
+    from algua.futures import idea_sources
+    from algua.futures.screen_v3 import SCREEN
 
     now = now or datetime.now(UTC)
     loop = base / "loop"
@@ -54,8 +54,6 @@ def status(base: Path, now: datetime | None = None) -> dict[str, Any]:
             row = by_kind.setdefault(kind, {"pulls": 0, "ideas": 0})
             row["pulls"] += 1
             row["ideas"] += len(c.get("from_source") or [])
-    cal = summary()["cells"]
-    power = {f"f{c['f']}_q{c['q']}": c["screen_pass_rate"] for c in cal}
     cands = loop / "candidates.json"
     return {
         "now": now.isoformat(timespec="seconds"),
@@ -73,11 +71,10 @@ def status(base: Path, now: datetime | None = None) -> dict[str, Any]:
             "models": dict(Counter(c.get("model") or "-" for c in day)),
         },
         "models_backed_off": _backed_off(loop, now),
-        "screen": screen.CURRENT,
+        "screen": SCREEN,
         "total_trials": last.get("total_trials") if last else None,
         "candidates": len(json.loads(cands.read_text())) if cands.exists() else 0,
         "sources": {**idea_sources.status(base / "sources"), "yield_by_kind": by_kind},
-        "calibration_pass_rate": power,
     }
 
 

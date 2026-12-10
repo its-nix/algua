@@ -21,16 +21,16 @@ def _fmt(v: float | None) -> str:
 def render(report: dict[str, Any], cycles: list[dict[str, Any]]) -> str:
     ideas = [i for i in report["ideas"] if i["verdict"] != "error"]
     errors = len(report["ideas"]) - len(ideas)
-    bar = f"t bar {report['t_bar']}" if report.get("screen") == "v1" else "fixed calibrated t"
     lines = [
-        f"Screen {report.get('screen', 'v1')} ({bar}). Ideas scored: {report['ideas_scored']}; "
-        f"candidates: {len(report['candidates'])}; errors: {errors}; too idle to score: "
-        f"{len(report.get('inactive', []))}. Variants counted: {report['total_trials']}.",
+        f"Screen {report['screen']} (train t at least {report['t_min']}). "
+        f"Ideas scored: {report['ideas_scored']}; candidates: {len(report['candidates'])}; errors: "
+        f"{errors}; too idle to score: {len(report.get('inactive', []))}. Variants counted: "
+        f"{report['total_trials']}. R is net result over the trade's own planned stop.",
         "",
         "Existing ideas are the files in algua/futures/ideas/ of your checkout: read their names, "
         "META and mechanisms before writing, and never resubmit a mechanism already there.",
         "",
-        "By family (ideas, mean train t, share beating random timing, share with train net > 0):",
+        "By family (ideas, mean train t, share beating random timing, share with train R > 0):",
     ]
     fams: dict[str, list[dict[str, Any]]] = {}
     for i in ideas:
@@ -38,8 +38,8 @@ def render(report: dict[str, Any], cycles: list[dict[str, Any]]) -> str:
     for fam, rows in sorted(fams.items(), key=lambda kv: -mean(r["train_t"] or 0 for r in kv[1])):
         lines.append(
             f"- {fam}: {len(rows)}, {mean(r['train_t'] or 0 for r in rows):.2f}, "
-            f"{sum(r['train_excess_over_control_usd'] > 0 for r in rows) / len(rows):.0%}, "
-            f"{sum(r['train_net_usd'] > 0 for r in rows) / len(rows):.0%}")
+            f"{sum((r['train_r'] or 0) > (r['control_r'] or 0) for r in rows) / len(rows):.0%}, "
+            f"{sum((r['train_r'] or 0) > 0 for r in rows) / len(rows):.0%}")
     failed = Counter(f for i in ideas for f in i["failed"])
     lines += ["", "Checks failed most: " + ", ".join(f"{k} {v}" for k, v in failed.most_common())]
     by_id = {i["id"]: i for i in ideas}
@@ -57,9 +57,9 @@ def render(report: dict[str, Any], cycles: list[dict[str, Any]]) -> str:
         lines += [f"- {k}: {pulls[k]}, {len(kinds.get(k, []))}, "
                   f"{_fmt(max(kinds[k])) if kinds.get(k) else '-'}" for k in sorted(pulls)]
     top = sorted(ideas, key=lambda i: -(i["train_t"] or -99))[:TOP]
-    lines += ["", f"Strongest {len(top)} ideas (train net $, train t, trades, excess over "
-              "random $, validation net $, failed checks):"]
-    lines += [f"- {i['id']} ({i['family']}): {_fmt(i['train_net_usd'])}, {_fmt(i['train_t'])}, "
-              f"{i['train_trades']}, {_fmt(i['train_excess_over_control_usd'])}, "
-              f"{_fmt(i['validation_net_usd'])}, {', '.join(i['failed']) or 'none'}" for i in top]
+    lines += ["", f"Strongest {len(top)} ideas (R per trade, train t, trades, train R, "
+              "random-entry R, validation R, failed checks):"]
+    lines += [f"- {i['id']} ({i['family']}): {_fmt(i['r_per_trade'])}, {_fmt(i['train_t'])}, "
+              f"{i['train_trades']}, {_fmt(i['train_r'])}, {_fmt(i['control_r'])}, "
+              f"{_fmt(i['validation_r'])}, {', '.join(i['failed']) or 'none'}" for i in top]
     return "\n".join(lines)

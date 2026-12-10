@@ -2,7 +2,7 @@
 
 import types
 
-from algua.futures import idea_ledger
+from algua.futures import idea_check, idea_ledger
 from algua.futures.continuation_real import load_sessions
 from algua.futures.intraday_ideas import Candidate
 from algua.futures.intraday_search import PRIOR_SESSIONS, contexts
@@ -38,13 +38,13 @@ def test_idea_check_feeds_earlier_sessions(monkeypatch):
         prev = ctx.sessions[-1]
         assert prev[-1].end <= bars[0].start
         side = 1 if prev[-1].close > prev[0].open else -1
-        return [Candidate(5, side, p["stop"], p["target"])]
+        return [Candidate(5, side, p["stop"] + bars[0].start.day, p["target"])]
 
     m = types.ModuleType(f"{idea_ledger.PACKAGE}.prior_demo")
     m.META = {"id": "prior_demo", "family": "other", "mechanism": "m", "source": "s",
               "params": {"stop": 8, "target": 16}}
     m.rule = rule
-    monkeypatch.setattr(idea_ledger, "discover", lambda: {"prior_demo": m})
-    out = idea_ledger.check("prior_demo")
+    monkeypatch.setattr(idea_check, "discover", lambda: {"prior_demo": m})
+    out = idea_check.check("prior_demo")
     assert out["ok"] and out["candidates_emitted"] > 0
     assert seen[0] == 0 and max(seen) <= PRIOR_SESSIONS and seen[-1] > 0

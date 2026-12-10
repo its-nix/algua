@@ -120,9 +120,3 @@ def best_size(book: Rulebook, daily_usd: list[float], stride: int = 5) -> dict[s
     scored = [r for r in rows if r.get("resolved")]
     best = max(scored, key=lambda r: r["expected_net_of_fee"]) if scored else None
     return {"firm": book.name, "rules_checked": book.checked, "best": best, "sizes": rows}
-
-
-def summarize(daily_cents: dict[str, int], stride: int = 5) -> dict[str, Any]:
-    """Best contract multiple per firm for one daily series, without the per-size table."""
-    usd = [daily_cents[d] / 100 for d in sorted(daily_cents)]
-    return {name: best_size(book, usd, stride)["best"] for name, book in load().items()}

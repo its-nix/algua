@@ -3,7 +3,7 @@
 import types
 from datetime import date, datetime, time
 
-from algua.futures import idea_ledger
+from algua.futures import idea_check, idea_ledger
 from algua.futures.continuation_real import load_sessions
 from algua.futures.intraday_ideas import Candidate
 from algua.futures.intraday_search import contexts
@@ -38,13 +38,13 @@ def test_idea_check_feeds_overnight_and_none(monkeypatch):
             return []
         assert ctx.overnight.bars[-1].start < bars[0].start
         side = 1 if ctx.overnight.close > ctx.overnight.open else -1
-        return [Candidate(5, side, p["stop"], p["target"])]
+        return [Candidate(5, side, p["stop"] + bars[0].start.day, p["target"])]
 
     m = types.ModuleType(f"{idea_ledger.PACKAGE}.night_demo")
     m.META = {"id": "night_demo", "family": "other", "mechanism": "m", "source": "s",
               "params": {"stop": 8, "target": 16}}
     m.rule = rule
-    monkeypatch.setattr(idea_ledger, "discover", lambda: {"night_demo": m})
-    out = idea_ledger.check("night_demo")
+    monkeypatch.setattr(idea_check, "discover", lambda: {"night_demo": m})
+    out = idea_check.check("night_demo")
     assert out["ok"] and out["candidates_emitted"] > 0
     assert any(s is None for s in seen) and any(s is not None for s in seen)

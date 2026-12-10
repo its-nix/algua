@@ -8,11 +8,12 @@
 #      from the queue (a paper or video transcript, as data), a rotating focus and the ledger
 #      summary. Sources come from deploy/futures/sources.yaml (algua/futures/idea_sources.py).
 #   3. This TRUSTED driver imports only new, lint-clean files that pass `futures idea-check`,
-#      scores them with `algua futures idea-run` (the unchanged H3 simulator and H4 harness, on
+#      scores them with `algua futures idea-run` (the minute simulator in equal-risk units, on
 #      train/validation only) in a no-network, read-only jail, and commits the files plus a cycle
 #      note.
 #
-# Every variant is counted, so the t bar rises with every cycle: volume cannot buy a candidate.
+# The bar is screen v3's fixed calibrated t; about 2% of worthless ideas at most can pass it, and the
+# sealed final exam catches most of those.
 # Candidates are flagged in $ALGUA_FUTURES_IDEA_DIR/loop/candidates.json for independent review;
 # nothing here reads the sealed years.
 #
@@ -106,7 +107,7 @@ FOCI=(
   "trend days and range breaks: opening-range or stop-run breakouts that keep running into the close"
   "calendar effects across sessions: holidays, tax dates, payment dates, quarter-end and expiry weeks (ctx.sessions)"
   "cross-market lead-lag and confirmation (ctx.markets): bonds, crude, currencies, metals moving before or against MES"
-  "selective rules that trade on 5-20% of days with large expected moves per trade"
+  "rules that trade on at least a third of days, with expected moves that are large next to costs"
   "the overnight Globex session (ctx.overnight): how overnight range, volume and the European-morning move shape the cash session"
   "the overnight-to-cash handoff: does the cash session accept or reject the overnight range (ctx.overnight)"
   "the last hour: market-on-close imbalance and end-of-day flows (14:00-14:55 CT)"
@@ -221,20 +222,20 @@ if Path(notes).exists():
 lines += ["## Driver results", ""]
 rows = [i for i in rep.get("ideas", []) if i["id"] in set(res.get("scored", []))]
 if rows:
-    lines += ["| Idea | Verdict | Train net $ | Train t | Trades | Excess over random $ | Validation net $ | Failed |",
-              "|---|---|---|---|---|---|---|---|"]
+    lines += ["| Idea | Verdict | R per trade | Train t | Trades | Train R | Random R | Validation R | Failed |",
+              "|---|---|---|---|---|---|---|---|---|"]
     for i in rows:
         if i["verdict"] == "error":
-            lines.append(f"| {i['id']} | error | | | | | | {i['error'][:80]} |")
+            lines.append(f"| {i['id']} | error | | | | | | | {i['error'][:80]} |")
             continue
-        lines.append(f"| {i['id']} | {i['verdict']} | {fmt(i['train_net_usd'])} | {fmt(i['train_t'])} | "
-                     f"{i['train_trades']} | {fmt(i['train_excess_over_control_usd'])} | "
-                     f"{fmt(i['validation_net_usd'])} | {', '.join(i['failed']) or 'none'} |")
+        lines.append(f"| {i['id']} | {i['verdict']} | {fmt(i['r_per_trade'])} | {fmt(i['train_t'])} | "
+                     f"{i['train_trades']} | {fmt(i['train_r'])} | {fmt(i['control_r'])} | "
+                     f"{fmt(i['validation_r'])} | {', '.join(i['failed']) or 'none'} |")
 else:
     lines.append("No idea was scored this cycle.")
 lines += [f"- Rejected at import: {x}" for x in rejected]
 lines += ["", f"Ledger after this cycle: {rep.get('ideas_scored')} ideas, {rep.get('total_trials')} "
-          f"futures variants, t bar {rep.get('t_bar')}, {len(rep.get('candidates', []))} candidates."]
+          f"futures variants, train t bar {rep.get('t_min')}, {len(rep.get('candidates', []))} candidates."]
 Path(out).write_text("\n".join(lines) + "\n")
 Path(state, "candidates.json").write_text(json.dumps(rep.get("candidates", []), indent=1))
 with open(Path(state, "cycles.jsonl"), "a") as fh:
@@ -242,7 +243,7 @@ with open(Path(state, "cycles.jsonl"), "a") as fh:
                          "model": os.environ.get("ALGUA_FUTURES_MODEL_USED", ""),
                          "source": src, "from_source": from_source,
                          "accepted": new, "rejected": rejected, "scored": res.get("scored", []),
-                         "total_trials": rep.get("total_trials"), "t_bar": rep.get("t_bar"),
+                         "total_trials": rep.get("total_trials"), "t_min": rep.get("t_min"),
                          "candidates": [c["id"] for c in rep.get("candidates", [])]}) + "\n")
 PY
 

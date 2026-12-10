@@ -1,13 +1,12 @@
-"""Score intraday MES idea files through the unchanged H4 harness and count every variant.
+"""Score intraday MES idea files in equal risk and keep every result.
 
 An idea is one file in ``algua/futures/ideas/`` (contract: ``docs/research/futures-ideas.md``).
-``run`` scores each new or changed file with ``intraday_search.evaluate_search``: the H3 simulator,
-the base parameters plus every ±20% neighbour, the matched random-time control and the deletion
-check, on train and validation only (``load_sessions`` never reads the sealed years). Every variant
-is a row in the ledger. ``report`` applies the current ``screen`` version to every idea, with the
-global futures trial count (including the variants scored by hand before this ledger existed), and
-shows how each idea's daily P&L correlates with the other ideas that made money in train, so the
-desk can prefer members that do not move together.
+``run`` scores each new or changed file with ``vol_search``: the minute simulator, ADR-sized
+distances, at most nine settings and the matched random-time control, on train and validation only
+(``load_sessions`` never reads the sealed years). ``report`` applies screen v3's t bar to every idea
+and shows how each idea's daily R correlates with the other ideas that made money in train, so the
+desk can prefer members that do not move together. Scores from before 2026-12-11, in fixed ticks
+and dollars, stay in the old tables and still count as trials.
 """
 
 import hashlib
@@ -19,22 +18,15 @@ import pkgutil
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
-from statistics import mean, pstdev
 from typing import Any
 
-from algua.futures import cross_market, screen
+import numpy as np
+
+from algua.futures import cross_market, vol_search
+from algua.futures import screen_v3 as v3
 from algua.futures.continuation_real import LONG_SPLIT as SPLIT
-from algua.futures.intraday_ideas import Candidate, exit_problem
-from algua.futures.intraday_search import (
-    PRIOR_SESSIONS,
-    Context,
-    contexts,
-    evaluate_search,
-    summarize,
-)
+from algua.futures.intraday_search import contexts
 from algua.futures.overnight_context import load_overnight
-from algua.futures.overnight_context import synthetic as synthetic_overnight
-from algua.futures.synthetic_sessions import synthetic_sessions as _synthetic_sessions
 
 PACKAGE = "algua.futures.ideas"
 # Hand-scored before the ledger: 56 intraday MES + 23 overnight MES + 9 gold (roadmap H4).
@@ -51,10 +43,11 @@ def ledger_dir() -> Path:
     return Path(os.environ.get("ALGUA_FUTURES_IDEA_DIR", default))
 
 
-# Results live in tables per history. ``trials``/``inactive`` hold the 2019-2023 MES-only train
-# scores; the current tables score train from 2010 (ES proxy before MES existed). Rescoring a
-# variant on longer history is the same trial, so the count takes distinct variants across both.
-TRIALS, INACTIVE, LEGACY_TRIALS = "trials_long", "inactive_long", "trials"
+# ``trials_r`` holds one row per scored idea and scorer version. The older tables hold fixed-tick
+# scores per variant: ``trials`` on 2019-2023 and ``trials_long`` from 2010. They are read only to
+# count trials (distinct variants across both) and for ``daily``.
+TRIALS, INACTIVE = "trials_r", "inactive_long"
+OLD_TRIALS = ("trials", "trials_long")
 
 
 # The worker's idea-run and long calibration runs share the ledger. sqlite's default 5 s wait
@@ -66,17 +59,21 @@ def _db() -> sqlite3.Connection:
     path = ledger_dir()
     path.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(path / "ledger.db", timeout=BUSY_TIMEOUT_S)
-    for table in (LEGACY_TRIALS, TRIALS):
+    for table in OLD_TRIALS:
         con.execute(
             f"create table if not exists {table} (variant text primary key, idea text, "
             "family text, code_hash text, params text, is_base int, created text, result text, "
             "daily text)"
         )
-    for table in ("inactive", INACTIVE):
-        con.execute(
-            f"create table if not exists {table} (variant text primary key, idea text, "
-            "family text, created text, train_signals int)"
-        )
+    con.execute(
+        f"create table if not exists {TRIALS} (variant text, scorer text, idea text, family text, "
+        "code_hash text, params text, created text, settings int, result text, daily text, "
+        "primary key (variant, scorer))"
+    )
+    con.execute(
+        f"create table if not exists {INACTIVE} (variant text primary key, idea text, "
+        "family text, created text, train_signals int)"
+    )
     return con
 
 
@@ -91,8 +88,12 @@ def discover() -> dict[str, Any]:
     return found
 
 
+def _hash(source: str) -> str:
+    return hashlib.sha256(source.encode()).hexdigest()[:16]
+
+
 def _code_hash(module) -> str:
-    return hashlib.sha256(inspect.getsource(module).encode()).hexdigest()[:16]
+    return _hash(inspect.getsource(module))
 
 
 def _variant(code: str, params: dict) -> str:
@@ -100,14 +101,12 @@ def _variant(code: str, params: dict) -> str:
     return hashlib.sha256(blob.encode()).hexdigest()[:20]
 
 
-def _neighbour_params(params: dict[str, int]) -> list[dict[str, int]]:
-    return [{**params, k: v * pct // 100} for k, v in params.items() for pct in (80, 120)]
-
-
 def trial_count(con: sqlite3.Connection) -> int:
-    sql = (f"select count(*) from (select variant from {LEGACY_TRIALS} "
-           f"union select variant from {TRIALS})")
-    return PRIOR_TRIALS + con.execute(sql).fetchone()[0]
+    """Every variant and setting ever scored. Context for readers: no check uses it."""
+    old = con.execute("select count(*) from (" + " union ".join(
+        f"select variant from {t}" for t in OLD_TRIALS) + ")").fetchone()[0]
+    new = con.execute(f"select coalesce(sum(settings), 0) from {TRIALS}").fetchone()[0]
+    return PRIOR_TRIALS + old + new
 
 
 def run(store, only: list[str] | None = None) -> dict[str, Any]:
@@ -115,7 +114,8 @@ def run(store, only: list[str] | None = None) -> dict[str, Any]:
 
     modules = discover()
     con = _db()
-    seen = {r[0] for r in con.execute(f"select variant from {TRIALS} where is_base = 1")}
+    seen = {r[0] for r in con.execute(
+        f"select variant from {TRIALS} where scorer = ?", (vol_search.ROW,))}
     seen |= {r[0] for r in con.execute(f"select variant from {INACTIVE}")}
     todo = [
         hid for hid, m in modules.items()
@@ -147,138 +147,108 @@ def run(store, only: list[str] | None = None) -> dict[str, Any]:
             inactive[hid] = signals
             continue
         try:
-            out = evaluate_search(
-                sessions, SPLIT, {hid: (m.rule, params, m.META["source"])}, keep_daily=True,
-                overnight=overnight, markets=markets,
-            )
-            entry = out["ideas"][hid]["partitions"]
-            daily = {p: entry[p].pop("daily_net_cents") for p in entry}
-            for p in entry:
-                entry[p].pop("daily_control_cents")
-            result: dict[str, Any] = {"partitions": entry}
+            s = vol_search.score(sessions, SPLIT, m.rule, params, ctx)
+            result = vol_search.verdict(s, m.META.get("regime"))
+            kept, tried = result["params"], len(s.grid)
+            daily = {} if kept is None else {
+                d.isoformat(): round(float(r), 4)
+                for d, r, on in zip(s.days, s.daily[s.grid.index(kept)], s.train, strict=True)
+                if on and r}
+            result["sessions"] = int(s.train.sum())
+            if s.errors:
+                result["setting_errors"] = s.errors
         except Exception as exc:  # noqa: BLE001 - a broken idea is recorded, not fatal
-            daily, result = {}, {"error": f"{type(exc).__name__}: {exc}"[:400]}
+            daily, tried, result = {}, 1, {"error": f"{type(exc).__name__}: {exc}"[:400]}
         con.execute(
-            f"insert or replace into {TRIALS} values (?,?,?,?,?,?,?,?,?)",
-            (_variant(code, params), hid, m.META["family"], code, json.dumps(params), 1, now,
-             json.dumps(result), json.dumps(daily)),
+            f"insert or replace into {TRIALS} values (?,?,?,?,?,?,?,?,?,?)",
+            (_variant(code, params), vol_search.ROW, hid, m.META["family"], code,
+             json.dumps(params), now, tried, json.dumps(result), json.dumps(daily)),
         )
-        for n in _neighbour_params(params):
-            con.execute(
-                f"insert or ignore into {TRIALS} values (?,?,?,?,?,?,?,?,?)",
-                (_variant(code, n), hid, m.META["family"], code, json.dumps(n), 0, now,
-                 None, None),
-            )
         con.commit()
         scored.append(hid)
     return {"scored": scored, "inactive": inactive, "sessions_loaded": len(sessions),
             "sessions_skipped": dict(skipped), "total_trials": trial_count(con)}
 
 
-def _corr(a: dict[str, int], b: dict[str, int]) -> float | None:
-    days = sorted(set(a) | set(b))
-    x, y = [a.get(d, 0) for d in days], [b.get(d, 0) for d in days]
-    sx, sy = pstdev(x), pstdev(y)
-    if len(days) < 30 or not sx or not sy:
-        return None
-    mx, my = mean(x), mean(y)
-    cov = sum((i - mx) * (j - my) for i, j in zip(x, y, strict=True)) / len(days)
-    return round(cov / sx / sy, 2)
+def _failed(result: dict[str, Any]) -> list[str]:
+    checks = {"train_t_at_bar": result.get("train_t", float("-inf")) >= v3.T_MIN,
+              **result["checks"]}
+    return [k for k, passed in checks.items() if not passed]
+
+
+def _correlations(daily: dict[str, dict[str, float]], sessions: int) -> dict[str, dict[str, Any]]:
+    """Each idea's strongest daily correlation with another, over all train sessions."""
+    ids = list(daily)
+    days = {d: i for i, d in enumerate(sorted(set().union(*daily.values())))} if ids else {}
+    grid = np.zeros((len(ids), max(sessions, len(days))))  # sessions nobody traded stay zero
+    for k, hid in enumerate(ids):
+        for d, r in daily[hid].items():
+            grid[k, days[d]] = r
+    if len(ids) < 2:
+        return {}
+    rho = np.asarray(np.corrcoef(grid)) - np.eye(len(ids))
+    top = np.abs(rho).argmax(axis=1)
+    return {hid: {"with": ids[j], "rho": round(float(rho[k, j]), 2)}
+            for k, (hid, j) in enumerate(zip(ids, top, strict=True))}
 
 
 def report() -> dict[str, Any]:
     con = _db()
-    total = trial_count(con)
     rows = con.execute(
-        f"select idea, family, result, daily from {TRIALS} where is_base = 1 order by created"
+        f"select idea, family, result, daily from {TRIALS} where scorer = ? order by created",
+        (vol_search.ROW,),
     ).fetchall()
-    latest = {r[0]: r for r in rows}
-    ideas, train_daily = [], {}
-    for hid, family, result, daily in latest.values():
+    ideas, winners, sessions = [], {}, 0
+    for hid, family, result, daily in {r[0]: r for r in rows}.values():
         res = json.loads(result)
         if "error" in res:
             ideas.append({"id": hid, "family": family, "verdict": "error", "error": res["error"]})
             continue
-        parts, d = res["partitions"], json.loads(daily)
-        c = screen.evaluate(parts, d, total)
-        failed = [k for k, passed in c.items() if not passed]
-        tr, va = parts["train"], parts["validation"]
-        if tr["net_usd"] > 0:
-            train_daily[hid] = d["train"]
+        failed = _failed(res)
+        sessions = max(sessions, res["sessions"])
+        if res.get("train_r", 0) > 0:
+            winners[hid] = json.loads(daily)
         ideas.append({
-            "id": hid, "family": family,
-            "verdict": "candidate" if not failed else "rejected", "failed": failed,
-            "train_net_usd": tr["net_usd"], "train_t": tr.get("daily_t_stat"),
-            "train_trades": tr["trades"], "train_excess_over_control_usd":
-            tr["excess_over_control_usd"], "validation_net_usd": va["net_usd"],
-            "validation_t": va.get("daily_t_stat"),
+            "id": hid, "family": family, "verdict": "rejected" if failed else "candidate",
+            "failed": failed, "params": res["params"],
+            **{k: res.get(k) for k in (
+                "train_t", "train_r", "train_trades", "r_per_trade", "control_r",
+                "others_positive", "train_r_without_best_days", "validation_r")},
         })
+    top = _correlations(winners, sessions)
     for idea in ideas:
-        mine = train_daily.get(idea["id"])
-        if mine is None:
-            continue
-        others: dict[str, float] = {}
-        for k, v in train_daily.items():
-            rho = _corr(mine, v) if k != idea["id"] else None
-            if rho is not None:
-                others[k] = rho
-        if others:
-            top = max(others, key=lambda k: abs(others[k]))
-            idea["max_train_corr"] = {"with": top, "rho": others[top]}
-    ideas.sort(key=lambda i: -(i.get("train_t") or -99))
+        if idea["id"] in top:
+            idea["max_train_corr"] = top[idea["id"]]
+    ideas.sort(key=lambda i: -(i["train_t"] if i.get("train_t") is not None else -99))
     idle = con.execute(
         f"select idea, family, train_signals from {INACTIVE} order by created"
     ).fetchall()
-    from algua.futures.prop_replay import summarize
-
-    candidates = [i for i in ideas if i["verdict"] == "candidate"]
-    for c in candidates:
-        c["prop_train"] = summarize(train_daily.get(c["id"], {}))
     return {
-        "screen": screen.CURRENT, "total_trials": total, "t_bar": screen.current_t_bar(total),
+        "screen": v3.SCREEN, "t_min": v3.T_MIN, "total_trials": trial_count(con),
+        "units": "R per trade's own stop; research costs restated at one index level",
         "ideas_scored": len(ideas),
         "inactive": [{"id": i, "family": f, "train_signals": n} for i, f, n in idle],
-        "candidates": candidates,
+        "candidates": [i for i in ideas if i["verdict"] == "candidate"],
         "ideas": ideas,
     }
 
 
-def daily(hid: str) -> dict[str, dict[str, int]]:
-    """The latest scored base variant's daily net cents per partition (empty if never scored)."""
+def exam_inputs(path: Path) -> dict[str, Any]:
+    """What the blind judge needs from research about a candidate: setting, sizing and evidence."""
     row = _db().execute(
-        f"select daily from {TRIALS} where idea = ? and is_base = 1 order by created desc limit 1",
-        (hid,),
+        f"select result from {TRIALS} where idea = ? and code_hash = ? and scorer = ?",
+        (path.stem, _hash(path.read_text()), vol_search.ROW),
+    ).fetchone()
+    result = json.loads(row[0]) if row else {"error": "this exact file was never scored"}
+    if "error" in result or (failed := _failed(result)):
+        raise ValueError(f"{path.stem} is not a candidate: {result.get('error') or failed}")
+    return {k: result[k] for k in ("params", "converted", "research")}
+
+
+def daily(hid: str) -> dict[str, dict[str, int]]:
+    """The last fixed-tick score's daily net cents per partition (empty if there is none)."""
+    row = _db().execute(
+        f"select daily from {OLD_TRIALS[-1]} where idea = ? and is_base = 1 "
+        "order by created desc limit 1", (hid,),
     ).fetchone()
     return json.loads(row[0]) if row and row[0] else {}
-
-
-# --- Synthetic smoke check: lets an author test a rule without any licensed data. ---
-
-def check(hid: str) -> dict[str, Any]:
-    """Run one idea on invented sessions and validate its candidates. No performance output."""
-    module = discover()[hid]
-    sessions = _synthetic_sessions()
-    days = sorted(sessions)
-    summaries = [summarize(sessions[d]) for d in days]
-    emitted = 0
-    for k, day in enumerate(days):
-        bars = sessions[day]
-        prior = int(sessions[days[k - 1]][-1].close * 4) if k else None
-        # Every fourth invented day has no overnight trade, so rules must handle None.
-        night = None if k % 4 == 3 else synthetic_overnight(bars, k)
-        # Every fifth invented day lacks ZN, so rules must handle an absent market.
-        others = {m: p for m, p in cross_market.synthetic(k).items() if k % 5 != 4 or m != "ZN"}
-        earlier = tuple(sessions[d] for d in days[max(0, k - PRIOR_SESSIONS):k])
-        ctx = Context(prior, tuple(summaries[max(0, k - 200):k]), night, others, earlier)
-        for c in module.rule(bars, ctx, dict(module.META["params"])):
-            if not isinstance(c, Candidate) or not 0 <= c.index < len(bars) - 1:
-                raise ValueError(f"bad candidate {c!r}")
-            if c.side not in (1, -1) or c.stop <= 0 or c.target <= 0:
-                raise ValueError(f"bad candidate {c!r}")
-            if problem := exit_problem(c, len(bars)):
-                raise ValueError(f"bad candidate {c!r}: {problem}")
-            emitted += 1
-    missing = [k for k in ("family", "mechanism", "source", "params") if k not in module.META]
-    if missing or not all(isinstance(v, int) for v in module.META["params"].values()):
-        raise ValueError(f"META incomplete or non-integer params: {missing}")
-    return {"id": hid, "synthetic_sessions": len(days), "candidates_emitted": emitted, "ok": True}
