@@ -12,6 +12,7 @@ The unchanged minute simulator is run once for every combination below, on every
 validation session with at least 20 prior sessions. It stores net R.
 
 - **Decision bars:** 30, 45, …, 225 (14 times, 09:00 to 12:15 CT). **Sides:** long and short.
+- **Fills:** an unfilled entry is a signal worth 0 R. Edges below are per signal.
 - **Payoffs** (share of ADR):
 
 | Payoff | Stop | Target | Trail |
@@ -29,8 +30,8 @@ takes the side that did better at the base exit, otherwise the worse one.
 It has nine settings:
 - the base;
 - the four exit variants, on the same trades;
-- four signal variants. Each keeps a trade with probability **overlap**, and otherwise trades on
-  another random session, minute and side draw with the same q.
+- four signal variants. On each session a variant follows the base plan with probability
+  **overlap**, and otherwise an independent plan with the same f and q.
 
 | Cell dimension | Values |
 |---|---|
