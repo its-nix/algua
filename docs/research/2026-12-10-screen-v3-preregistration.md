@@ -95,6 +95,27 @@ times smaller. An edge worth +0.10 R today therefore averages much less over tra
 costs at 0.088 R per trade over train against 0.039 R over the last 250 research sessions. With costs
 restated as a share of price at the November 2024 index level, train falls to 0.032 R.
 
-**Not adopted yet.** Whether to keep historical costs or to restate them at today's price level is an
-owner decision. It must be made before any real idea is scored under v3. A change needs a new bank and
-a rerun of this unchanged rule.
+**Not adopted.** The owner chose to restate costs (amendment 1), so this T\* was never used.
+
+## Amendment 1: costs at one index level
+**Committed 2026-12-11, before the second bank or its calibration exists.** Owner decision of the same
+day. No real idea has been scored in R.
+
+**Known when writing this:** the first result above, including its cost estimate. This change is
+expected to make passing easier for real edges. It is made because the question is whether a strategy
+makes money at today's costs, not whether it did in 2012.
+
+- **Rule:** in research scoring, a trade's fees and exit slippage are multiplied by its entry price
+  divided by **5,900 index points**, and never by more than 1. Everything else in the simulator stays:
+  which orders fill, exit prices before slippage, and the rule that a limit fills only on trade-through.
+- **Reference:** 5,900 is the mean close of the last 20 research sessions, to the nearest 100 points.
+  It stays fixed.
+- **Applies to** fake ideas, real ideas and random controls, through one function (`screen_v3.net_r`).
+- **Does not apply to** sealed sessions in the final exam, paper or live results. They keep actual costs.
+  The calibration's imitated sealed sessions are drawn from the bank, so they carry restated costs.
+- **Unchanged:** payoffs, cells, seeds, runs, checks and the rule that chooses T\*. The new bank is
+  `bank-v2`. Its T\* replaces 2.70 whether it is higher or lower.
+
+**Limits.** This assumes strategies' moves scale with price, as the range has roughly done. Ticks
+were coarser relative to price in early years, so fills there stay slightly pessimistic. Research R is
+no longer the money an account would have made in those years, and reports must say so.

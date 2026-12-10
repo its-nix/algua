@@ -19,7 +19,7 @@ from algua.futures.continuation_real import _peers
 from algua.futures.intraday_ideas import Candidate, Params, _replay, _t, exit_problem
 from algua.futures.intraday_search import Context, SearchRule
 
-ROW = "vol-search-v1"
+ROW = "vol-search-v2"  # v2 restates costs at one index level
 DISTANCES = ("stop", "target", "trail", "breakeven")
 
 
@@ -54,7 +54,7 @@ def _net_r(bars, c: Candidate) -> tuple[float, Any]:
     # A short's target must stay above zero: cap it just inside the entry price.
     c = replace(c, target=min(c.target, _t(bars[c.index].close) - 1))
     episode = _replay(ROW, bars, c)
-    return float(episode.net_dollars) / (c.stop * v3.TICK_USD), episode
+    return v3.net_r(episode, c.stop), episode
 
 
 def _session(candidates, bars, peer, adr: float, peer_adr: float, converted):
