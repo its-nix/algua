@@ -313,6 +313,11 @@ files, and **no read access to the trading database**.
 - **Pass bar:** net profit after simulator costs at **5% one-sided**, with session-block statistics,
   beats random entries, and passes deletion survival (§9.6). Too few trades: **inconclusive**, never
   extended after seeing results.
+- **Owner amendment (2026-12-10), in force once judge v2 ships:** the pass bar becomes net profit on the
+  sealed window **and** a t of at least 3 over train, validation and sealed sessions together, in equal
+  risk per trade. The 5% test alone passes only about 4 in 10 strategies with a yearly Sharpe of 1.
+  Best-days deletion becomes a reported warning. Design:
+  [volatility-sized measurement](superpowers/specs/2026-12-10-volatility-sized-measurement.md).
 - **Blind:** research never learns the result (rule 1), so no shot counts or caps are needed. **The owner
   sees pass / fail / inconclusive only, never the numbers**, and steers research only by broad themes,
   never in response to a specific result.
