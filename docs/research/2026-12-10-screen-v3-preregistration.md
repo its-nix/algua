@@ -63,4 +63,38 @@ not adopted.
 3. T\* and the checks stay fixed until a new preregistration.
 
 ## Result
-Not run yet.
+**Run 2026-12-10** on the VPS at the deployed commit `8d25dcd3`: 3,501 sessions (3,250 train), fill rate
+98.7%, 54,000 null and 108,000 planted runs. **T\* = 2.70.** Every cell is in
+[the result file](2026-12-10-screen-v3-calibration.json.gz).
+
+- **False passes:** 0.67% of zero-edge ideas pass the screen on average. The worst cell (even, f 0.08,
+  overlap 0.6) has an upper bound of 1.97%. 0.17% pass the screen and the exam.
+- **Power,** over the nine payoff and overlap cells in each row:
+
+| Share of days traded | Planted net edge | Passes screen: mean (range) | Passes screen and exam: mean (range) |
+|---|---|---|---|
+| 8% | none | 1.0% (0.4–1.5) | 0.2% (0.1–0.4) |
+| 8% | +0.05 R | 7.7% (3.1–14.4) | 3.1% (1.1–6.6) |
+| 8% | +0.10 R | 27.8% (10.4–51.6) | 16.3% (4.7–32.2) |
+| 8% | +0.15 R | 57.9% (28.6–91.4) | 42.6% (16.9–73.0) |
+| 8% | +0.20 R | 81.4% (52.9–99.1) | 67.8% (39.4–90.5) |
+| 30% | none | 0.7% (0.2–1.3) | 0.2% (0.0–0.4) |
+| 30% | +0.05 R | 25.9% (11.5–44.5) | 15.4% (5.1–28.8) |
+| 30% | +0.10 R | 79.2% (52.1–97.6) | 67.0% (39.5–89.7) |
+| 30% | +0.15 R | 98.2% (92.0–100.0) | 92.7% (83.4–98.2) |
+| 30% | +0.20 R | 99.9% (99.0–100.0) | 97.9% (95.9–99.8) |
+| 100% | none | 0.3% (0.0–0.8) | 0.1% (0.0–0.2) |
+| 100% | +0.05 R | 61.8% (38.2–79.8) | 52.5% (30.1–71.4) |
+| 100% | +0.10 R | 98.8% (95.3–100.0) | 96.3% (91.1–99.3) |
+| 100% | +0.15 R | 100.0% (100.0–100.0) | 99.7% (99.4–100.0) |
+| 100% | +0.20 R | 100.0% (100.0–100.0) | 100.0% (99.9–100.0) |
+
+**What the bank shows about costs.** A random trade lost about 0.18 R in 2012–13 and 2017 and about 0.05 R
+in 2020–24. Fees and one-tick slippage are fixed in ticks, while the index, and so the range, was several
+times smaller. An edge worth +0.10 R today therefore averages much less over train. A read-only estimate at a 25% stop puts
+costs at 0.088 R per trade over train against 0.039 R over the last 250 research sessions. With costs
+restated as a share of price at the November 2024 index level, train falls to 0.032 R.
+
+**Not adopted yet.** Whether to keep historical costs or to restate them at today's price level is an
+owner decision. It must be made before any real idea is scored under v3. A change needs a new bank and
+a rerun of this unchanged rule.
