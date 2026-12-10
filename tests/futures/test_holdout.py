@@ -1,11 +1,16 @@
 """Blind holdout judge on invented sessions (no licensed data)."""
 
 import json
-from datetime import date, timedelta
+from datetime import date
 
+import numpy as np
 import pytest
 
 from algua.futures import continuation_real, holdout
+from algua.futures import screen_v3 as v3
+from algua.futures import vol_search as vs
+from algua.futures.intraday_ideas import Candidate, _replay
+from algua.futures.intraday_search import contexts
 from algua.futures.synthetic_sessions import synthetic_sessions
 
 IDEA = '''
@@ -20,40 +25,36 @@ def rule(bars, ctx, p):
 '''
 
 
-def _days(values):
-    start = date(2025, 1, 6)
-    return {(start + timedelta(days=i)).isoformat(): v for i, v in enumerate(values)}
+EXAM = {"params": {"stop": 12, "target": 16}, "converted": ["stop"], "research": [3500, 350, 3500]}
 
 
 def test_submit_is_idempotent_on_source_hash(tmp_path):
     f = tmp_path / "demo_hold.py"
     f.write_text(IDEA)
-    first = holdout.submit(tmp_path / "inbox", f)
-    assert first["submitted"] and holdout.submit(tmp_path / "inbox", f)["reason"] == "duplicate"
+    first = holdout.submit(tmp_path / "inbox", f, EXAM)
+    again = holdout.submit(tmp_path / "inbox", f, EXAM)
+    assert first["submitted"] and again["reason"] == "duplicate"
 
 
-def test_verdict_needs_enough_trades_and_blocks():
-    assert holdout.verdict(_days([100] * 50), _days([0] * 50), 50)["verdict"] == "inconclusive"
-
-
-def test_verdict_passes_a_steady_edge_and_fails_noise():
-    steady = [200 if i % 3 else -100 for i in range(400)]
-    good = holdout.verdict(_days(steady), _days([0] * 400), 400)
-    assert good["verdict"] == "pass" and good["p_net"] <= 0.05
-    noise = [300 if i % 2 else -310 for i in range(400)]
-    assert holdout.verdict(_days(noise), _days([0] * 400), 400)["verdict"] == "fail"
+def test_verdict_follows_the_combined_exam():
+    edge, flat = np.array([1.0, -0.5] * 250), np.array([0.5, -0.5] * 250)
+    strong = [3000, 300.0, 3000.0]  # t 5.5 before the sealed window
+    assert holdout.verdict(strong, edge, 29)["verdict"] == "inconclusive"
+    assert holdout.verdict(strong, edge, 30)["verdict"] == "pass"
+    assert holdout.verdict(strong, flat, 30)["verdict"] == "fail"  # sealed R is not positive
+    assert holdout.verdict([3000, 10.0, 3000.0], edge, 30)["verdict"] == "fail"
 
 
 def test_judge_scores_once_and_publishes_counts_only(tmp_path, monkeypatch):
-    days = {**synthetic_sessions(30, date(2024, 9, 2)), **synthetic_sessions(30, date(2024, 12, 2))}
+    days = {**synthetic_sessions(30, date(2024, 9, 2)), **synthetic_sessions(25, date(2024, 12, 2))}
     monkeypatch.setattr(continuation_real, "load_sessions", lambda store, split=None: (days, {}))
     monkeypatch.setattr("algua.futures.overnight_context.load_overnight", lambda *a: {})
     f = tmp_path / "demo_hold.py"
     f.write_text(IDEA)
-    holdout.submit(tmp_path / "inbox", f)
+    holdout.submit(tmp_path / "inbox", f, EXAM)
     state = tmp_path / "state"
     summary = holdout.judge(None, tmp_path / "inbox", state)
-    assert summary["judged"] == 1 and summary["inconclusive"] == 1  # 30 trades < 100
+    assert summary["judged"] == 1 and summary["inconclusive"] == 1  # 25 trades < 30
     assert holdout.judge(None, tmp_path / "inbox", state)["judged"] == 1  # not re-judged
     assert set(json.loads((state / "summary.json").read_text())) == {
         "judge", "judged", "pass", "fail", "inconclusive", "error"}
@@ -61,7 +62,17 @@ def test_judge_scores_once_and_publishes_counts_only(tmp_path, monkeypatch):
     assert json.loads((state / "owner.json").read_text())[0]["verdict"] == "inconclusive"
 
 
-@pytest.mark.parametrize("n", [100, 400])
-def test_block_p_value_is_seeded(n):
-    series = [1] * n
-    assert holdout.block_p_value(series, 1) == 0.0 == holdout.block_p_value(series, 2)
+def test_judge_replays_the_kept_setting_at_actual_costs():
+    days = {**synthetic_sessions(30, date(2024, 9, 2)), **synthetic_sessions(5, date(2024, 12, 2))}
+    sealed = [d for d in sorted(days) if d >= date(2024, 11, 26)]
+    ctx = contexts(days)
+
+    def rule(bars, ctx, p):
+        return [Candidate(60, 1, p["stop"], p["target"])]
+
+    got, trades = vs.sealed_exam(days, sealed, rule, EXAM["params"], ctx, ["stop"])
+    d = sealed[0]
+    stop = v3.from_legacy(12, ctx[d].adr)
+    episode = _replay(vs.ROW, days[d], Candidate(60, 1, stop, 16))
+    assert got[0] == pytest.approx(float(episode.net_dollars) / (stop * 1.25))
+    assert len(got) == 5 and trades <= 5

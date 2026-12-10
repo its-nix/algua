@@ -27,6 +27,7 @@ DISTANCES = ("stop", "target", "trail", "breakeven")
 class Scored:
     """Train then validation sessions in date order; one row per setting."""
 
+    grid: list[Params]
     days: list[date]
     train: np.ndarray  # bool per day
     adr: np.ndarray
@@ -50,16 +51,15 @@ def _scaled(c: Candidate, names: Iterable[str], scale) -> Candidate:
     return replace(c, **changes)
 
 
-def _net_r(bars, c: Candidate) -> tuple[float, Any]:
+def _net_r(bars, c: Candidate, restate: bool = True) -> tuple[float, Any]:
     # A short's target must stay above zero: cap it just inside the entry price.
     c = replace(c, target=min(c.target, _t(bars[c.index].close) - 1))
     episode = _replay(ROW, bars, c)
-    return v3.net_r(episode, c.stop), episode
+    return v3.net_r(episode, c.stop, restate), episode
 
 
-def _session(candidates, bars, peer, adr: float, peer_adr: float, converted):
-    net = control = 0.0
-    fills = 0
+def _episodes(candidates, bars, adr: float, converted, restate: bool = True):
+    """Each admitted candidate at its final size, with its R and episode: one position at a time."""
     available = bars[0].start
     for raw in candidates:
         if raw.stop <= 0 or raw.target <= 0 or exit_problem(raw, len(bars)):
@@ -67,9 +67,16 @@ def _session(candidates, bars, peer, adr: float, peer_adr: float, converted):
         if bars[raw.index].end < available:
             continue
         c = _scaled(raw, converted, lambda v: v3.from_legacy(v, adr))
-        r, episode = _net_r(bars, c)
-        there = _scaled(c, DISTANCES, lambda v: max(round(v * peer_adr / adr), v3.MIN_STOP))
+        r, episode = _net_r(bars, c, restate)
         available = episode.terminal_at
+        yield c, r, episode
+
+
+def _session(candidates, bars, peer, adr: float, peer_adr: float, converted):
+    net = control = 0.0
+    fills = 0
+    for c, r, episode in _episodes(candidates, bars, adr, converted):
+        there = _scaled(c, DISTANCES, lambda v: max(round(v * peer_adr / adr), v3.MIN_STOP))
         net += r
         control += _net_r(peer, there)[0]
         fills += episode.entry is not None
@@ -77,8 +84,7 @@ def _session(candidates, bars, peer, adr: float, peer_adr: float, converted):
 
 
 def score(sessions, split, rule: SearchRule, params: Params, ctx: dict[date, Context]) -> Scored:
-    sized = {d: a for d in sorted(sessions)
-             if (a := v3.adr([s.range for s in ctx[d].history])) is not None}
+    sized = {d: a for d in sorted(sessions) if (a := ctx[d].adr) is not None}
     days = list(sized)
     parts = [split.partition(d) for d in days]
     if set(parts) - {"train", "validation"}:
@@ -108,24 +114,37 @@ def score(sessions, split, rule: SearchRule, params: Params, ctx: dict[date, Con
                 raise
             errors[k] = f"{type(exc).__name__}: {exc}"[:200]
             daily[k] = control[k] = trades[k] = 0
-    return Scored(days, train, np.array([sized[d] for d in days]), daily, control, trades,
+    return Scored(grid, days, train, np.array([sized[d] for d in days]), daily, control, trades,
                   converted, errors)
 
 
-def verdict(s: Scored, t_min: float, regime: str | None = None) -> dict[str, Any]:
-    """Screen v3 on one scored idea: train decides, validation is only reported."""
+def sealed_exam(sessions, days: list[date], rule: SearchRule, params: Params,
+                ctx: dict[date, Context], converted: Iterable[str]) -> tuple[np.ndarray, int]:
+    """Judge only: one setting's daily R at actual costs on ``days``, and its filled trades."""
+    daily, fills = np.zeros(len(days)), 0
+    for i, d in enumerate(days):
+        adr = ctx[d].adr
+        if adr is None:
+            raise ValueError(f"{d}: no {v3.ADR_DAYS} prior sessions to size by")
+        for _, r, episode in _episodes(rule(sessions[d], ctx[d], dict(params)), sessions[d], adr,
+                                       converted, restate=False):
+            daily[i] += r
+            fills += episode.entry is not None
+    return daily, fills
+
+
+def verdict(s: Scored, regime: str | None = None) -> dict[str, Any]:
+    """Every screen v3 check but the t bar on one scored idea; validation is only reported."""
     on = s.train
     calendar = v3.Calendar.of([d for d, t in zip(s.days, on, strict=True) if t], s.adr[on])
     best, t, checks = v3.judge(s.daily[:, on], s.control[:, on].sum(axis=1),
                                s.trades[:, on].sum(axis=1), calendar, regime)
     if best is None:
-        return {"setting": None, "passed": False, "failed": ["active"]}
-    checks = {"train_t_at_bar": t >= t_min, **checks}
+        return {"checks": checks, "params": None}
     mine = s.daily[best]
     return {
-        "setting": best, "passed": all(checks.values()),
-        "failed": [k for k, ok in checks.items() if not ok],
-        "train_t": round(t, 2), "train_r": round(float(mine[on].sum()), 1),
+        "checks": checks, "params": s.grid[best], "converted": list(s.converted),
+        "train_t": t, "train_r": round(float(mine[on].sum()), 1),
         "train_trades": int(s.trades[best, on].sum()),
         "r_per_trade": round(float(mine[on].sum()) / int(s.trades[best, on].sum()), 4),
         "control_r": round(float(s.control[best, on].sum()), 1),

@@ -70,10 +70,10 @@ def test_sealed_sessions_are_refused(data):
 def test_verdict_reports_the_kept_setting_and_the_exam_inputs(data):
     sessions, ctx = data
     s = vs.score(sessions, SPLIT, fixed, PARAMS, ctx)
-    got = vs.verdict(s, t_min=-99)
-    best = got["setting"]
+    got = vs.verdict(s)
+    best = s.grid.index(got["params"])
     assert got["train_t"] == pytest.approx(max(v3.t_stats(s.daily[:, s.train])), abs=0.01)
     n, total, squares = got["research"]
     assert (n, total) == (55, pytest.approx(s.daily[best].sum()))
     assert squares == pytest.approx(np.square(s.daily[best]).sum())
-    assert "train_t_at_bar" in vs.verdict(s, t_min=99)["failed"]
+    assert got["converted"] == ["stop", "target"]

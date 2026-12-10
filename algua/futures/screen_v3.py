@@ -17,6 +17,10 @@ import numpy as np
 from algua.futures.market import MES_TICK_SIZE
 from algua.futures.simulator import STOP_SLIPPAGE_TICKS, TIMED_EXIT_SLIPPAGE_TICKS, Episode
 
+SCREEN = "v3"
+# T*: the kept setting's minimum train t. Changes only by a new preregistered calibration
+# (docs/research/2026-12-10-screen-v3-preregistration.md).
+T_MIN = 2.70
 ADR_DAYS = 20
 # The range the worker brief quoted when the fixed-tick ideas were written ("about 160 ticks").
 LEGACY_ADR = 160
@@ -44,16 +48,16 @@ def from_legacy(ticks: int, adr_ticks: float, floor: int = MIN_STOP) -> int:
     return max(round(ticks * adr_ticks / LEGACY_ADR), floor)
 
 
-def net_r(episode: Episode, stop: int) -> float:
+def net_r(episode: Episode, stop: int, restate: bool = True) -> float:
     """Net result in R of the planned ``stop``, with research costs as at ``COST_LEVEL``.
 
-    Fees and exit slippage shrink by entry price over ``COST_LEVEL`` and never grow. Sealed exams
-    and live results keep their actual costs and must not use this.
+    Fees and exit slippage shrink by entry price over ``COST_LEVEL`` and never grow. The sealed exam
+    passes ``restate=False`` and keeps actual costs.
     """
     if episode.entry is None:
         return 0.0
     costs = float(episode.fees) + SLIPPAGE.get(episode.outcome, 0) * TICK_USD
-    waived = costs * (1 - min(episode.entry.ticks / COST_LEVEL, 1.0))
+    waived = costs * (1 - min(episode.entry.ticks / COST_LEVEL, 1.0)) if restate else 0.0
     return (float(episode.net_dollars) + waived) / (stop * TICK_USD)
 
 

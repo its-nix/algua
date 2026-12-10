@@ -20,7 +20,7 @@ the worktree root. Then stop.
    `source:<source id>`, followed by the author and title. Possible rules include a fixed stop
    and target, flat by 15:00 CT, and use of bars, `ctx.history`, `ctx.overnight`,
    `ctx.markets` (same-minute ZN, CL, 6E, 6J, GC, HG, NG) and `ctx.sessions` (the earlier 60
-   sessions' minute bars). Translate the
+   sessions' minute bars). Size distances as a share of `ctx.adr`, never in fixed ticks. Translate the
    claim faithfully: same mechanism, parameters from the source where given. Do not rescue it.
    Skip a claim if any of these hold:
    - it needs data we lack (options, order book, markets other than those in `ctx.markets`);
@@ -36,15 +36,20 @@ the worktree root. Then stop.
    - `META`: `id` (= file name, lowercase `[a-z0-9_]`, new); `family`; `mechanism` (who pays the
      desk, and why); `source`; integer `params` chosen before any result exists.
    - A causal `rule(bars, ctx, p)`.
-   - The driver automatically scores ±20% neighbours of every parameter.
+   - Stops, targets, trails and entry thresholds sized as a share of `ctx.adr` (the prior 20
+     sessions' mean range). `idea-check` rejects a fixed-tick stop.
+   - The driver also scores 2/3 and 3/2 of each of the first four parameters and keeps the best.
+     Two-thirds of those settings must make money, so put the parameters that matter first and
+     avoid values that only work exactly.
+   - `META["regime"]` (`calm` or `volatile`) only when the mechanism needs it.
    - Event dates that are published in advance may be hard-coded from public schedules: FOMC,
      CPI, NFP, quarterly option expiry. Cite the schedule.
 6. **Activity gate.** A rule must propose at least 40 entries across the roughly 3,200 train
    sessions, June 2010 to November 2023 (about one day in 80), before it is scored. Before MES
    existed (May 2019) the full-size ES, same index and prices, stands in for it. Below that it is logged as idle, not
-   scored, and does not count as a trial. You cannot see real data, so reason about how often
-   your condition occurs in MES (typical cash-session range is about 160 ticks), and avoid
-   stacking rare filters.
+   scored, and does not count as a trial. That is the floor, not the aim: prefer rules that trade at
+   least every three or four days. A real edge on rare days can seldom be told from luck. You cannot
+   see real data, so reason about how often your condition occurs, and avoid stacking rare filters.
 7. Check each file with `"$ALGUA_BIN" futures idea-check <id>` and lint it with
    `"$ALGUA_RUFF" check --no-cache algua/futures/ideas/<id>.py` (not `uv run ruff`). The check runs
    your rule on invented sessions and validates its output. You cannot see real market data or any per-idea results
@@ -85,10 +90,10 @@ risk-on/risk-off confirmation across markets are now testable; see the idea cont
 `ctx.sessions` gives the earlier 60 cash sessions' full minute bars: prior-day high/low timing,
 prior VWAP and close path, and multi-day analogue paths are now testable.
 
-**Lesson so far:** simple flat-by-15:00 rules on one MES contract lose to costs. Their signals beat
-random entry timing by less than the $1.20 round-trip cost plus slippage. Selective rules with
-larger expected moves per trade, or conditions that genuinely change the order flow, are the
-better bets.
+**Lesson so far:** those results are in fixed ticks and dollars. Every idea has since been re-scored
+in equal risk (R), with costs restated at one index level; the summary below uses the new scores.
+Prefer moves that are large next to costs and conditions that genuinely change the order flow, on
+many days rather than few.
 
 ## Outside source this cycle
 

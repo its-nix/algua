@@ -66,7 +66,8 @@ always emits the same distance. Distances the rule already scales are left alone
 
 **Known limit:** entry conditions written in ticks (a 16-tick gap, say) are not converted.
 
-Expected from about 850 worthless ideas: roughly 17 past the screen and 1 past the exam. Review and
+Expected from about 850 worthless ideas, by the adopted calibration: roughly 6 past the screen and 1
+past the exam. Review and
 paper trading come after both.
 
 ### 6. First new test
@@ -77,8 +78,9 @@ published.
 ## Slices
 - [x] 1. This spec and the preregistration.
 - [x] 2. ADR sizing, R results, the settings grid and the v3 checks, with tests.
-- [ ] 3. The outcome bank and calibration; commit T\* and its power table.
-- [ ] 4. Adopt screen v3 and judge v2, re-score the old ideas, update the worker's contract.
+- [x] 3. The outcome bank and calibration; commit T\* and its power table.
+- [x] 4a. Adopt screen v3 and judge v2, update the worker's contract.
+- [ ] 4b. Re-score the old ideas once, record the result, resume the worker.
 - [ ] 5. Nasdaq loader and the viewer-strategy test.
 
 ## Not in scope

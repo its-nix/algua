@@ -1,4 +1,4 @@
-"""Futures research commands: idea ledger, screen calibration and outside sources.
+"""Futures research commands: idea ledger, screen calibration, the final exam and outside sources.
 
 Mounted onto ``futures_app`` without a name in ``algua/cli/main.py``, so the commands keep their
 ``algua futures <command>`` paths.
@@ -29,7 +29,7 @@ def idea_run(
 ) -> None:
     """Score new or changed idea files in algua/futures/ideas/ (train/validation; sealed unread).
 
-    Every base and ±20% neighbour is counted in the idea ledger.
+    Each idea runs at up to nine settings, all counted in the idea ledger.
     """
     from algua.futures.idea_ledger import run
 
@@ -39,7 +39,7 @@ def idea_run(
 @research_app.command("idea-report")
 @json_errors
 def idea_report() -> None:
-    """Screen every scored idea with the current screen version, with daily P&L correlations."""
+    """Apply the current screen to every scored idea, with correlations of daily results."""
     from algua.futures.idea_ledger import report
 
     emit(ok(report()))
@@ -49,7 +49,7 @@ def idea_report() -> None:
 @json_errors
 def idea_check(idea: str) -> None:
     """Run one idea on invented sessions and validate its output (no licensed data, no P&L)."""
-    from algua.futures.idea_ledger import check
+    from algua.futures.idea_check import check
 
     emit(ok(check(idea)))
 
@@ -113,40 +113,6 @@ def source_untake(source_id: str) -> None:
     emit(ok({"requeued": source_id}))
 
 
-@research_app.command("screen-calibrate")
-@json_errors
-def screen_calibrate(
-    seeds: int = typer.Option(20, "--seeds", help="Seeds per cell (0..N-1)."),
-    f: list[float] = typer.Option([0.08, 0.3, 1.0], "--f", help="Share of sessions traded."),
-    q: list[float] = typer.Option([0.5, 0.53, 0.56, 0.6, 0.65], "--q", help="Oracle hit rate."),
-) -> None:
-    """Score planted-edge oracle rules (train/validation only); runs already stored are skipped."""
-    from algua.futures.screen_calibration import run
-
-    emit(ok(run(_store(), list(f), list(q), list(range(seeds)))))
-
-
-@research_app.command("screen-calibration")
-@json_errors
-def screen_calibration(
-    version: str = typer.Option(None, "--screen", help="Screen version (default: current)."),
-) -> None:
-    """Power and null false-pass rate of a screen version over every stored calibration run."""
-    from algua.futures import screen
-    from algua.futures.screen_calibration import summary
-
-    emit(ok(summary(version or screen.CURRENT)))
-
-
-@research_app.command("screen-choose-t")
-@json_errors
-def screen_choose_t() -> None:
-    """Screen v2's T* by the preregistered rule, with the boundary nulls and the power table."""
-    from algua.futures.screen_calibration import choose_t
-
-    emit(ok(choose_t()))
-
-
 @research_app.command("screen-v3-bank")
 @json_errors
 def screen_v3_bank() -> None:
@@ -183,7 +149,7 @@ def prop_replay(
     firm: str = typer.Option(None, "--firm", help="Rulebook name (default: every firm)."),
     partition: str = typer.Option("train", "--partition", help="train or validation."),
 ) -> None:
-    """Replay a scored idea's daily P&L under prop-firm rules at every contract multiple."""
+    """Replay a one-contract daily P&L under prop-firm rules (ideas scored before screen v3)."""
     from algua.futures import prop_replay as pr
     from algua.futures.idea_ledger import daily
 
@@ -252,14 +218,14 @@ def _judge_paths():
 @research_app.command("holdout-submit")
 @json_errors
 def holdout_submit(idea: str) -> None:
-    """Queue a reviewed idea (id under algua/futures/ideas/, or a file path) for the blind judge."""
+    """Queue a reviewed candidate (id under algua/futures/ideas/, or a path) for the blind judge."""
     from algua.futures import holdout
-    from algua.futures.idea_ledger import PACKAGE
+    from algua.futures.idea_ledger import PACKAGE, exam_inputs
 
     path = Path(idea)
     if not path.suffix:
         path = Path(__file__).resolve().parents[2].joinpath(*PACKAGE.split("."), f"{idea}.py")
-    emit(ok(holdout.submit(_judge_paths()[0], path)))
+    emit(ok(holdout.submit(_judge_paths()[0], path, exam_inputs(path))))
 
 
 @research_app.command("holdout-judge")

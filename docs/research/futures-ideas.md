@@ -1,14 +1,13 @@
 # Intraday futures ideas: one file each
 
-This is how research agents feed the futures desk funnel. An idea is one file. The existing H4
-harness scores it: `intraday_search.evaluate_search` and the unchanged H3 simulator, with real MES
-cash sessions on train and validation only. Every variant is counted.
+This is how research agents feed the futures desk funnel. An idea is one file. `vol_search` scores it
+with the minute simulator on real MES cash sessions, train and validation only. Every trade risks the
+same amount, **R**: the dollars lost at its own planned stop.
 
 Train runs from June 2010 to November 2023 (`LONG_SPLIT`). Before MES first traded on 2019-05-06,
 the full-size ES contract stands in for it: same index, prices and tick, imported with
 `algua data import-es-proxy` as research-only snapshots per quarterly contract. Validation and
-sealed years are unchanged. Scores from the earlier 2019-2023 train window stay in the ledger's
-`trials` table; rescoring a variant on the longer history does not count as a new trial.
+sealed years are unchanged.
 
 ## Write an idea
 
@@ -22,19 +21,31 @@ META = {
     "family": "breakout | reversion | momentum | seasonality | event | volatility | flow | other",
     "mechanism": "Who is forced to trade, and why that pays the desk (one or two sentences).",
     "source": "Paper, practitioner source or 'original'",
-    "params": {"stop": 24, "target": 48},   # integers only (ticks or minutes), preregistered
+    # Integers only, fixed before any result. Put the four that matter most first: they are tuned.
+    "params": {"stop_pct": 25, "target_pct": 50},
+    # Optional "regime": "calm" or "volatile", only if the mechanism needs it.
 }
 
 
 def rule(bars, ctx, p):
     """Return Candidate(index, side, stop, target[, exit_index=, trail=, breakeven=]) entries."""
+    if ctx.adr is None:
+        return []
+    stop = max(round(p["stop_pct"] * ctx.adr / 100), 8)
+    ...
 ```
+
+**Size distances as a share of `ctx.adr`,** the mean range of the prior 20 sessions in ticks. The
+index was six times lower in 2010 than now, so a fixed number of ticks is a different trade each year.
+`idea-check` rejects a stop that is always the same number of ticks. Scale entry thresholds (a gap, a
+breakout distance) the same way. A stop under 8 ticks is mostly costs.
 
 **What the rule sees**
 - `bars` is one complete 08:30–15:00 CT cash session of the front MES contract: 390 `MinuteBar`s
   with Decimal open, high, low and close, plus volume. `_t(price)` converts a price to ticks
   (0.25).
 - `ctx.prior_close` is the prior cash close in ticks on the same contract, or `None`.
+- `ctx.adr` is the mean range of the prior 20 sessions in ticks, or `None` without that much history.
 - `ctx.history` holds up to 200 prior sessions' `Summary` (range in ticks, and |close − open| per
   minute).
 - `ctx.overnight` is the same contract's Globex trading since the prior cash close
@@ -74,7 +85,9 @@ def rule(bars, ctx, p):
   integers, or the candidate is skipped. Episodes with a managed stop carry the simulator version
   `mes-minute-managed-stop-v1`.
 - A timed exit at 14:55 CT; flat by 15:00 CT.
-- Costs: $0.60 per side, 1-tick stop and timed-exit slippage.
+- Costs: $0.60 per side, 1-tick stop and timed-exit slippage. Research restates them at one index
+  level (5,900 points), because the same cost took a far larger share of each trade in early years.
+  Research R is therefore not the money an account would have made then.
 - A limit fills only when price trades through it.
 
 **Rules**
@@ -90,37 +103,36 @@ First, an **activity gate**: a rule must propose at least 40 entries on train se
 count uses no P&L, so it adds no selection bias. An idle rule is logged with its count, is not
 scored and does not count as a trial.
 
-A **candidate** passes every check of the current **screen version** (`algua/futures/screen.py`;
-`idea-report` names it). The ledger keeps raw measurements, so a new version re-screens every idea
-without rescoring. A version changes only from planted-edge calibration
-(`futures screen-calibrate`, `futures screen-calibration`, `futures screen-choose-t`), committed
-as a preregistration before its threshold is computed. It never changes from which real ideas would
-pass.
+**Settings.** An idea runs at its base parameters and at 2/3 and 3/2 of each of its first four, one at a
+time: at most nine settings. The one with the highest train t is kept, if it has at least 40 train
+trades. A setting that raises an error counts as one that lost.
 
-**v1** (adopted 2026-12-06):
+A **candidate** passes every check of **screen v3** (`algua/futures/screen_v3.py`) on train:
 
-1. Train net dollars are positive.
-2. The train daily t statistic reaches the one-sided Bonferroni bar at 5% across every futures
-   variant ever scored. The count includes the 88 hand-scored variants (56 intraday MES, 23
-   overnight MES, 9 gold).
-3. It beats the matched random-time control.
-4. Its ±20% neighbours form a plateau: at least 80% of them are positive, and their median is at
-   least half the base result.
-5. It passes deletion robustness: no top-5% day or single quarter carries the result, and at least
-   three of four time blocks are positive.
-6. Validation net dollars are positive.
+1. The kept setting's train t, over daily R with zero days included, is at least T\*. T\* is calibrated
+   on fake ideas that go through this same procedure, so at most 2% of worthless ideas pass.
+2. At least two-thirds of the other settings make money.
+3. It beats the matched random-entry control.
+4. No single quarter carries the profit, and at least 3 of 4 chronological blocks make money.
+5. It makes money in both the calmer and the more volatile half of sessions, unless the file declared
+   its `regime`.
 
-**v2** ([preregistration](2026-12-08-screen-v2-preregistration.md)) replaces the Bonferroni bar
-with a fixed calibrated t, runs deletion over active sessions only, and reports validation without
-requiring it.
+Validation and the result without the best 5% of days are reported, never required. The screen
+changes only by a new preregistered calibration, never from which real ideas would pass:
+[protocol and result](2026-12-10-screen-v3-preregistration.md).
+
+**Trade often enough to be seen.** In the calibration, a real edge of +0.10 R per trade passed the
+screen 28% of the time when it traded on 8% of days, and 81% at 30% of days.
+
+Ideas written in fixed ticks before 2026-12-11 were converted once by a committed formula
+([design](../superpowers/specs/2026-12-10-volatility-sized-measurement.md), section 5).
 
 The report also shows each idea's largest daily P&L correlation with the other ideas that made
-money in train. The desk wants members that do not move together. Each candidate also carries its
-prop-firm replay (`futures prop-replay`): pass and first-payout rates and expected payout at its
-best contract size, under the rulebooks in `deploy/futures/prop_firms.yaml`.
+money in train. The desk wants members that do not move together.
 
 A candidate is not an edge. It goes to independent review, then to the blind holdout judge
-(`futures holdout-submit`, PRD §9.2). Research never sees holdout numbers, and the sealed years
+(`futures holdout-submit`, PRD §9.2). The judge replays the kept setting once on the sealed years at
+actual costs. A pass needs a positive sealed result and t ≥ 3 over all years together. Research never sees holdout numbers, and the sealed years
 are never loaded by research.
 
 ## Continuous loop (VPS)
@@ -149,8 +161,8 @@ The VPS cannot push. The operator fetches the branch with `git fetch vps-futures
 **Model fallback.** `ALGUA_FUTURES_MODELS` in `/home/algua/.config/algua/futures-models.env` lists
 provider/model ids in order. When a model's provider fails terminally (usage limit, bad auth), the
 cycle skips it for `ALGUA_FUTURES_BACKOFF_MIN` minutes and runs the next one; each cycle records
-the model it used in `cycles.jsonl`. Prefer strong models only: every scored variant raises the
-bar, so a weak model's ideas cost real trials.
+the model it used in `cycles.jsonl`. Prefer strong models only: every worthless idea has a small
+chance of passing by luck.
 
 **Outside sources (PRD §13).** The owner steers the loop's reading through
 `deploy/futures/sources.yaml`, which lists YouTube channels and arXiv searches. No model runs while

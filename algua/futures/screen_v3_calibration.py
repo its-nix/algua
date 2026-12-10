@@ -17,7 +17,6 @@ import numpy as np
 from algua.futures import screen_v3 as v3
 from algua.futures.continuation_real import _peers
 from algua.futures.intraday_ideas import Candidate, _replay, _t
-from algua.futures.screen_calibration import NULL_UPPER, _upper95
 
 VERSION = "bank-v2"  # v2 restates costs at one index level (amendment 1)
 BARS = tuple(range(30, 226, 15))
@@ -31,6 +30,14 @@ SIGNAL_VARIANTS = 4
 FS, OVERLAPS, EDGES = (0.08, 0.3, 1.0), (0.3, 0.6, 0.9), (0.05, 0.10, 0.15, 0.20)
 T_GRID = [round(1.0 + 0.05 * i, 2) for i in range(71)]  # 1.00 .. 4.50
 SEALED_SESSIONS = 500
+NULL_UPPER = 0.02
+
+
+def _upper95(k: int, n: int) -> float:
+    """One-sided 95% Clopper-Pearson upper bound on a pass rate."""
+    from scipy.stats import beta
+
+    return 1.0 if k == n else round(float(beta.ppf(0.95, k + 1, n - k)), 4)
 
 
 @dataclass(frozen=True)
