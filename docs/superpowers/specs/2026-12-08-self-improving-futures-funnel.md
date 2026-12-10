@@ -187,6 +187,10 @@ One JSON read for the supervisor and the dashboard:
 
 The supervisor may reorder when a measured bottleneck says so, and records why in this list.
 
+- [ ] B11. Volatility-sized measurement, screen v3 and judge v2 (owner-approved 2026-12-10): slices in
+  the [design](2026-12-10-volatility-sized-measurement.md). The idea worker and this supervisor are
+  paused until slice 4 ships. It supersedes §5.2's checks and §5.6's bar when adopted.
+
 Steering notes (supervisor, every ~6 hours):
 - 2026-12-09 01:30 UTC. Focus rotation re-ranked from family yields (620 ideas, screen v1):
   event and calendar lead with two slots each; flow and order-flow lenses move back. Source

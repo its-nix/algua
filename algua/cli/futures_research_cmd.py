@@ -147,6 +147,35 @@ def screen_choose_t() -> None:
     emit(ok(choose_t()))
 
 
+@research_app.command("screen-v3-bank")
+@json_errors
+def screen_v3_bank() -> None:
+    """Simulate every outcome the v3 calibration draws from (train/validation; private file)."""
+    from algua.futures.continuation_real import LONG_SPLIT, load_sessions
+    from algua.futures.idea_ledger import ledger_dir
+    from algua.futures.screen_v3_calibration import VERSION, build_bank
+
+    sessions, _ = load_sessions(_store(), LONG_SPLIT)
+    bank = build_bank(sessions, LONG_SPLIT)
+    path = ledger_dir() / f"{VERSION}.npz"
+    bank.save(path)
+    emit(ok({"path": str(path), "sessions": len(bank.days), "train": int(bank.train.sum()),
+             "fill_rate": round(float(bank.filled.mean()), 4)}))
+
+
+@research_app.command("screen-v3-calibrate")
+@json_errors
+def screen_v3_calibrate(
+    null_runs: int = typer.Option(2000, "--null-runs", help="Fake ideas per zero-edge cell."),
+    power_runs: int = typer.Option(1000, "--power-runs", help="Fake ideas per planted-edge cell."),
+) -> None:
+    """Screen v3's T* by the preregistered rule, with its false-pass and power tables."""
+    from algua.futures.idea_ledger import ledger_dir
+    from algua.futures.screen_v3_calibration import VERSION, Bank, calibrate
+
+    emit(ok(calibrate(Bank.load(ledger_dir() / f"{VERSION}.npz"), null_runs, power_runs)))
+
+
 @research_app.command("prop-replay")
 @json_errors
 def prop_replay(
