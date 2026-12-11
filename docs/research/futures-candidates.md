@@ -44,6 +44,6 @@ R is the result over the trade's own planned stop. Research R is not money an ac
   - `trend_day_open_stop_break` and `opening_disjoint_auction_chain` lost money in validation.
   - Several rules have entry thresholds in fixed ticks, so they trade mostly in later, higher-priced years.
   - `trend_day_open_stop_break`, `europe_execution_recess_restart` and `hour_occupies_outside_range` trade
-    5 to 8 times a year in train. They may not reach the exam's 30-trade minimum.
+    4 to 8 times a year in train. They may not reach the exam's 30-trade minimum.
 - **Decision:** all six go to the final exam. None is excluded for a concern above, because choosing by
   judgement after seeing results would add selection the calibration does not cover.
