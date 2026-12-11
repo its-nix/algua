@@ -110,7 +110,7 @@ def judge(daily: np.ndarray, control: np.ndarray, trades: np.ndarray, calendar: 
     n = len(mine)
     blocks = [mine[n * i // 4 : n * (i + 1) // 4].sum() for i in range(4)]
     calm, volatile = mine[~calendar.volatile].sum(), mine[calendar.volatile].sum()
-    return best, float(t[best]), {
+    checks = {
         "active": True,
         "others_positive": len(others) == 0 or float((others > 0).mean()) >= OTHERS_POSITIVE,
         "beats_random_control": total > control[best],
@@ -119,6 +119,7 @@ def judge(daily: np.ndarray, control: np.ndarray, trades: np.ndarray, calendar: 
         "calm_and_volatile": (regime == "volatile" or calm > 0)
         and (regime == "calm" or volatile > 0),
     }
+    return best, float(t[best]), {k: bool(v) for k, v in checks.items()}  # plain bools: stored
 
 
 def without_best_days(daily: np.ndarray) -> float:
