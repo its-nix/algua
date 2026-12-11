@@ -1,5 +1,6 @@
 """Equal-risk scoring of one idea on invented sessions."""
 
+import json
 from datetime import date
 
 import numpy as np
@@ -77,3 +78,4 @@ def test_verdict_reports_the_kept_setting_and_the_exam_inputs(data):
     assert (n, total) == (55, pytest.approx(s.daily[best].sum()))
     assert squares == pytest.approx(np.square(s.daily[best]).sum())
     assert got["converted"] == ["stop", "target"]
+    assert json.loads(json.dumps(got)) == got  # the ledger stores it
