@@ -80,7 +80,8 @@ published.
 - [x] 2. ADR sizing, R results, the settings grid and the v3 checks, with tests.
 - [x] 3. The outcome bank and calibration; commit T\* and its power table.
 - [x] 4a. Adopt screen v3 and judge v2, update the worker's contract.
-- [ ] 4b. Re-score the old ideas once, record the result, resume the worker.
+- [x] 4b. Re-score the old ideas once, record the result, resume the worker. 6 of 857 passed, about what
+  luck gives: [review](../../research/futures-candidates.md).
 - [ ] 5. Nasdaq loader and the viewer-strategy test.
 
 ## Not in scope

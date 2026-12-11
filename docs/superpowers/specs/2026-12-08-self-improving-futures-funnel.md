@@ -188,8 +188,8 @@ One JSON read for the supervisor and the dashboard:
 The supervisor may reorder when a measured bottleneck says so, and records why in this list.
 
 - [ ] B11. Volatility-sized measurement, screen v3 and judge v2 (owner-approved 2026-12-10): slices in
-  the [design](2026-12-10-volatility-sized-measurement.md). The idea worker and this supervisor are
-  paused until slice 4 ships. Adopted 2026-12-11: it supersedes §5.1, §5.2's checks and §5.6's bar, and
+  the [design](2026-12-10-volatility-sized-measurement.md). The idea worker resumed
+  2026-12-11; the hourly supervisor stays paused by the owner. Adopted 2026-12-11: it supersedes §5.1, §5.2's checks and §5.6's bar, and
   the v1/v2 screen code is removed.
 
 Steering notes (supervisor, every ~6 hours):
