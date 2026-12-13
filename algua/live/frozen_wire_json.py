@@ -20,12 +20,7 @@ from typing import Any, Final, Literal
 
 import pandas as pd
 
-from algua.contracts.canonical import (
-    FROZEN_WIRE,
-    FROZEN_WIRE_NAME,
-    FROZEN_WIRE_VERSION,
-    canonical_json,
-)
+from algua.contracts.canonical import canonical_json
 
 # Protected constants of wire version 1 (contract §6); `frozen_wire` re-exports them.
 MAX_JSON_DEPTH: Final = 16
@@ -150,15 +145,6 @@ def expect_hex(value: Any, length: int, where: str) -> str:
     if not is_hex(value, length):
         raise WireError("bad_hex", f"{where} must be {length} lowercase hex chars")
     return str(value)
-
-
-def expect_wire(value: Any) -> None:
-    wire = expect_object(value, frozenset({"name", "version"}), "wire")
-    if (
-        type(wire["name"]) is not str or wire["name"] != FROZEN_WIRE_NAME
-        or type(wire["version"]) is not int or wire["version"] != FROZEN_WIRE_VERSION
-    ):
-        raise WireError("bad_wire", f"expected {FROZEN_WIRE}")
 
 
 def expect_phase(value: Any) -> Phase:

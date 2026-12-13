@@ -250,8 +250,9 @@ adapters/declarations rather than permanent mutually exclusive strategy APIs.
   an unverified vectorized shortcut.
 - Outputs are a real numeric Series with unique symbol strings, finite values and no out-of-universe
   symbol. Missing required modalities/pins, future-known inputs, model tampering and identity drift
-  fail closed. The composer in `research/multimodal_context.py` and the actual backtest share these
-  score rules. Tests cover combined inputs, future masks, defensive copies, first-fill timing,
+  fail closed. The canonical backtest masks inputs in `backtest/context.py` and assembles the
+  decision context in `strategies/context_inputs.py`. Tests cover combined inputs, future masks,
+  defensive copies, first-fill timing,
   captured-source drift and input reuse across windows/combinations.
 
 Prepared local model bytes also have a thin [artifact CLI](agent/model-artifacts.md):
@@ -266,8 +267,8 @@ historical-proxy cutoff is the last complete target session's XNYS close; source
 remain separate and historical availability stays UNKNOWN. A pure context helper applies the
 exact pin through the unchanged canonical loader/backtest. It grants no qualification or trading authority.
 
-**Still partial:** legacy strategies retain their exclusive signal branches and a transitional
-`LegacyStrategyAdapter`. Remove them only after every supported strategy has score/weight/decision
+**Still partial:** legacy strategies retain their exclusive signal branches.
+Remove them only after every supported strategy has score/weight/decision
 and identity parity on pinned inputs. General modality registration, filings/alternative inputs
 and complete family migration are targets. The authored loader currently maps the existing
 `needs_*` flags and single `model_ref`, not an unrestricted modality/model registry.
@@ -414,7 +415,7 @@ The stock milestones and their evidence remain available in the
 protection, reconciliation, recovery and evidence tests under [PRD §17](PRD.md#17-build-plan).
 
 The implementation claims above are grounded in the files named in each section and
-`tests/test_{pilot_proxy,research_provenance,provenance_edges,multimodal_context,score_context_backtest,board_snapshot_provenance}.py`,
+`tests/test_{pilot_proxy,research_provenance,provenance_edges,score_context_backtest,board_snapshot_provenance}.py`,
 `tests/registry/test_strategy_board_evidence.py`, and the board/leaderboard UI tests. Historical
 acceptance notes retain their original scope; merged source/refusal tests determine current status.
 

@@ -16,11 +16,11 @@ import pandas as pd
 import pytest
 
 from algua.contracts.model_types import ModelHandle
+from algua.contracts.strategy_context import AsOfContext, AsOfView
 from algua.data.store import DataStore
 from algua.features.price_linear import FrozenPriceLinear, return_features
 from algua.features.price_linear_context import score_price_linear, validate_proxy_model
 from algua.models import get_version_with_bytes
-from algua.research.multimodal_context import build_as_of_context
 from tests.test_cli_model_training import invoke, make_source
 
 pytestmark = pytest.mark.serial  # writes into the real algua/ source tree
@@ -36,13 +36,24 @@ def trained(tmp_path, monkeypatch):
 
 
 def context(trained, *, count=8, universe=("AAA", "BBB")):
-    data, _, record, dates, _, version, _ = trained
+    data, _, record, dates, _, pinned_version, _ = trained
+    ref = pinned_version.as_ref()
+    version, raw = get_version_with_bytes(ref.name, ref.version, root=data / "models")
+    assert version.as_ref() == ref
     bars = DataStore(data).read_bars(record.snapshot_id)
-    bars = bars[(bars.index >= dates[16]) & (bars.index <= dates[16 + count - 1])]
-    return build_as_of_context(decision_ts=dates[16 + count - 1].to_pydatetime(),
-        first_decision_ts=dates[16].to_pydatetime(), universe=universe, bars=bars,
-        bars_snapshot_id=record.snapshot_id, required_features={"bars"},
-        model_refs={version.name: version.as_ref()}, model_registry_root=data / "models")
+    first_decision, decision = dates[16], dates[16 + count - 1]
+    bars = bars[
+        (bars.index >= first_decision) & (bars.index <= decision) & bars["symbol"].isin(universe)
+    ]
+    return AsOfContext(
+        decision_ts=decision.to_pydatetime(),
+        first_decision_ts=first_decision.to_pydatetime(),
+        universe=universe,
+        features={"bars": AsOfView(
+            kind="bars", as_of=decision.to_pydatetime(), snapshot_id=record.snapshot_id, frame=bars,
+        )},
+        models={version.name: ModelHandle(version, raw)},
+    )
 
 
 def test_actual_pin_frozen_serve_parity_and_no_fit(trained, monkeypatch):

@@ -15,7 +15,6 @@ import sqlite3
 import traceback
 from concurrent.futures import ProcessPoolExecutor
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
 from algua.lab import evaluate as ev
@@ -227,8 +226,4 @@ def judge(hid: str) -> dict:
                 (hid, variant, datetime.now(UTC).isoformat(timespec="seconds"), outcome))
     con.commit()
     return {"hypothesis": hid, "sealed_outcome": outcome}
-
-
-def ledger_path() -> Path:
-    return lab_dir() / "ledger.db"
 
