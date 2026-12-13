@@ -202,6 +202,19 @@ def backtest_faithful() -> None:
     emit(ok(run(DataStore(get_settings().data_dir))))
 
 
+@futures_app.command("backtest-orb")
+@json_errors
+def backtest_orb(
+    raw_dir: Path = typer.Option(..., "--raw-dir", help="Root holding markets-raw/NQ/ minutes."),
+) -> None:
+    """Reproduce the 5-minute opening-range breakout on MES and NQ (prereg 2026-12-13)."""
+    from algua.config.settings import get_settings
+    from algua.data.store import DataStore
+    from algua.futures.orb_reproduction import run
+
+    emit(ok(run(DataStore(get_settings().data_dir), raw_dir)))
+
+
 @futures_app.command("backtest-gold")
 @json_errors
 def backtest_gold(
