@@ -2,29 +2,14 @@
 
 This guide covers the frozen stock lane. See the [migration policy](../PRD.md#20-migration-from-todays-repository) for the transition to futures.
 
-`research idea cycle-start --run RUN --limit N --choose --choice-dir NEW_PRIVATE_DIR`
-captures the existing deterministic menu, asks the output-only chooser once, validates the reply,
-and passes that selection to the existing controller and attempt CAS. The caller must hold the
-existing research-loop lock. This command claims selected ideas; it does not launch strategy work.
-The research driver accepts an explicit `--choose-campaign` opt-in:
-
-```sh
-.opencode/scripts/run-research-loop.sh --choose-campaign --hypotheses 3
-```
-
-It passes `--choose --choice-dir <data_dir>/research-cycles/<cycle_id>.choice` to the existing
-`cycle-start` command while holding its existing research-loop lock. The directory is private and
-must be new; reusing a cycle never spends another chooser call or claims replacement work. The
-controller's returned campaign determines fenced digest/queue publication. Provider failures,
-invalid choices or changed feedback stop the cycle without falling back to legacy selection.
-For a fresh mutating chooser start, the complete request and unused cycle/private directory are
-checked before reconciling older interrupted controller cycles through their existing fenced
-outcomes. Memory capture and menu construction follow that recovery, so it cannot invalidate the
-new choice's feedback. Failed recovery stops before archive/model work or new claims. Read-only
-menus and supplied manual campaigns keep their existing behavior and stale-feedback checks.
-`--choose-campaign` and `--campaign FILE` are mutually exclusive. Supplied campaign files,
-`--menu-only` and legacy callers retain their existing channels. There is no automatic chooser
-default, schedule change or additional initiator. Capture, choice, claims and terminal outcomes
+The stock research launcher has been retired. The Python chooser and controller remain in the tree for retained research evidence and tests.
+The trusted caller must hold the research-loop lock for a mutating chooser admission.
+`--choose` requires `--choice-dir` and excludes `--menu-only` and `--campaign`.
+Use a new private choice directory and an unused cycle ID. A fresh mutating chooser start
+must validate its request before reconciling earlier cycles. Failed recovery stops before
+archive reads, model calls or claims. Provider failures, invalid choices and changed feedback
+stop admission without falling back to legacy selection. Read-only menus and supplied
+campaigns retain their stale-feedback checks. Capture, choice, claims and terminal outcomes
 remain separate evidence.
 
 The chooser is configured in `.opencode/opencode.json` and launched only by
@@ -57,18 +42,11 @@ The private directory must be new. It keeps `menu.json`, `prompt.txt`, raw `runt
 `runtime.jsonl.stderr`, `effective-agent.json`, sanitized `session.json`, actual session/model
 identity in `runtime-evidence.json`, exit status, and an accepted `campaign.json`. Files may
 exist for failed calls, but there are no claims or controller records for rejected output.
-Failed cycle starts also emit a small driver diagnostic with a fixed phase, recognized code,
-typed retry flag and fixed error text (including a chooser exit status when available). Captured
-claims, free-form exception messages and native login/session contents are never echoed there.
-On a failed CLI exit, the driver also saves its captured response (at most 1 MiB) to
-`research-cycles/<run>.start-error.txt` outside worker scratch, mode 0600, without overwriting
-existing files or following a symlink. Unsafe/unwritable paths and oversized responses produce
-only a fixed warning. This private response may contain sensitive text/claim tokens: never publish
-it or copy it into a worker/public archive. Successful claim responses are not saved there.
 Keep the directory private: prompts contain registry metadata and paths. Runtime state/cache and
 native refresh state stay under it. The seam reads the existing native login store into inherited
 process memory when needed, without changing the original store or printing credentials. Treat
 native runtime data as private login/session state; never publish it or cache directories.
+Never publish retained private cycle-start error responses or copy them into a worker or public archive.
 
 The coordinator's private `two_synthetic_choices.py` helper creates a disposable fixture registry,
 performs exactly two chooser invocations, finishes only their selected claims using explicitly

@@ -232,11 +232,7 @@ def test_leap_rejects_unknown_argument():
     assert proc.returncode == 2
 
 
-def test_leap_units_every_two_hours_at_half_past_and_disjoint_from_paper():
-    from tests.test_operator_layer import _fire_minutes, _oncalendar
-    leap = _fire_minutes(_oncalendar("algua-leap.timer"))
-    paper = _fire_minutes(_oncalendar("algua-paper.timer"))
-    assert leap == {30} and not (leap & paper)
+def test_leap_units_every_two_hours_at_half_past():
     tmr = (REPO / "deploy/systemd/algua-leap.timer").read_text()
     assert "OnCalendar=*-*-* 00/2:30:00 UTC" in tmr
 
@@ -270,9 +266,7 @@ def test_leap_dry_run_scratch_mlflow_tracking_uri_not_authority():
 
 def _extract_import_capture_block() -> str:
     # The IMPORT_OUT capture (stdout-only) plus the `_import_field` fail-loud parsing, extracted
-    # verbatim from leap.sh via literal start/end markers — the same "run the ACTUAL launcher code,
-    # not a reimplementation" technique test_research_run_digest.py uses for run-research-loop.sh's
-    # heredocs, applied here to a plain shell block instead of a python heredoc.
+    # Exercise the actual shell block.
     src = LEAP.read_text(encoding="utf-8")
     start = 'echo "Importing survivors via: ${IMPORT_CMD[*]}"'
     end = "CRITIC_ROWS=\"$(_import_field critic_rows '0')\""
@@ -666,22 +660,9 @@ def test_leap_with_an_empty_queue_exits_zero_and_creates_no_worktree(tmp_path):
 
 def test_forage_service_is_installable_like_the_other_oneshot_units():
     # Without [Install], `systemctl enable algua-forage.service` fails and the installer's
-    # multi-user.target -> default.target rewrite has nothing to rewrite. Mirrors
-    # algua-mergeback-drain.service / algua-leap.service.
+    # multi-user.target -> default.target rewrite has nothing to rewrite.
     svc = (REPO / "deploy/systemd/algua-forage.service").read_text()
     assert "[Install]\nWantedBy=multi-user.target" in svc
-
-
-def test_leap_timer_and_readme_tell_the_truth_about_the_shared_minute():
-    # Leap fires at :30 — the merge-back drainer's own minute. The old comments claimed the grid
-    # was disjoint from the drainer, which it is not; what is true is that leap takes no
-    # operator.lock, so sharing the minute is harmless.
-    tmr = (REPO / "deploy/systemd/algua-leap.timer").read_text()
-    assert "SHARES the merge-back drainer's :30 minute" in tmr
-    assert "leap does NOT" in tmr and "operator.lock" in tmr
-    readme = (REPO / "deploy/systemd/README.md").read_text()
-    assert "shares the merge-back drainer's `:30` minute" in readme
-    assert "leap\ntakes no `operator.lock`" in readme
 
 
 def test_env_example_documents_the_driver_timeouts():
@@ -716,12 +697,6 @@ def test_forage_has_no_drive_branches():
     for token in ("ALGUA_DRIVE_FOLDER_ID", "ALGUA_STEERING_DIR", "steering export", "STEER_DIR",
                   'DRIVE}"'):
         assert token not in src, token
-
-
-def test_research_loop_has_no_publish():
-    src = (REPO / ".opencode/scripts/run-research-loop.sh").read_text()
-    assert "research idea publish" not in src
-    assert "ALGUA_DRIVE_FOLDER_ID" not in src
 
 
 def test_configured_source_backlog_ignores_permanent_exhaustion(tmp_path):

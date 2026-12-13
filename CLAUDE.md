@@ -77,7 +77,7 @@ optional Obsidian export; nothing in research, gating or trading reads it. [Its 
   symbol's newest bar must fall on the session the tick decides on (`previous_session(today)`)
   and each universe symbol must carry its strategies' history floor; a same-request snapshot is
   reused only if it still passes that wall (content hash re-checked). Missing/stale/misdated/
-  short → `refresh_failed`, nothing minted, no tick, the timer retries; every tenant failing to
+  short → `refresh_failed`, nothing minted, no tick; every tenant failing to
   plan → `cycle_plan_failed`. `--snapshot <id>` is the explicit replay path (exactly one of the
   two; `--end` is derived under `--refresh`). Tick rows record the `snapshot_id` they decided on
   (v45) and the operator marks a session complete only with one; `fleet status` reports
@@ -91,7 +91,7 @@ optional Obsidian export; nothing in research, gating or trading reads it. [Its 
   A paper-lane exit (`paper -> candidate|dormant|retired`, `forward_tested -> retired|live`)
   drains the strategy's own resting paper orders first, so it needs the paper credentials and a
   reachable paper venue, and takes `operator.lock`: run it from the operator's checkout (the main
-  checkout) so it excludes the paper timer. A refusal right after cancellation, or for a fill the
+  checkout) to share the operator lock. A refusal right after cancellation, or for a fill the
   venue has not published yet, clears on retry.
 - `uv run algua paper promote <name>` — gate `paper -> forward_tested` on ≥63 broker-clocked
   daily return observations (≥90% session coverage), realized Sharpe ≥ max(0.5×holdout, 0.3),
@@ -199,23 +199,17 @@ optional Obsidian export; nothing in research, gating or trading reads it. [Its 
 - MLflow is an optional extra (`uv sync --extra mlflow`) used only by `--track`; the registry
   `runs` table is the authoritative run record.
 - `uv run algua research idea claim/record-outcome/link/depth/refuted/import/reclassify/scorecard`
-  — the idea-pool ops the research loop runs each cycle: claim ideas off the pool before a run,
-  record the outcome after, link an idea to the hypothesis that used it, read pool depth, list
-  critic-refuted ideas, import/reclassify from the leap scratch pool, and roll up the scorecard.
-  **Driver-facing** — the research/leap drivers and the merge-back drainer run these against
-  authority; an agent never does.
+  — idea-pool operations for claims, outcomes, links, depth, refutations, leap imports and scorecards.
+  **Driver-facing** — the leap driver runs these against authority; an agent never does.
 - `uv run algua research inspirations accept/list/mark-used/mark-exhausted/export/import-vault/propose/write-yield`
   — the forage and leap drivers' commands over the inspirations queue, the registry
   `inspirations` table (v55): accept a foraged note (validated, then inserted), list/mark its
   lifecycle (`leaps` is derived from the idea pool's inspiration links), `export --dir` notes as
   Markdown (leap's scratch copy), and `import-vault` the pre-v55 vault notes once (idempotent,
   never overwrites). `propose`/`write-yield` still edit the vault's `inspirations/_sources.yaml`.
-- Three timers drive the ideation engine unattended: `algua-research.timer` (every 6h, claims ideas
-  and runs the research loop), `algua-leap.timer` (every 2h at `:30`, inspirations → structured
-  hypotheses, depth-gated), `algua-forage.timer` (hourly checks at `:05`; its trusted driver bounds
-  actual launches for refill/03:00 UTC refresh, web search → notes in the registry queue).
-  Source schedules are not proof of installed timer state. A human steers the engine through two files: `.opencode/categories.txt`
-  (the ideation category list) and `algua-kb/inspirations/_sources.yaml` (the venue registry).
+- The retained ideation timers are `algua-leap.timer` (every 2h at `:30`) and `algua-forage.timer`
+  (hourly checks at `:05`). `.opencode/categories.txt` lists categories and
+  `algua-kb/inspirations/_sources.yaml` lists venues.
 - **Owner Inbox and dashboard:** the owner drops ideas into the registry Inbox with
   `research inbox add --url U | --file F | --text T [--title] [--note]` and reads it with
   `research inbox list`; every leap firing runs `research inbox intake` before its depth gate,
@@ -224,8 +218,8 @@ optional Obsidian export; nothing in research, gating or trading reads it. [Its 
   project). Agents never run intake themselves; trading/gates/capital/data never read the Inbox.
 - **The agent runtime is OpenCode, reached through ONE seam.** `.opencode/scripts/run_agent.sh` is
   the only invocation seam for the loop drivers. Models live in
-  `.opencode/opencode.json`; agent definitions (research / leap / forage, plus the `author` and `interpret`
-  subagents) live in `.opencode/agents/`. With `ALGUA_AGENT_SANDBOX=bwrap`, the seam adds a
+  `.opencode/opencode.json`; agent definitions live in `.opencode/agents/`.
+  With `ALGUA_AGENT_SANDBOX=bwrap`, the seam adds a
   kernel write boundary; `auto` falls back to `none` when bwrap is unavailable. It does not
   isolate the network. The seam forbids every `ask` permission so an unattended run cannot
   block, and kills a run early on a

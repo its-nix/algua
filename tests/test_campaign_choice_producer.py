@@ -12,6 +12,9 @@ import pytest
 from algua.registry.db import connect, migrate
 from tests.campaign_fixtures import add_idea
 
+pytestmark = pytest.mark.usefixtures("stock_driver_identity")
+
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -120,7 +123,14 @@ for kind,part in [('step_start',{'type':'step-start'}),
 
 
 def cli(*args):
-    return subprocess.run([sys.executable, '-c', 'from algua.cli.main import main; main()',
+    command = (
+        "from algua.operator import research_context\n"
+        "from tests.campaign_fixtures import stock_driver_hash\n"
+        "from algua.cli.main import main\n"
+        "research_context.file_hash = stock_driver_hash\n"
+        "main()\n"
+    )
+    return subprocess.run([sys.executable, '-c', command,
                            'research', 'idea', *args], cwd=ROOT, env=os.environ.copy(),
                           capture_output=True, text=True, timeout=30)
 

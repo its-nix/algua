@@ -26,7 +26,7 @@ SEAM = REPO / ".opencode" / "scripts" / "run_agent.sh"
 CONFIG = REPO / ".opencode" / "opencode.json"
 AGENTS_DIR = REPO / ".opencode" / "agents"
 
-MODES = ("research", "leap", "forage", "futures")
+MODES = ("leap", "forage", "futures")
 
 
 def _dry(mode: str, **env: str) -> str:
@@ -74,11 +74,11 @@ def test_only_forage_gets_the_web_search_backend():
     This asserts what the seam controls: the search backend's env var is exported for forage and
     for nothing else. The per-agent `permission` blocks are defence in depth on top of it, and a
     live probe confirmed they really are enforced (the denied tool is not exposed to the model at
-    all) -- see `test_interpret_is_declared_read_only`. Note that `opencode debug agent` does NOT
+    all). Note that `opencode debug agent` does NOT
     render per-agent permissions, so it is the wrong instrument for checking this.
     """
     assert "OPENCODE_ENABLE_EXA=1" in _dry("forage")
-    for mode in ("research", "leap"):
+    for mode in ("leap", "futures"):
         assert "OPENCODE_ENABLE_EXA" not in _dry(mode)
 
 
@@ -111,11 +111,11 @@ def test_the_kernel_write_wall_requests_process_and_session_isolation():
     """Tool-level permissions are not a filesystem wall.
 
     OpenCode's `edit` permission does not stop `bash` from opening an absolute path, and the
-    research and leap loops legitimately need bash for `uv run algua`. Codex gave us a real wall
+    The leap loop legitimately needs bash for `uv run algua`. Codex gave us a real wall
     via `-s workspace-write`; the seam re-imposes one with bwrap so the migration does not quietly
     trade a kernel guarantee for a prompt-level one.
     """
-    out = _dry("research", ALGUA_AGENT_SANDBOX="bwrap")
+    out = _dry("leap", ALGUA_AGENT_SANDBOX="bwrap")
     assert "bwrap" in out
     assert "--unshare-pid" in out, "host process references must stay outside the sandbox"
     assert "--new-session" in out, "the agent must not inherit the caller's terminal session"
@@ -125,10 +125,10 @@ def test_the_kernel_write_wall_requests_process_and_session_isolation():
 
 
 def test_sandbox_can_be_disabled_only_explicitly():
-    out = _dry("research", ALGUA_AGENT_SANDBOX="none")
+    out = _dry("leap", ALGUA_AGENT_SANDBOX="none")
     assert "bwrap" not in out
     proc = subprocess.run(
-        [str(SEAM), "--mode", "research", "--workdir", str(REPO), "--prompt-file", str(CONFIG),
+        [str(SEAM), "--mode", "leap", "--workdir", str(REPO), "--prompt-file", str(CONFIG),
          "--dry-run"],
         cwd=REPO, capture_output=True, text=True,
         env={**__import__("os").environ, "ALGUA_AGENT_SANDBOX": "bogus"},
@@ -179,34 +179,6 @@ def test_the_drivers_reach_the_runtime_only_through_the_seam():
 def test_every_referenced_agent_definition_exists():
     for mode in MODES:
         assert (AGENTS_DIR / f"{mode}.md").is_file(), f"seam mode {mode!r} has no agent definition"
-    # The research loop delegates; its subagents must exist or the delegation silently degrades.
-    for sub in ("author", "interpret"):
-        assert (AGENTS_DIR / f"{sub}.md").is_file()
-    research = (AGENTS_DIR / "research.md").read_text()
-    assert "author: allow" in research and "interpret: allow" in research
-
-
-def test_interpret_is_declared_read_only():
-    """The read-only judge is what keeps a promote recommendation honest.
-
-    If `interpret` could edit or run commands it could fix the strategy it is judging, and the
-    split between authoring and judging would stop meaning anything.
-
-    ENFORCEMENT IS VERIFIED, by a live run rather than by reading config. `opencode debug agent`
-    does NOT render per-agent permissions -- which made them look inert and briefly had this
-    property downgraded to "intended". A live probe settled it: the `forage` agent, asked to run
-    one shell command, answered
-
-        BASH_BLOCKED: No shell command execution tool is available in this environment.
-
-    The denied tool is not merely refused, it is not exposed to the model at all. Re-run that
-    probe rather than trusting `debug agent` if this is ever in doubt again.
-    """
-    text = (AGENTS_DIR / "interpret.md").read_text()
-    assert "edit: deny" in text
-    assert "bash: deny" in text
-
-
 def test_provider_block_is_detected_by_exit_code_not_by_scanning_ids():
     """A false "rate limited" is worse than no signal.
 
@@ -227,8 +199,7 @@ def test_provider_block_is_detected_by_exit_code_not_by_scanning_ids():
             f"{driver.name} must key provider blocks on the seam's exit code")
         assert "|429|" not in text, (
             f"{driver.name} still matches a bare 429; ids contain those digits")
-    assert checked == 3, (
-        f"expected the three agent drivers to detect provider blocks, saw {checked}")
+    assert checked == 2, f"expected leap and forage to detect provider blocks, saw {checked}"
 
 
 # --- A provider rejection the runtime does not fail on (2026-10-16 forage outage) -------------

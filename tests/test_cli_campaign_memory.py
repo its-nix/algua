@@ -14,6 +14,9 @@ from tests.campaign_fixtures import add_idea
 from tests.test_campaign_choice_producer import fake_runtime as fake_runtime
 from tests.test_research_memory import memory_case as memory_case
 
+pytestmark = pytest.mark.usefixtures("stock_driver_identity")
+
+
 ROOT = Path(__file__).resolve().parents[1]
 runner = CliRunner()
 

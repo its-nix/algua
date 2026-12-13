@@ -1,7 +1,10 @@
 # Algua architecture — implementation map and target design
 
-**Product authority:** [Vision of Record](PRD.md). This document maps current implementation;
-the [September reconciliation](vision-reconciliation.md) preserves the earlier gap assessment.
+**Product authority:** [Vision of Record](PRD.md). The [September reconciliation](vision-reconciliation.md) preserves the earlier gap assessment.
+
+The frozen US-stock deployment layer has been retired. The retained stock cycle controller
+requires the retired driver's source identity and refuses new admissions without it.
+
 Use this map and source/tests for implementation status, and [PRD §17](PRD.md#17-build-plan) for the futures build sequence.
 Present operating permissions are defined in `AGENTS.md`, `CLAUDE.md` and the operating playbook.
 
@@ -499,8 +502,7 @@ has zero escapes. If two commands need the same body, the body belongs in a doma
 
 ### An ideation category
 One line in `.opencode/categories.txt` and at least one venue covering it in
-`algua-kb/inspirations/_sources.yaml`; the research launcher's claim round-robin and the forage rotation
-both key on the slug.
+`algua-kb/inspirations/_sources.yaml`. The forage rotation keys on the slug.
 
 ---
 
@@ -539,8 +541,7 @@ both key on the slug.
 ## Verification
 
 Follow [the delivery policy](agent/story-delivery.md): run focused regression or smoke checks
-for the changed behavior, plus relevant lint, type and import-boundary checks. Use the full suite
-for broad integration changes or when requested. Existing automated merge-back gates still apply.
+Follow [the delivery policy](agent/story-delivery.md) for proportional verification.
 Report the checks actually run; a full-suite run is not required before every small commit.
 
 Touching `web/` (the owner dashboard, a standalone uv project)? Also

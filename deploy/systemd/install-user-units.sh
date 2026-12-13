@@ -57,13 +57,6 @@ fi
 UNIT_DIR="${HOME}/.config/systemd/user"
 ENV_FILE="/etc/algua/algua.env"
 UNITS=(
-  algua-research.service
-  algua-research.timer
-  algua-research.path
-  algua-paper.service
-  algua-paper.timer
-  algua-mergeback-drain.service
-  algua-mergeback-drain.timer
   algua-forage.service
   algua-forage.timer
   algua-leap.service
@@ -107,7 +100,7 @@ done
 if [[ "${HAVE_ENV_FILE}" -eq 0 ]]; then
   echo "note: ${ENV_FILE} missing or unreadable — EnvironmentFile= lines are dropped from the rendered units."
   echo "      Provide ALGUA_* config another way (create/fix the env file and re-run this installer,"
-  echo "      or 'systemctl --user set-environment'); algua-paper.service needs the ALGUA_ALPACA_* paper credentials."
+  echo "      or 'systemctl --user set-environment')."
 fi
 
 # --- Inspirations sources-registry seed (ideation engine spec 2026-09-08 §4) -------------------
@@ -189,12 +182,8 @@ done
 systemctl --user daemon-reload
 echo
 echo "Units installed and user daemon reloaded. To enable (printed, NOT executed by this script):"
-echo "  systemctl --user enable --now algua-research.timer algua-research.path  # periodic + import wake"
-echo "  systemctl --user enable --now algua-paper.timer             # paper tick, every 20m at :07 (session-gated)"
-echo "  systemctl --user enable --now algua-mergeback-drain.timer   # every 30m; reviewed admission required"
 echo "  systemctl --user enable --now algua-forage.timer            # hourly bounded refill/refresh checks at :05"
 echo "  systemctl --user enable --now algua-leap.timer               # inspirations -> hypotheses, every 2h at :30 (depth-gated)"
 echo "(the owner dashboard algua-web.service is a SYSTEM unit under its own user, NOT installed here — see web/README.md.)"
-echo "(algua-research.service / algua-paper.service / algua-mergeback-drain.service / algua-forage.service /"
-echo " algua-leap.service are oneshot units fired by their timers — do not enable them directly.)"
+echo "(Forage and leap services are oneshot units fired by their timers.)"
 echo "Consider 'loginctl enable-linger ${USER:-$(id -un)}' so user timers run without an active login."

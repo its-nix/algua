@@ -63,7 +63,6 @@ does not prove PIT eligibility; report missing inputs or a refused gate rather t
 
 ## Where to look
 
-- **The research loop you run:** the `run-the-research-loop` skill.
 - **Writing a strategy:** the `author-a-strategy` skill.
 - **Reading results / deciding promote-or-discard:** the `interpret-results` skill.
 - **The canonical command walkthrough:** `docs/agent/research-lifecycle.md`.
@@ -74,12 +73,7 @@ does not prove PIT eligibility; report missing inputs or a refused gate rather t
   its original lifecycle, authentication and roadmap are not current operating instructions.
 - **The data contract crossing data↔research:** `docs/contracts/bar-schema.md`.
 
-## How you're run
+## Stock research deployment
 
-You typically run autonomously inside an isolated git worktree on a `research-run/<stamp>` branch.
-Write your authored files and a report at `algua-kb/research-runs/<stamp>.md` in that worktree. The
-trusted launcher commits both afterward; the worker does not run `git commit`. For any
-hypothesis whose preview passed, name its `merge_back` in the report's trailer (see
-`run-the-research-loop`) — the launcher parses it and enqueues the REAL, authoritative
-`paper merge-back` for the automated drainer to run; you never run it yourself. Operate freely
-within the worktree — it's contained and reviewable.
+The stock research launcher has been retired. The lifecycle and authorization rules above still apply.
+An isolated research worker must never run `git commit` or `paper merge-back`.

@@ -234,14 +234,13 @@ def test_local_head_move_after_creation_refuses_observation(candidate, monkeypat
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="CLI imports Linux containment primitives")
-def test_actual_cli_observation_survives_pending_queue_without_budget(
+def test_actual_cli_observation_reports_pending_admission(
         candidate, monkeypatch, tmp_path):
     from typer.testing import CliRunner
 
     from algua.cli import paper_cmd
     from algua.cli.main import app
     from algua.config.settings import Settings
-    from tests.test_mergeback_queue import _item, mergeback_queue
 
     Transport(monkeypatch, candidate)
     monkeypatch.setitem(Settings.model_config, "env_file", None)
@@ -256,13 +255,4 @@ def test_actual_cli_observation_survives_pending_queue_without_budget(
     assert payload["publication"]["authority"] == "none"
     assert payload["status"] == "awaiting_pr_admission" and payload["intake"] is None
     assert payload["promoted"] is payload["merged"] is False
-    queue, lock = tmp_path / "queue.json", tmp_path / "queue.lock"
-    mergeback_queue.enqueue(queue, lock, **_item())
-    for _ in range(7):
-        mergeback_queue.select_and_reserve(queue, lock)
-        saved = mergeback_queue.record_attempt(queue, lock, key="strat_a@research-run/1",
-                                               stdout_text=result.stdout)
-        assert saved["action"] == "awaiting_admission"
-        assert saved["item"]["last_result"]["publication"] == payload["publication"]
-        assert saved["item"]["attempts"] == saved["item"]["transient_failures"] == 0
     assert not (tmp_path / "never-created.db").exists()
