@@ -32,18 +32,9 @@ separately. A candidate/merge-back or gate verdict in such a report is refused b
 completion; bound proxy campaigns also cannot publish merge-back work. No PIT label, promotion,
 forward session, live authority or source switch follows from a receipt.
 
-Read-only verification on the intended Linux release, before enabling research:
-
-```sh
-export ALGUA_RESEARCH_PROFILE=/etc/algua/midcap-research-profile.json
-export ALGUA_DATA_DIR=/home/algua/datasets/midcap-machinery-2026-11-08/data
-uv run python -c 'import json,os; from pathlib import Path; from algua.operator.research_profile import load_research_profile; print(json.dumps(load_research_profile(Path(os.environ["ALGUA_DATA_DIR"])),sort_keys=True))'
-.opencode/scripts/run-research-loop.sh --choose-campaign --hypotheses 3 --workers 1 --cpu-seconds 1200 --timeout 20m --memory-mb 16384 --file-mb 512 --dry-run
-```
-
-The dry run verifies configured source inputs but claims no ideas and invokes no model. Deployment,
-retained-memory compatibility, credentials and service activation remain the trusted operator's
-separate checks. Use the existing six-hour cadence and preserve prior checkpoints/receipts unchanged.
+The stock research launcher has been retired. The descriptor remains available to the retained input validation code.
+Preserve prior checkpoints and receipts unchanged. The trusted operator must verify deployment,
+retained-memory compatibility and credentials separately before any service activation.
 
 ## Diagnostic controls
 

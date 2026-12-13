@@ -13,6 +13,9 @@ from algua.registry.idea_attempts import IdeaAttemptsRepository
 from tests.campaign_fixtures import add_idea
 from tests.test_campaign_choice_producer import fake_runtime as fake_runtime
 
+pytestmark = pytest.mark.usefixtures("stock_driver_identity")
+
+
 runner = CliRunner()
 
 

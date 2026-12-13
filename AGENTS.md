@@ -53,21 +53,16 @@ to demonstrate compliance. Trading authorization and data/execution invariants b
   research lane. Do not change it (or `contracts/types.py::DataProvider`) without cross-lane agreement.
 - `README.md`, `.env.example` — quickstart and configuration interface.
 
-**Operating the research loop (vs. reviewing).** This guide is for *reviewing/fixing* algua. If you
-were instead launched to *operate* the research loop autonomously (ideate → author → backtest →
-gate → candidate), your playbooks are the skills under `.opencode/skills/` — start with
-`operating-algua`, then `run-the-research-loop`, and delegate to the `.opencode/agents/` subagents
-(`author`, `interpret`). The same golden rules apply: drive everything through `uv run algua ...`,
-never go past `candidate`, and submit only strategy and KB artifacts permitted by
-`algua/operator/diff_policy.py`. Routine engineering changes can receive agent review.
+**Stock research retirement.** The frozen stock research driver and its scheduler have been retired.
 
-That ceiling applies to the isolated research worker. Operational commands may advance through
-`forward_tested` under the existing gates, as described in `CLAUDE.md`; live activation requires
+The isolated research worker must use `uv run algua ...`, stop at `candidate` and submit only
+strategy and KB artifacts permitted by `algua/operator/diff_policy.py`. Operational commands may
+advance through `forward_tested` under the existing gates, as described in `CLAUDE.md`; live activation requires
 the authenticated human ceremony. The vision's future merge/deployment autonomy does not expand
 today's allowlists or approvals. Document conflicts as implementation gaps, never permission
 to bypass a control.
 
-**Agent runtime.** The autonomous loops (research, leap, forage) run on **OpenCode**, invoked
+**Agent runtime.** The futures, leap and forage loops run on **OpenCode**, invoked
 through the single seam `.opencode/scripts/run_agent.sh`. That script is the only invocation seam
 for the loop drivers — model choices live in `.opencode/opencode.json`, agent
 definitions in `.opencode/agents/`. If you are changing how an agent is launched, change the seam,

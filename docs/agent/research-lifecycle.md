@@ -89,9 +89,8 @@ id. After a pass, `registry show` reports `"stage": "candidate"`.
 
 ## 4. Toward paper (`candidate -> paper`)
 
-The isolated research worker stops here and writes its report for the trusted driver. Eligible
-merge-backs are queued for the trusted drainer, which runs authoritative promotion and intake.
-Outside that worker role, an authorized operational caller can run paper intake:
+The isolated research worker must stop at `candidate` and never run paper intake or merge-back.
+An authorized operational caller can run paper intake:
 
 ```bash
 uv run algua paper intake

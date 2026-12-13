@@ -12,6 +12,9 @@ from algua.data.store import DataStore
 from algua.operator import research_profile as profile
 from algua.operator.research_context import cycle_context
 
+pytestmark = pytest.mark.usefixtures("stock_driver_identity")
+
+
 ROOT = Path(__file__).resolve().parents[1]
 
 

@@ -11,6 +11,8 @@ from algua.registry.db import connect, migrate
 from algua.registry.idea_scorecard import campaign_scorecard
 from tests.campaign_fixtures import add_idea
 
+pytestmark = pytest.mark.usefixtures("stock_driver_identity")
+
 
 @pytest.fixture
 def pool(tmp_path):
@@ -207,51 +209,6 @@ def test_cli_menu_choice_claim_boundary_and_json_refusals(pool, tmp_path, monkey
     refused = runner.invoke(app, [*args, "--campaign", str(path)])
     assert refused.exit_code == 1, refused.stdout
     assert json.loads(refused.stdout)["ok"] is False
-    assert pool.execute("SELECT COUNT(*) FROM idea_attempts").fetchone()[0] == 1
-
-
-def test_actual_driver_passes_opt_in_selection_to_real_cli(pool, tmp_path):
-    import os
-    import shlex
-    import subprocess
-    import sys
-    from pathlib import Path
-
-    driver = Path('.opencode/scripts/run-research-loop.sh').read_text()
-    # Execute argument parsing and the real claim block only: no worktree/runtime/operations.
-    parser = driver[driver.index('while [[ $#'):driver.index('\nREPO_ROOT=')]
-    source = driver[driver.index('  CLAIM_ARGS=('):driver.index('  N_CLAIMED=')]
-    env = {**os.environ, "ALGUA_DB_PATH": str(tmp_path / "fixture.db"),
-           "ALGUA_DATA_DIR": str(tmp_path / "data")}
-    entry = 'from algua.cli.main import main; main()'
-    preview = subprocess.run([sys.executable, '-c', entry, 'research', 'idea', 'cycle-start',
-                              '--run', 'driver', '--limit', '3', '--menu-only'],
-                             env=env, text=True, capture_output=True)
-    assert preview.returncode == 0, preview.stderr
-    path = tmp_path / 'choice.json'
-    path.write_text(json.dumps(choose(json.loads(preview.stdout)['menu'], 2)))
-    values = {"AUTH_DB": env["ALGUA_DB_PATH"], "AUTH_DATA_DIR": env["ALGUA_DATA_DIR"],
-              "STAMP": "driver", "N_HYPOTHESES": "3", "TIMEOUT": "45m", "WORKER_LIMIT": "1",
-              "CPU_SECONDS": "2700", "MEMORY_MB": "16384", "FILE_MB": "512", "MAX_COST": "",
-              "CATEGORY": "", "CAMPAIGN": "", "REPO_ROOT": str(Path.cwd())}
-    preamble = 'set -euo pipefail\n' + '\n'.join(
-        f'{k}={shlex.quote(v)}' for k, v in values.items())
-    preamble += f'\nAUTH_CLI=({shlex.quote(sys.executable)} -c {shlex.quote(entry)})\n'
-    # This fixture tests manual claim transport, not default memory recapture (covered separately).
-    preamble += 'set -- --no-public-memory-context --campaign ' + shlex.quote(str(path)) + '\n'
-    # Keep the prepared interpreter for the existing JSON extraction in this bounded fixture.
-    source = source.replace('python3 -c', shlex.quote(sys.executable) + ' -c')
-    command = preamble + parser + source + '\nprintf "%s" "$CLAIMED_JSON"'
-    run = subprocess.run(['bash', '-c', command],
-                         env=env, capture_output=True, text=True)
-    assert run.returncode == 0, run.stderr
-    assert [r['id'] for r in json.loads(run.stdout)] == [2]
-    assert pool.execute("SELECT COUNT(*) FROM idea_attempts").fetchone()[0] == 1
-    # A malformed reply must fail the same driver block without falling back to legacy work.
-    path.write_text('{}')
-    refused = subprocess.run(['bash', '-c', preamble + parser + source], env=env,
-                             capture_output=True, text=True)
-    assert refused.returncode != 0
     assert pool.execute("SELECT COUNT(*) FROM idea_attempts").fetchone()[0] == 1
 
 
@@ -531,64 +488,3 @@ def test_legacy_select_monkeypatch_seam_still_controls_legacy_claims(pool, tmp_p
     claimed, _ = cycle.start(**request())
     assert [i.id for i in claimed] == [4]
     assert calls[0]["limit"] == 3 and calls[0]["category"] is None
-
-
-@pytest.mark.parametrize("case", ["unselected", "cross_bound", "outcome_mismatch",
-                                  "missing_result", "bool_bound", "result_context", "claim_context",
-                                  "runerror_candidacy", "mixed_unselected", "valid"])
-def test_campaign_publication_requires_selected_claim_and_matching_ledger_outcome(
-        pool, tmp_path, case):
-    import subprocess
-    import sys
-    from pathlib import Path
-
-    from tests._research_driver_source import function_python
-    from tests.test_research_run_digest import _ec
-
-    cycle = ResearchCycle(pool, tmp_path / "cycles", "publication")
-    campaign = choose(cycle.campaign_menu(**request()), 1)
-    cycle.start(**request(), campaign=campaign)
-    outcome = ("run_error" if case in {"outcome_mismatch", "runerror_candidacy"}
-               else "candidate_preview_pass")
-    result = finish(cycle, tmp_path, [(1, outcome)])
-    if case == "result_context":
-        result["research_cycle_id"] = "other-cycle"
-    result_path = tmp_path / "result.json"
-    result_path.write_text(json.dumps(result))
-    idea_id = 4 if case == "unselected" else 1
-    mb_id = True if case == "bool_bound" else (4 if case == "cross_bound" else idea_id)
-    report = tmp_path / "trailer.md"
-    report.write_text('```json\n' + json.dumps({"hypotheses": [{
-        "idea_id": idea_id, "title": "Trusted fixture",
-        "outcome": "run_error" if case == "runerror_candidacy" else "candidate_preview_pass",
-        "reason": "SYNTHETIC_FIXTURE", "verdict": "candidate-preview-pass",
-        "merge_back": {"idea_id": mb_id, "strategy": "fixture_strategy", "universe": "fixture",
-                       "start": "2024-01-01", "end": "2024-06-01", "eval_context": _ec()}}]
-    }) + '\n```\n')
-    if case == "mixed_unselected":
-        trailer = json.loads(report.read_text().split('```json\n')[1].split('\n```')[0])
-        extra = deepcopy(trailer["hypotheses"][0])
-        extra["idea_id"] = extra["merge_back"]["idea_id"] = 4
-        extra["merge_back"]["strategy"] = "unselected_fixture"
-        trailer["hypotheses"].append(extra)
-        report.write_text('```json\n' + json.dumps(trailer) + '\n```\n')
-    digest, queue = tmp_path / 'digest.jsonl', tmp_path / 'queue.json'
-    claimed = [{"id": r["idea_id"], "claim_token": r["claim_token"]} for r in cycle.rows()]
-    if case == "claim_context":
-        claimed.append({"id": 4, "claim_token": "SYNTHETIC_FIXTURE-extra"})
-    args = [str(digest), 'completed', 'publication', 'research-run/fixture', '', '0', '0', '1',
-            '1', '0', str(report), 'fixture_strategy', str(Path.cwd()), str(queue),
-            str(tmp_path / 'queue.lock'), '', json.dumps(claimed),
-            str(result_path) if case != "missing_result" else '', 'explicit-campaign.json']
-    driver = Path(__file__).resolve().parents[1] / '.opencode/scripts/run-research-loop.sh'
-    run = subprocess.run([sys.executable, '-', *args],
-                         input=function_python(driver.read_text(), "append_digest"),
-                         capture_output=True, text=True, cwd=Path.cwd())
-    assert run.returncode == 0, run.stderr
-    items = json.loads(queue.read_text())["items"] if queue.exists() else {}
-    assert len(items) == int(case in {"valid", "mixed_unselected"}), (run.stdout, items)
-    if case in {"valid", "mixed_unselected"}:
-        item = next(iter(items.values()))
-        assert item['idea_id'] == 1 and item['claim_token'] == claimed[0]['claim_token']
-    if case == "unselected":
-        assert json.loads(digest.read_text())["hypotheses"] == []

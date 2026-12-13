@@ -250,13 +250,7 @@ def test_cli_finding_round_trip_and_dedup_related_knowledge(tmp_path):
     assert "negative_results:1" in refs and "research_findings:1" in refs
 
 
-def test_agent_drivers_retrieve_prior_knowledge_before_research():
-    """Prior findings must reach the next run: the research prompt runs the brief and records
-    trailer findings authority-side; leap injects current findings as untrusted data."""
+def test_leap_retrieves_prior_knowledge():
     root = Path(__file__).resolve().parents[1] / ".opencode" / "scripts"
-    research = (root / "run-research-loop.sh").read_text()
-    assert "research knowledge brief --idea" in research
-    assert "research knowledge record-cycle" in research
-    assert "algua-kb/strategies/_index.md" not in research
     leap = (root / "leap.sh").read_text()
     assert "research knowledge finding list --summary" in leap

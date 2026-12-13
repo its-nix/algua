@@ -36,8 +36,7 @@ EnvironmentFile=-/etc/algua/algua.env
 #       `research inbox intake` never looks and are never taken)
 #   ALGUA_WEB_VAPID_SUB=mailto:<contact>                 (optional; push contact claim)
 EnvironmentFile=/etc/algua/web.env
-# Scrub broker credentials — the monitor never needs them (same name set as
-# algua-research.service). UnsetEnvironment= is applied AFTER EnvironmentFile=.
+# Scrub broker credentials after loading the environment file.
 UnsetEnvironment=ALGUA_ALPACA_API_KEY ALGUA_ALPACA_API_SECRET ALGUA_ALPACA_LIVE_API_KEY ALGUA_ALPACA_LIVE_API_SECRET
 WorkingDirectory=/opt/algua
 # /run/algua-web, 0700, owned by User=. uvicorn chmods the socket itself to 0666, so this

@@ -242,3 +242,10 @@ def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None) -> 
     if _tree_lock["fd"] is not None:
         os.close(_tree_lock["fd"])  # closing the descriptor drops the flock
     _tree_lock["mode"], _tree_lock["fd"] = None, None
+@pytest.fixture
+def stock_driver_identity(monkeypatch):
+    """Exercise the retained controller with a synthetic legacy driver identity."""
+    from algua.operator import research_context
+    from tests.campaign_fixtures import stock_driver_hash
+
+    monkeypatch.setattr(research_context, "file_hash", stock_driver_hash)

@@ -132,21 +132,11 @@ retention. Disk retention is deliberate; this adds no prune override or artifact
 
 ## Driver and cleanup entry points
 
-These are semantic anchors in the existing driver; line numbers move with root changes.
-
-| Entry or exit | Required integration |
-| --- | --- |
-| `run-research-loop.sh`, authority DB and tracking configuration capture | Preserve the authority tracking URI before worker scratch environment overrides. Construct this archive only from that trusted configuration. |
-| Successful scratch DB backup, before worker launch and after cycle context verification | Seed the actual copied registry once. A failed seed prevents launch; do not mint a later watermark. |
-| Worker result and trusted authored-files commit, before `record_outcomes` | Preserve the actual worker exit separately from postprocessing status. Capture/readback with that exit and result commit; supply the archive reference to cycle finish. Retention failure records `driver_failed`, exits nonzero, keeps scratch and publishes no completed success/candidates. |
-| `cleanup_setup` EXIT trap | If a scratch source exists, require verified retention before removal. A setup failure before a valid seed/source must retain any possibly meaningful scratch; claims still reconcile through the existing controller. |
-| Zero-candidate reclaim | Revalidate the stored artifact and current source immediately before both `git worktree remove` and its recursive-delete fallback. |
-| Mtime backstop, modern `.runs/<stamp>` and legacy sibling worktrees | Load the original cycle/checkpoint and revalidate. Missing, stale, changed or corrupt archive/metadata means retain. Never synthesize a seed or receipt. |
-| `mergeback_queue.cleanup_branch` after all candidates terminal | Hold the existing queue lock through terminal check, verification and removal. Invoke main's CLI from main CWD, with a 30-second subprocess timeout per check. Verify JSON/cycle identity as well as exit status. Revalidate before the recursive fallback; refusal/timeout leaves economic status unchanged. |
-| `git worktree prune` registration-only cleanup and transcript log expiry | These do not remove experiment scratch. Transcript retention is a separate existing policy, not evidence of experiment retention. |
-
-The research memory policy applies to research worktrees. The separate leap/forage worktree
-cleanup paths do not run this research cycle/scratch protocol and are outside this increment.
+The stock research launcher and merge-back queue have been retired. Preserve retained archives, checkpoints and worker evidence.
+Construct archives only from trusted authority configuration. Seed the actual copied registry
+once. A failed seed prevents launch, and a later watermark must never be minted. Preserve the
+actual worker exit separately from postprocessing status. Retain scratch on failed retention or
+missing, stale, changed or corrupt archive evidence. Never synthesize a seed or receipt.
 
 The separate CLI adapter uses `registry_conn`, existing settings, `emit` and JSON errors without
 importing sibling command modules or rebuilding cycle requests. Its command surface is:
@@ -159,10 +149,11 @@ uv run algua research memory cleanup-check --run ID --worker-root PATH
 ```
 
 `cleanup-check` exits zero only after actual archive/source verification and model-retention
-admission; refusals emit JSON with `ok: false`, a retain-worktree error and nonzero exit. The driver invokes these
-commands from the main CWD with authority DB/data values captured before scratch
-exports; worker environment and `.env` files never supply their routing. Both supported cleanup
-layouts must resolve exactly to the cycle's expected modern or legacy worktree path.
+admission; refusals emit JSON with `ok: false`, a retain-worktree error and nonzero exit.
+Run these commands from the authority checkout with trusted DB and data paths. Worker
+environment and `.env` files must never supply their routing. Both supported cleanup layouts
+must resolve exactly to the cycle's expected modern or legacy worktree path. Revalidate the
+archive and current source immediately before removal, including before any recursive fallback.
 
 Acceptance evidence uses synthetic fixture databases with actual SQLite/WAL snapshots, the
 actual run recorder (including capped sweep children), and actual archive publication and
@@ -181,31 +172,12 @@ retry or new ideation gate. Dry runs/idle skips read no archives. The existing l
 only status, snapshot SHA, protocol/cutoff, receipt/attempt refs and coverage counts; it proves
 supplied-context identity, not model use, idea attribution, gate/trial authority or improvement.
 
-`research idea cycle-start --public-memory-context` adds a bounded view of retained public
-evaluations to the existing hashed `request.context.public_research_memory`. It is default-off
-and requires `--menu-only`, `--campaign FILE` or `--choose --choice-dir PATH`. Manual menu capture
-and admission must both opt in. The driver enables capture and primary forwarding by default in
-`--campaign FILE` or `--choose-campaign` mode. `--no-public-memory-context` disables both and
-excludes explicit memory flags. Ordinary noncampaign operation remains unchanged and does not
-supply numerical archives. Dry runs perform no archive/model/claim operations.
-Manual menus captured without public context must use `--no-public-memory-context`; for an
-enabled manual workflow, first capture its menu with `--public-memory-context`. Immutable menu
-identity is never silently rewritten to add evidence.
-The normal schedule, runtime seam and model choices are unchanged. This flag alone does not
-forward memory into the primary research prompt.
-
-The source research service includes `--choose-campaign`; existing installed ExecStart overrides
-must retain that flag on reviewed deployment to receive the campaign defaults. An empty captured
-menu uses the existing empty-selection admission and records `pool_empty` without a chooser or
-research worker call. Nonempty menus still require a nonempty valid chooser reply. This source
-change does not update an installed VPS override by itself.
-
-```bash
-uv run algua research idea cycle-start --run ID --limit 3 --menu-only --public-memory-context
-uv run algua research idea cycle-start --run ID --limit 3 --campaign FILE --public-memory-context
-uv run algua research idea cycle-start --run ID --limit 3 --choose --choice-dir PATH --public-memory-context
-.opencode/scripts/run-research-loop.sh --choose-campaign --public-memory-context
-```
+The retained campaign controller can bind a public research-memory snapshot to an admission. The stock scheduler has been retired.
+`research idea cycle-start --public-memory-context` is off by default and requires
+`--menu-only`, `--campaign FILE` or `--choose --choice-dir PATH`. Manual menu capture and
+admission must both opt in. Never rewrite immutable menu identity to add evidence. An empty
+captured menu records `pool_empty` without a chooser or research worker call. Nonempty chooser
+menus require a nonempty valid reply.
 
 The `campaign-public-memory/v1` object contains receipt references, existing attempt IDs,
 lossless bounded public observations and explicit coverage. It is always `UNVERIFIED_WORKER`,
@@ -283,45 +255,6 @@ Domain refusals retain the standard JSON envelope, exit 1, `code=invalid_input`,
 `retryable=false`, and `error=public_memory_context:<reason>`. This opt-in context demonstrates
 retained-memory plumbing; fixture choices do not prove causal autonomous learning, 100 recorded
 experiments, three unattended cycles, paper readiness or profitable alpha.
-
-## Optional primary research prompt
-
-Campaign-mode driver runs enable both public capture and primary forwarding by default.
-`--research-public-memory-context` remains accepted explicitly; `--no-public-memory-context`
-restores campaign operation without either transport. For example:
-
-```bash
-.opencode/scripts/run-research-loop.sh --choose-campaign --public-memory-context --research-public-memory-context
-```
-
-For a running admission with nonempty new claims, the driver forwards only the already-admitted
-`request.context.public_research_memory`. A pure helper checks the successful running response,
-cycle/database/menu bindings, the complete existing selection and exact distinct claimed IDs.
-It never reads the archive again. The canonical `research-public-memory/v1` wrapper contains
-exactly `schema_version`, `research_cycle_id`, `menu_id`, `snapshot_sha256` and `snapshot`.
-The snapshot remains unchanged; the digest covers its canonical UTF-8 JSON. These bindings are
-neither a signature nor evidence that a model received or used the data.
-
-The raw admission input is capped at 1 MiB before strict forwarding JSON parsing; the snapshot
-and complete wrapper are capped at 24 KiB and 25 KiB respectively. The enabled complete GOAL is
-capped at 96 KiB UTF-8, including the single final newline written to the prompt file. Excess or
-invalid input refuses setup before scratch creation or worker launch. Nothing is truncated,
-silently omitted, reselected or requeried. Existing cycle reconciliation handles those claims;
-no worker result or economic verdict is invented. Current claim credentials are never forwarded:
-an exact credential collision inside an opaque public value refuses the whole operation.
-
-The old GOAL remains its verbatim prefix. One explicitly untrusted data block labels the snapshot
-`UNVERIFIED_WORKER`, `authority=none`, `cycle_only`, including truthful unavailable coverage.
-It supplies no qualification, trial count, per-idea evaluation attribution or permission to
-replace the claimed hypothesis. The primary instruction asks existing author/interpret tasks to
-receive the same wrapper unchanged when relevant. Actual author task receipt and use require
-separate real session evidence; fixture prompt tests prove only the deterministic primary input.
-
-With the transport opted out, the GOAL bytes are unchanged and neither forwarding helper runs. Dry runs do
-not claim, query archives, write a prompt or launch research. Empty/restarted cycles keep their
-existing behavior. The original worker pipeline exit, trailer grammar, gates, resources,
-retention and publication paths are unchanged. This opt-in adds no third memory read batch,
-agent tool, model setting or scheduled service.
 
 ### Complete comparison contexts (November 12)
 

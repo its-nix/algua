@@ -1,17 +1,11 @@
 """Approved temporary worker retention; synthetic ledgers and operative cleanup adapters."""
 from __future__ import annotations
 
-import json
 import os
-import shlex
-import shutil
-import sys
 from pathlib import Path
 
 import pytest
 
-from algua.operator.research_cycle import ResearchCycle
-from algua.operator.research_memory import ResearchMemory
 from algua.registry.db import connect
 from algua.registry.store import SqliteStrategyRepository
 from tests.test_cli_research_memory import (
@@ -20,15 +14,6 @@ from tests.test_cli_research_memory import (
     _seed_and_explore,
 )
 from tests.test_cli_research_memory import cli_memory as cli_memory
-from tests.test_research_memory_driver import (
-    DRIVER,
-    STAMP,
-    _bash,
-    _git,
-    _preamble,
-    _queue_module,
-)
-from tests.test_research_memory_driver import driver_memory as driver_memory
 
 
 def _reference(width=16):
@@ -182,104 +167,3 @@ def test_retention_never_resolves_or_reads_a_model(cli_memory, monkeypatch):
             monkeypatch.setattr(module, name, forbidden)
     result, payload = _invoke("cleanup-check", worker)
     assert result.exit_code != 0 and "model_references" in payload["error"]
-
-
-def _capture_driver_reference(case):
-    repo, worker, _, archive = case
-    authority = connect(repo / "data/algua.db")
-    try:
-        cycle = ResearchCycle(authority, repo / "data/research-cycles", STAMP)
-        memory = ResearchMemory(cycle, archive)
-        memory.seed(worker)
-        _record(worker / ".funnel-scratch/data/algua.db")
-        memory.capture(worker, worker_exit=0, source_commit=_git(repo, "rev-parse", "HEAD"))
-    finally:
-        authority.close()
-
-
-def _probe_preamble(repo, worker):
-    """Require real cleanup JSON, so an unavailable fixture executable cannot prove retention."""
-    return (_preamble(repo, worker) + '\nset +e\nmemory_cli cleanup-check --run "$STAMP" '
-        '--worker-root "$WORKTREE" > ' + shlex.quote(str(repo / "cleanup-probe.json"))
-        + '\nprobe_rc=$?\nset -e\nprintf "%s" "$probe_rc" > '
-        + shlex.quote(str(repo / "cleanup-probe.exit")) + '\n')
-
-
-def _assert_probe(repo, reason):
-    payload = json.loads((repo / "cleanup-probe.json").read_text())
-    status = int((repo / "cleanup-probe.exit").read_text())
-    if reason is None:
-        assert status == 0 and payload == {"ok": True, "research_cycle_id": STAMP,
-                                          "cleanup_allowed": True}
-    else:
-        assert status == 1 and payload["ok"] is False and payload["code"] == "invalid_input"
-        assert reason in payload["error"]
-
-
-@pytest.mark.parametrize("driver_memory", ["fresh"], indirect=True)
-def test_actual_bash_cleanup_retains_refs_only(driver_memory):
-    repo, worker, _, _ = driver_memory
-    _capture_driver_reference(driver_memory)
-    result = _bash(_probe_preamble(repo, worker)
-                   + '\nremove_retained_worktree "$WORKTREE" "$STAMP"\n', repo)
-    _assert_probe(repo, "model_references")
-    assert result.returncode != 0 and worker.exists(), result.stdout + result.stderr
-    assert not (worker / ".funnel-scratch/data/models").exists()
-
-
-@pytest.mark.parametrize("driver_memory", [None, "legacy"], indirect=True)
-def test_actual_zero_candidate_bash_retains_store_in_both_layouts(driver_memory):
-    repo, worker, _, _ = driver_memory
-    store = worker / ".funnel-scratch/data/models"
-    store.mkdir()
-    text = DRIVER.read_text()
-    block = text[text.index('if [[ "${N_ENQUEUED:-}" == "0" ]]'):
-                 text.index('\necho\necho "Done. Review')]
-    result = _bash(_probe_preamble(repo, worker) + block, repo)
-    _assert_probe(repo, "model_store_present")
-    assert result.returncode == 0 and worker.exists(), result.stdout + result.stderr
-    assert store.is_dir()  # Retention does not fabricate a worker/cycle failure.
-
-
-def test_terminal_queue_retains_store_without_rewriting_terminal_result(driver_memory):
-    repo, worker, _, _ = driver_memory
-    (worker / ".funnel-scratch/data/models").mkdir()
-    assert _bash(_probe_preamble(repo, worker), repo).returncode == 0
-    _assert_probe(repo, "model_store_present")
-    queue = _queue_module()
-    path, lock, branch = repo / "data/queue.json", repo / "data/queue.lock", f"research-run/{STAMP}"
-    queue.enqueue(path, lock, strategy="fixture", branch=branch, universe="fixture",
-                  start="2024-01-01", end="2024-12-31",
-                  eval_context={"demo": True, "sweep_grid": {"n": [1]}, "rank_by": "mean_sharpe"})
-    queue.record_attempt(path, lock, key=f"fixture@{branch}",
-                         stdout_text='{"ok":true,"status":"promoted_allocated"}')
-    before = path.read_bytes()
-    result = queue.cleanup_branch(path, lock, branch=branch, repo_root=repo)
-    assert result["removed"] is False and worker.exists()
-    assert result["skipped"] == "research_memory_unverified" and path.read_bytes() == before
-
-
-@pytest.mark.slow
-def test_bash_fallback_rechecks_new_model_store_after_actual_git_refusal(driver_memory):
-    repo, worker, _, _ = driver_memory
-    (worker / ".git").unlink()
-    store, marker = worker / ".funnel-scratch/data/models", repo / "git-refused"
-    fault_bin = repo / "fault-bin"
-    fault_bin.mkdir()
-    git = shutil.which("git")
-    assert git is not None
-    fault = shlex.join([sys.executable, "-c",
-        "from pathlib import Path;import sys;Path(sys.argv[1]).mkdir();"
-        "Path(sys.argv[2]).write_text('SYNTHETIC_FIXTURE real Git refusal')",
-        str(store), str(marker)])
-    (fault_bin / "git").write_text(
-        '#!/bin/sh\n' + shlex.quote(git) + ' "$@"\ncode=$?\n'
-        + 'if [ "$3:$4" = worktree:remove ] && [ "$code" -ne 0 ]; then\n'
-        + fault + '\nfi\nexit "$code"\n')
-    (fault_bin / "git").chmod(0o755)
-    command = _probe_preamble(repo, worker) + f'export PATH={shlex.quote(str(fault_bin))}:"$PATH"\n'
-    result = _bash(command + '\nremove_retained_worktree "$WORKTREE" "$STAMP"\n', repo)
-    _assert_probe(repo, None)
-    assert marker.exists() and result.returncode != 0 and worker.exists(), (
-        result.stdout + result.stderr)
-    assert store.is_dir()
