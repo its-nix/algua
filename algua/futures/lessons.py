@@ -1,10 +1,10 @@
 """Mechanical lessons from the idea ledger for the worker prompt (funnel spec §5.8).
 
 Bounded in size however large the ledger grows: aggregates by family and source kind, the checks
-that fail most, and the strongest ideas so far. Aggregates of train and validation results only;
-nothing from the holdout. Existing ideas are files in the worker's own checkout
-(``algua/futures/ideas/``), so the prompt points there for duplicate checks instead of listing
-every id.
+that fail most, and the strongest ideas so far. Train results only: validation and holdout
+results never reach the worker, so ideas cannot be tuned to the validation year. Existing ideas
+are files in the worker's own checkout (``algua/futures/ideas/``), so the prompt points there for
+duplicate checks instead of listing every id.
 """
 
 from collections import Counter
@@ -58,8 +58,8 @@ def render(report: dict[str, Any], cycles: list[dict[str, Any]]) -> str:
                   f"{_fmt(max(kinds[k])) if kinds.get(k) else '-'}" for k in sorted(pulls)]
     top = sorted(ideas, key=lambda i: -(i["train_t"] or -99))[:TOP]
     lines += ["", f"Strongest {len(top)} ideas (R per trade, train t, trades, train R, "
-              "random-entry R, validation R, failed checks):"]
+              "random-entry R, failed checks):"]
     lines += [f"- {i['id']} ({i['family']}): {_fmt(i['r_per_trade'])}, {_fmt(i['train_t'])}, "
               f"{i['train_trades']}, {_fmt(i['train_r'])}, {_fmt(i['control_r'])}, "
-              f"{_fmt(i['validation_r'])}, {', '.join(i['failed']) or 'none'}" for i in top]
+              f"{', '.join(i['failed']) or 'none'}" for i in top]
     return "\n".join(lines)

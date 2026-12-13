@@ -146,7 +146,9 @@ PY
 # 3. The agent writes files in the worktree only; it cannot see the data or the ledger.
 export ALGUA_BIN="$ALGUA"
 export ALGUA_RUFF="$REPO/.venv/bin/ruff"  # `uv run ruff` cannot spawn inside the agent sandbox
-export ALGUA_AGENT_HIDE="$ALGUA_DATA_DIR:$ALGUA_FUTURES_IDEA_DIR"
+# Old cycle notes (before 2026-12-13) list validation results: hide them in both checkouts.
+NOTES_DIR="docs/research/futures-idea-cycles"
+export ALGUA_AGENT_HIDE="$ALGUA_DATA_DIR:$ALGUA_FUTURES_IDEA_DIR:$REPO/$NOTES_DIR:$RUN/$NOTES_DIR"
 export PYTHONPATH="$RUN"  # idea-check imports the worktree's new files, not the checkout's
 AGENT_LOG="$STATE/logs/agent-$STAMP.log"
 rc=3
@@ -222,15 +224,16 @@ if Path(notes).exists():
 lines += ["## Driver results", ""]
 rows = [i for i in rep.get("ideas", []) if i["id"] in set(res.get("scored", []))]
 if rows:
-    lines += ["| Idea | Verdict | R per trade | Train t | Trades | Train R | Random R | Validation R | Failed |",
-              "|---|---|---|---|---|---|---|---|---|"]
+    # Train results only: notes are committed, and later workers must not see validation.
+    lines += ["| Idea | Verdict | R per trade | Train t | Trades | Train R | Random R | Failed |",
+              "|---|---|---|---|---|---|---|---|"]
     for i in rows:
         if i["verdict"] == "error":
-            lines.append(f"| {i['id']} | error | | | | | | | {i['error'][:80]} |")
+            lines.append(f"| {i['id']} | error | | | | | | {i['error'][:80]} |")
             continue
         lines.append(f"| {i['id']} | {i['verdict']} | {fmt(i['r_per_trade'])} | {fmt(i['train_t'])} | "
                      f"{i['train_trades']} | {fmt(i['train_r'])} | {fmt(i['control_r'])} | "
-                     f"{fmt(i['validation_r'])} | {', '.join(i['failed']) or 'none'} |")
+                     f"{', '.join(i['failed']) or 'none'} |")
 else:
     lines.append("No idea was scored this cycle.")
 lines += [f"- Rejected at import: {x}" for x in rejected]

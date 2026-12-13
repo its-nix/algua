@@ -1,0 +1,10 @@
+Changed: now favours a folklore arm, typed spec, stricter closing, positive/negative controls.
+1. Folklore arm 10% fixed budget, coded as stated, reported separately, closed with evidence if it matches the null after ~100 ideas; complaint mining for clocks/constraints into primary-document verification; mention volume as crowding down-weight.
+2. Bench: (1) PIT event calendars as-known-at-the-time tables, DST tests; (2) COT; (3) second-month futures with contract-level audit; (4) EIA; (5) reject leveraged-ETF estimates. Freeze harness, not primitives.
+3. Typed DSL + 10% AST-linted escape hatch reported separately.
+4. Pilot equal budget; then hierarchical shrinkage, 15-idea floor per cell, budget proportional to posterior. Close only if n>=20, mean t<-1 and median t<0; reopen on new evidence.
+5. Primary: validation-year net risk-scaled return of all admitted rules + pass yield per proposal budget; date-clustered bootstrap; positive control (faithful pre-FOMC) and negative control (random-clock specs) in every batch; ~4 looks then validation is spent, move to post-2026-11 forward data, each generator version evaluated once on fresh data; a win must replicate in a second batch.
+6. Critic on mechanical grounds only + numeric prior; calibrate rank correlation with train t; down-weight a critic with ~0 calibration.
+7. Fund: capacity, PIT audit, crowding; signal service perversely rewards frequent trades and smooth curves (do not optimise for it); personal tolerates Sharpe 0.3-0.5 and low counts. Add a preregistered combination track later.
+8. Top 5: mechanism cards on calendars/flows + multi-day; typed DSL + replication <=2-3 params; mechanical pre-filters; constrained calibrated critic; preregistered A/B with controls then forward data.
+Card: pre-FOMC drift (Lucca-Moench), enter 10:00 ET day before scheduled FOMC, exit 13:30 ET announcement day; ES, NQ, ZN, GC, CL risk-scaled; dose-response SEP/high uncertainty; falsifier matched non-FOMC weekdays; ~8 events/yr, ~108 events in train.

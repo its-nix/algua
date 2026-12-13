@@ -21,6 +21,12 @@ def test_size_does_not_grow_with_the_ledger():
     assert big.count("\n- idea_") == TOP
 
 
+def test_validation_results_never_reach_the_worker():
+    ideas = [dict(_idea(n, t=n / 10), validation_r=7.77) for n in range(30)]
+    text = render(_report(ideas), [])
+    assert "7.77" not in text and "validation" not in text.lower()
+
+
 def test_families_sources_and_failures_are_summarized():
     ideas = [_idea(1, "flow", 2.0), _idea(2, "event", -1.0, ("calm_and_volatile",))]
     cycles = [{"source": {"kind": "paper"}, "from_source": ["idea_1"]},
