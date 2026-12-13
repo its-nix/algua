@@ -1,0 +1,7 @@
+1. Flipped: zero-trial leads only, no folklore arm (a post is not a hypothesis).
+2. Validation: 1 comparison, preregistered winner rule; all else on controls and null generator.
+3. Close cell (family x group x track) reversibly when >=50 deduped ideas with 0 passes, mean best-of-9 t below median of 200 matched null specs, AND a positive control was recovered in that cell (else pause, not close). Reopen on new data feature or new primary-source constraint.
+4. Weakened, not refuted; fame lowers prior. Retest only if earlier failure demonstrably mismatched window/market/sign, cost >=3x with adequate trades, and no prior faithful powered test failed; one preregistered spec; fail again -> retired for that cell.
+5. (a) EIA natgas Thursday 10:30 ET storage surprise vs PIT 5-year seasonal median -> next-day NG drift; (b) Treasury-auction concession: selloff in the hour before 13:00 ET auctions, reversal after results, excluding FOMC days; (c) Sunday Globex reopen fade: first 30 minutes after Sunday 18:00 ET moves > 2x Friday-last-hour vol fade toward midnight.
+6. Combination sound with locks: sleeves frozen and individually screened; preregistered before any look; fixed equal-risk weights; correlation >0.3 drops a sleeve by rule; one combination attempt per generation; all constituent trials counted.
+7. Build: (1) PIT event calendar + typed spec compiler; (2) null generator + control harness; (3) timestamped COT and EIA ingestion, then a small pilot batch.

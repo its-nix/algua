@@ -191,6 +191,17 @@ def backtest_overnight() -> None:
     emit(ok(run(DataStore(get_settings().data_dir))))
 
 
+@futures_app.command("backtest-faithful")
+@json_errors
+def backtest_faithful() -> None:
+    """Run the two preregistered faithful tests (2026-12-13; train/validation; sealed unread)."""
+    from algua.config.settings import get_settings
+    from algua.data.store import DataStore
+    from algua.futures.faithful_tests import run
+
+    emit(ok(run(DataStore(get_settings().data_dir))))
+
+
 @futures_app.command("backtest-gold")
 @json_errors
 def backtest_gold(
