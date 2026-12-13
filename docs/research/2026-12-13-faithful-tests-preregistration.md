@@ -100,3 +100,27 @@ Overall:
 
 No rule is changed after its result is seen. A coding error found after a run is fixed, rerun once
 and recorded here.
+
+## Results (2026-12-13, commit b70a3dc1, train and validation only)
+
+Run with `algua futures backtest-faithful` on the VPS research store. Sealed years were not read.
+The first run stopped at an ES-proxy roll with no next-contract close; the fix (hold no position
+across such a roll, count dropped events) was committed before the only scored run. Two events
+were dropped in train.
+
+| | Train t (net) | Gross t | Validation net return | Verdict |
+|---|---:|---:|---:|---|
+| Release days, MES | 0.58 | 1.16 | +4.6% | fail |
+| Auction cycle, ZN | −0.70 | −0.06 | +4.3% | fail |
+
+- **Release days:** 400 event days in train. Gross per day:
+  - FOMC 11.9 bp, payrolls 10.3 bp, CPI 0.6 bp;
+  - other days 5.1 bp, a strong bull market;
+  - event minus other days: t 0.24, so there is no premium over an ordinary day.
+  - Train t is −0.14 before 2017 and 0.86 from 2017.
+- **Auction cycle:** 162 auctions in train. Over 2010–2023 there is no cycle:
+  - the short leg before auctions earned 0.9 bp a day, gross;
+  - the long leg after lost 1.0 bp a day, gross.
+
+**Decision (as preregistered):** both tests fail, so we stop building generator support for
+public calendar effects.
