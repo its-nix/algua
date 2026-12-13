@@ -84,26 +84,33 @@ def _parts(days: list[date], split: PartitionDates) -> dict[str, tuple[int, int]
 
 
 def front_days(prices: dict[str, dict[date, tuple[float, float]]], contracts,
-               split: PartitionDates) -> list[on.Day]:
-    """``overnight_ideas.front_days`` over the given contracts (MES plus ES proxy)."""
+               split: PartitionDates) -> tuple[list[on.Day], frozenset[int]]:
+    """``overnight_ideas.front_days`` over the given contracts (MES plus ES proxy), and gaps.
+
+    ES proxy snapshots hold each contract only while it was the volume front, so a roll day often
+    has no next-contract close. The day after such a roll is a gap: its return would cross
+    contracts, so no position is held over it.
+    """
     ordered = sorted(contracts, key=lambda c: c.roll_date)
     front = {}
     for day in sorted({d for p in prices.values() for d in p}):
         c = next((c for c in ordered if day < c.roll_date), None)
         if c and split.train_start <= day < split.sealed_start and day in prices.get(c.symbol, {}):
             front[day] = c.symbol
-    keys, out = sorted(front), []
-    for day, nxt in zip(keys, [*keys[1:], None], strict=True):
+    keys, out, gaps = sorted(front), [], set()
+    for i, (day, nxt) in enumerate(zip(keys, [*keys[1:], None], strict=True)):
         roll = None
         if nxt is not None and front[nxt] != front[day]:
-            if day not in prices[front[nxt]]:
-                raise ValueError(f"no {front[nxt]} close on {day} to roll into")
-            roll = prices[front[nxt]][day][1]
+            if day in prices[front[nxt]]:
+                roll = prices[front[nxt]][day][1]
+            else:
+                gaps.add(i + 1)
         out.append(on.Day(day, front[day], *prices[front[day]][day], roll))
-    return out
+    return out, frozenset(gaps)
 
 
-def load_mes(store: DataStore, split: PartitionDates = LONG_SPLIT) -> list[on.Day]:
+def load_mes(store: DataStore,
+             split: PartitionDates = LONG_SPLIT) -> tuple[list[on.Day], frozenset[int]]:
     cutoff = datetime.combine(split.sealed_start, time(0), CT).astimezone(UTC)
     contracts = {c.symbol: c for c in _contracts()}
     prices: dict[str, dict[date, tuple[float, float]]] = {}
@@ -125,8 +132,9 @@ def load_mes(store: DataStore, split: PartitionDates = LONG_SPLIT) -> list[on.Da
 
 
 def release_days(days: list[on.Day], events: dict[date, set[str]],
-                 split: PartitionDates = LONG_SPLIT) -> dict[str, Any]:
-    hit = {i for i, d in enumerate(days) if d.day in events}
+                 split: PartitionDates = LONG_SPLIT,
+                 gaps: frozenset[int] = frozenset()) -> dict[str, Any]:
+    hit = {i for i, d in enumerate(days) if d.day in events and i not in gaps}
 
     def signal(_ix, i: int) -> tuple[int, int]:
         return (1, 1) if i in hit else (0, 0)
@@ -140,13 +148,16 @@ def release_days(days: list[on.Day], events: dict[date, set[str]],
                     for i in range(a, b)]
         net = np.asarray(run["pnl"]) / np.asarray(notional)
         move = np.asarray([0.0] + [days[i].close / days[i - 1].carry - 1 for i in range(a + 1, b)])
-        active = np.asarray([i in hit and i > a for i in range(a, b)])
+        active = np.asarray([i in hit and i > a for i in range(a, b)], bool)
+        gap = np.asarray([i in gaps or i == a for i in range(a, b)], bool)
         row = summary(dates[a:b], net, np.where(active, move, 0.0), active)
         row["trades"] = len(run["trades"])
+        dropped = [i for i in range(a, b) if i in gaps and dates[i] in events]
+        row["events_dropped_at_roll_gaps"] = len(dropped)
         for kind in RELEASES:
-            on_kind = np.asarray([kind in events.get(dates[i], ()) for i in range(a, b)])
+            on_kind = np.asarray([kind in events.get(dates[i], ()) for i in range(a, b)], bool)
             row[f"gross_bp_{kind}"] = _bp(move[on_kind & active])
-        hot, rest = move[active], move[~active][1:]
+        hot, rest = move[active], move[~active & ~gap]
         row["gross_bp_other_days"] = _bp(rest)
         row["event_minus_other_t"] = 0.0
         if len(hot) > 1 and len(rest) > 1:
@@ -216,8 +227,9 @@ def auction_cycle(days: list[date], close: list[float], prev: list[float], aucti
 
 
 def run(store: DataStore) -> dict[str, Any]:
-    days = load_mes(store)
-    t1 = release_days(days, event_dates(RELEASES))
+    days, gaps = load_mes(store)
+    t1 = release_days(days, event_dates(RELEASES), gaps=gaps)
+    t1["roll_gaps"] = len(gaps)
     zdays, close, prev = load_zn(store)
     auctions = sorted(event_dates(("auction_10y",)))
     t2 = auction_cycle(zdays, close, prev, auctions)

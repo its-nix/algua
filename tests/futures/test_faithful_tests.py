@@ -1,6 +1,7 @@
 """The two preregistered faithful tests: dates, positions, costs and the decision rule."""
 
 from datetime import date, timedelta
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -81,6 +82,19 @@ def test_release_days_hold_from_prior_close_to_event_close():
     assert train["net_bp_per_active_day"] < round(gross * 1e4, 2)  # costs are charged
     cpi = (days[5].close / days[4].close - 1) * 1e4
     assert train["gross_bp_cpi"] == pytest.approx(round(cpi, 2))
+
+
+def test_a_roll_without_a_next_contract_close_is_a_gap_held_flat():
+    d = _weekdays(10)
+    old = SimpleNamespace(symbol="MESH2020", roll_date=d[5])
+    new = SimpleNamespace(symbol="MESM2020", roll_date=date(2021, 1, 1))
+    prices = {"MESH2020": {x: (100.0, 101.0) for x in d[:5]},
+              "MESM2020": {x: (110.0, 111.0) for x in d[5:]}}  # no MESM2020 close on d[4]
+    days, gaps = ft.front_days(prices, [old, new], SPLIT)
+    assert [x.symbol for x in days] == ["MESH2020"] * 5 + ["MESM2020"] * 5
+    assert gaps == frozenset({5})
+    out = ft.release_days(days, {d[5]: {"cpi"}, d[6]: {"nfp"}}, SPLIT, gaps)
+    assert out["train"]["active_days"] == 1 and out["train"]["events_dropped_at_roll_gaps"] == 1
 
 
 @pytest.mark.parametrize(("t", "val", "want"), [
