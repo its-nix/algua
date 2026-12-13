@@ -12,6 +12,7 @@ import pytest
 
 import algua.strategies.momentum as momentum_family
 from algua.backtest._sample import SyntheticProvider
+from algua.backtest.context import ContextInputs, build_context, target_weights
 from algua.backtest.engine import run, simulate
 from algua.backtest.errors import BacktestError
 from algua.backtest.run_inputs import capture_run_inputs
@@ -328,6 +329,7 @@ def test_canonical_backtest_scores_bars_news_and_model_then_fills_next_bar() -> 
     def score(context) -> pd.Series:
         visible_news = context.features["news"].frame
         visible_bars = context.features["bars"].frame
+        assert context.features["bars"].source_timestamp is None
         assert context.models[ref.name].artifact_bytes == handle.artifact_bytes
         observed.append(
             (
@@ -365,6 +367,74 @@ def test_canonical_backtest_scores_bars_news_and_model_then_fills_next_bar() -> 
     assert executed.loc[sessions[0]].to_dict() == {"AAA": 0.0, "BBB": 0.0}
     assert executed.loc[sessions[1]].to_dict() == {"AAA": 0.0, "BBB": 0.95}
     assert executed.loc[sessions[2]].to_dict() == {"AAA": 0.95, "BBB": 0.0}
+
+
+def test_context_decision_masks_future_news_before_copying_object_cells() -> None:
+    class FutureValue:
+        def __deepcopy__(self, memo):
+            pytest.fail("future news reached the context copy")
+
+    decision = pd.Timestamp("2024-01-02", tz="UTC")
+    news = pd.DataFrame({
+        "source": ["fixture", "fixture"],
+        "article_id": ["visible", "future"],
+        "symbol": ["AAA", "AAA"],
+        "knowable_at": [decision, decision + pd.Timedelta(days=1)],
+        "retracted": [False, False],
+        "body": ["visible", FutureValue()],
+    })
+
+    def score(context) -> pd.Series:
+        assert context.features["news"].frame["body"].tolist() == ["visible"]
+        return pd.Series({"AAA": 1.0})
+
+    config = _config(needs_news=True)
+    strategy = LoadedStrategy(
+        config=config, strategy_interface="context_v1", score_fn=score,
+        construct_fn=get_construction_policy(config.construction),
+    )
+    target_weights(
+        strategy, decision_ts=decision, universe=config.universe,
+        bars=pd.DataFrame(index=pd.DatetimeIndex([decision])), fundamentals=None, news=news,
+        inputs=ContextInputs(decision, "bars-fixture", None, "news-fixture"),
+    )
+
+
+@pytest.mark.parametrize(("fault", "message"), [
+    ("naive decision", "timezone-aware"),
+    ("future bar", "future session label"),
+    ("NaT bar", "must not contain NaT"),
+    ("future news", "future-known row"),
+    ("NaT news", "must not be null"),
+    ("missing news clock", "requires knowable_at"),
+    ("NaT model cutoff", "training_as_of"),
+])
+def test_context_composer_refuses_invalid_temporal_inputs(fault, message) -> None:
+    cutoff = pd.Timestamp("2024-01-02", tz="UTC")
+    future = cutoff + pd.Timedelta(days=1)
+    bars = pd.DataFrame(index=pd.DatetimeIndex(
+        [{"future bar": future, "NaT bar": pd.NaT}.get(fault, cutoff)], tz="UTC",
+    ))
+    news = pd.DataFrame({"knowable_at": pd.DatetimeIndex(
+        [{"future news": future, "NaT news": pd.NaT}.get(fault, cutoff)], tz="UTC",
+    )})
+    if fault == "missing news clock":
+        news = news.drop(columns="knowable_at")
+    ref, handle = _model(training_as_of="NaT" if fault == "NaT model cutoff" else
+                         "2024-01-01T00:00:00+00:00")
+    config = _config(needs_news=True, needs_model=True, model_ref=ref)
+    strategy = LoadedStrategy(
+        config=config, strategy_interface="context_v1", model_handle=handle,
+        score_fn=lambda context: pd.Series({"AAA": 1.0}),
+        construct_fn=get_construction_policy(config.construction),
+    )
+    with pytest.raises(ValueError, match=message):
+        build_context(
+            strategy, decision_ts=cutoff.tz_localize(None) if fault == "naive decision" else cutoff,
+            first_decision_ts=cutoff, universe=config.universe, bars=bars,
+            bars_snapshot_id="bars-fixture", fundamentals=None, fundamentals_snapshot_id=None,
+            news=news, news_snapshot_id="news-fixture",
+        )
 
 
 def test_context_strategy_is_explicitly_refused_by_tradable_loader() -> None:

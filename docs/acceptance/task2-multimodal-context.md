@@ -1,8 +1,9 @@
 # Task 2 acceptance — research-only multimodal context
 
-> Historical acceptance record for the first Task 2 slice. The protected canonical-backtest
-> integration is now tracked in `docs/acceptance/task2-score-backtest.md`; paper/live/frozen
-> execution remains unsupported.
+> Historical acceptance record for the first Task 2 slice. The standalone prototype and its
+> test module have been retired. The active canonical backtest integration is documented in
+> [Task 2 score backtest acceptance](task2-score-backtest.md). The scope and evidence below
+> describe the original slice.
 
 ## Delivered boundary
 
