@@ -267,8 +267,8 @@ historical-proxy cutoff is the last complete target session's XNYS close; source
 remain separate and historical availability stays UNKNOWN. A pure context helper applies the
 exact pin through the unchanged canonical loader/backtest. It grants no qualification or trading authority.
 
-**Still partial:** legacy strategies retain their exclusive signal branches and a transitional
-`LegacyStrategyAdapter`. Remove them only after every supported strategy has score/weight/decision
+**Still partial:** legacy strategies retain their exclusive signal branches.
+Remove them only after every supported strategy has score/weight/decision
 and identity parity on pinned inputs. General modality registration, filings/alternative inputs
 and complete family migration are targets. The authored loader currently maps the existing
 `needs_*` flags and single `model_ref`, not an unrestricted modality/model registry.

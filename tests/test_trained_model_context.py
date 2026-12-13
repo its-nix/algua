@@ -36,10 +36,15 @@ def trained(tmp_path, monkeypatch):
 
 
 def context(trained, *, count=8, universe=("AAA", "BBB")):
-    data, _, record, dates, _, version, raw = trained
+    data, _, record, dates, _, pinned_version, _ = trained
+    ref = pinned_version.as_ref()
+    version, raw = get_version_with_bytes(ref.name, ref.version, root=data / "models")
+    assert version.as_ref() == ref
     bars = DataStore(data).read_bars(record.snapshot_id)
     first_decision, decision = dates[16], dates[16 + count - 1]
-    bars = bars[(bars.index >= first_decision) & (bars.index <= decision)]
+    bars = bars[
+        (bars.index >= first_decision) & (bars.index <= decision) & bars["symbol"].isin(universe)
+    ]
     return AsOfContext(
         decision_ts=decision.to_pydatetime(),
         first_decision_ts=first_decision.to_pydatetime(),

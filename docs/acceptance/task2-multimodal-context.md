@@ -27,7 +27,7 @@ promotion, artifact identity or deployment. It writes no authority, trading or c
 
 ## Repeatable read-only exercise
 
-Pass a private pilot manifest explicitly; there is no absolute product default:
+The original exercise used the now-retired script below with an explicit private pilot manifest:
 
 ```bash
 uv run python scripts/multimodal_context_exercise.py \
