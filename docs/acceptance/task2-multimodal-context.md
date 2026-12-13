@@ -1,8 +1,9 @@
 # Task 2 acceptance — research-only multimodal context
 
-> Historical acceptance record for the first Task 2 slice. The protected canonical-backtest
-> integration is now tracked in `docs/acceptance/task2-score-backtest.md`; paper/live/frozen
-> execution remains unsupported.
+> Historical acceptance record for the first Task 2 slice. The standalone prototype and its
+> test module have been retired. The active canonical backtest integration is documented in
+> [Task 2 score backtest acceptance](task2-score-backtest.md). The scope and evidence below
+> describe the original slice.
 
 ## Delivered boundary
 
@@ -26,7 +27,7 @@ promotion, artifact identity or deployment. It writes no authority, trading or c
 
 ## Repeatable read-only exercise
 
-Pass a private pilot manifest explicitly; there is no absolute product default:
+The original exercise used the now-retired script below with an explicit private pilot manifest:
 
 ```bash
 uv run python scripts/multimodal_context_exercise.py \

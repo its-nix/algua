@@ -2,16 +2,19 @@
 from __future__ import annotations
 
 import shutil
+from dataclasses import replace
 
 import pandas as pd
 import pytest
 
+from algua.backtest.context import build_context
+from algua.contracts.model_types import ModelHandle
 from algua.features.price_linear_context import score_price_linear
 from algua.live.frozen_dispatch import FrozenPlanner, FrozenTarget, FrozenTenantFailure
 from algua.live.model_context import build_model_decision_context
 from algua.live.planner_contract import Decision, SnapshotRequired
 from algua.live.planner_decision import build_intents, canonical_weights
-from algua.research.multimodal_context import build_as_of_context
+from algua.models import get_version_with_bytes
 from tests._frozen_harness import frozen_store
 from tests.test_frozen_model_wire import identity, model_early, model_late
 from tests.test_trained_model_context import authored
@@ -24,12 +27,17 @@ def test_model_scores_weights_and_intents_match_research(trained, tmp_path):
     strategy, early = model_early(trained)
     view = early.raw_bars
     decision_ts = view.index.max().to_pydatetime()
-    expected_context = build_as_of_context(decision_ts=decision_ts,
-        first_decision_ts=decision_ts, universe=strategy.universe, bars=view,
-        bars_snapshot_id=early.bars_snapshot_id, required_features={'bars'},
-        model_refs={strategy.config.model_ref.name: strategy.config.model_ref},
-        model_registry_root=trained[0] / 'models')
-    actual_context = build_model_decision_context(strategy, early, view, decision_ts)
+    ref = strategy.config.model_ref
+    assert ref is not None
+    version, raw = get_version_with_bytes(ref.name, ref.version, root=trained[0] / "models")
+    live_strategy = replace(strategy, model_handle=ModelHandle(version, raw))
+    expected_context = build_context(
+        strategy, decision_ts=pd.Timestamp(decision_ts),
+        first_decision_ts=pd.Timestamp(decision_ts),
+        universe=strategy.universe, bars=view, bars_snapshot_id=early.bars_snapshot_id,
+        fundamentals=None, fundamentals_snapshot_id=None, news=None, news_snapshot_id=None,
+    )
+    actual_context = build_model_decision_context(live_strategy, early, view, decision_ts)
     pd.testing.assert_series_equal(score_price_linear(actual_context, model_key='context-model'),
         score_price_linear(expected_context, model_key='context-model'), rtol=1e-12, atol=1e-12)
     expected = canonical_weights(strategy.target_weights_context(expected_context), strategy.name)
