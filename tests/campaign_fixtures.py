@@ -10,6 +10,16 @@ from algua.registry.idea_attempts import IdeaAttemptsRepository
 from algua.registry.ideas import IdeaRepository
 
 
+def stock_driver_hash(path):
+    """Supply the retired launcher identity only for controller fixtures."""
+    from algua.operator.research_cycle import file_hash
+    from algua.operator.research_cycle_worker import RESEARCH_DRIVER
+
+    if path.parts[-3:] == RESEARCH_DRIVER.parts[-3:]:
+        return "0" * 64
+    return file_hash(path)
+
+
 def add_idea(conn, text, *, family=None, category=None, **kwargs):
     fields = dict(title=text, hypothesis=text, family=family, category=category or family or text,
         tags=["SYNTHETIC_FIXTURE"], source_type=SourceType.MANUAL,

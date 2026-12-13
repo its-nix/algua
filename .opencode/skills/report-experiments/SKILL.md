@@ -1,6 +1,6 @@
 ---
 name: report-experiments
-description: Generate an organized, plotted experiment report for a strategy (sweep + walk-forward) into the kb vault — read MLflow-tracked data, render data-science SVGs, write a provenance-stamped, graph-linked markdown report. Use after sweeps/walk-forwards to curate and interpret the results; a natural step-7 (Record) extension of run-the-research-loop.
+description: Generate a provenance-stamped, graph-linked experiment report from tracked sweep and walk-forward results.
 ---
 
 # Reporting experiments

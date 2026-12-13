@@ -523,42 +523,6 @@ def test_empty_command_errors(db_dir):
 
 # --- (f) systemd packaging shape (paper only; research deferred) --------------------------------
 
-_REPO_ROOT = Path(__file__).resolve().parents[1]
-_SYSTEMD = _REPO_ROOT / "deploy" / "systemd"
-
-
-def test_paper_systemd_units_present_and_shaped():
-    svc = (_SYSTEMD / "algua-paper.service").read_text()
-    assert "Type=oneshot" in svc
-    assert "operator run --job paper" in svc
-    # a hung firing must not wedge forever — systemd caps it as the last-resort backstop
-    assert "TimeoutStartSec=" in svc
-    assert "paper run-all --refresh" in svc
-    assert "ALGUA_PAPER_SNAPSHOT" not in svc
-    env = (_SYSTEMD / "algua.env.example").read_text()
-    assert "ALGUA_PAPER_SNAPSHOT=" not in env
-    installer = (_SYSTEMD / "install-user-units.sh").read_text()
-    assert "ALGUA_PAPER_SNAPSHOT" not in installer
-
-    tmr = (_SYSTEMD / "algua-paper.timer").read_text()
-    assert "OnCalendar" in tmr
-    assert "Persistent=true" in tmr
-
-
-def test_research_systemd_units_shipped_and_sandboxed():
-    # The research producer now ships (candidate producer). Verify the units exist and encode the
-    # key safety properties: the service runs the launcher and scrubs broker creds (the sandboxed
-    # agent has network but must carry no secrets); the timer is a weekly non-session-gated cycle.
-    service = (_SYSTEMD / "algua-research.service").read_text()
-    timer = (_SYSTEMD / "algua-research.timer").read_text()
-    assert "run-research-loop.sh" in service            # drives the launcher
-    assert "UnsetEnvironment=" in service               # broker creds scrubbed from the unit env
-    assert "ALGUA_ALPACA_API_KEY" in service
-    assert "ALGUA_ALPACA_API_SECRET" in service
-    assert "OnCalendar=" in timer                        # scheduled cadence
-    assert "WantedBy=timers.target" in timer
-
-
 def test_due_clean_run_records_snapshot_id_from_driver_payload(db_dir, monkeypatch):
     monkeypatch.setattr(operator_cmd, "_run_driver", _fake_driver(
         0, json.dumps({"ok": True, "strategies": [{"strategy": "s", "ok": True}],

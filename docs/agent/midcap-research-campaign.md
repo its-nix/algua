@@ -67,63 +67,18 @@ learning; do not inflate the count through renames, repeated reports or control 
 | Rule + pinned ML | Blocked with the model; if admitted later, fix both components/combination before evaluation and compare on identical inputs. Both using price data is not a news/fundamental multimodal demonstration. |
 | News/fundamental combined | Blocked for this historical window; current-collected snapshots cannot be backdated. Synthetic sidecar controls test mechanics only and never count as real-data hypotheses or alpha. |
 
-## Existing execution and evidence seams
+## Campaign status
 
-Use [the research playbook](../../.opencode/skills/run-the-research-loop/SKILL.md) and
-[chooser](campaign-chooser.md), with at most **three claimed ideas**, **one worker**, **1200 CPU
-seconds**, **20 minutes active wall time**, 16,384 MiB address-space and 512 MiB file limits per firing.
-Reserve the final two minutes for interpretation/reporting; stop new numerical work before that.
-Keep the existing six-hour cadence and one research-loop lock; no new scheduler or catch-up burst.
-The supervisor's bounded failure finalization is separate from active research time.
+The stock research launcher has been retired. Preserve the fixed inputs and predeclared experiments above as campaign context.
 
-The trusted driver alone captures menu/context, performs chooser/CAS claims, seeds worker memory,
-launches through `run_agent.sh`, captures/readbacks retained results and finishes every claim once.
-Use `--choose-campaign` only after its release/profile check; never bypass it with handpicked IDs.
-Model cost is UNKNOWN: do not invent a monetary cap/accounting result; configured caps refuse claims.
-Author/interpret tasks run sequentially within that bound, not one reasoning call per grid point.
-Use `backtest run --register`, `backtest walk-forward --windows 4 --holdout-frac .2`
-and one predeclared `backtest sweep --param KEY=... --top 4`, always with the pinned snapshot/dates.
-Retain full JSON privately for the window/grid falsification; summarize it for reasoning context,
-without rerunning calculations. `--summary` is available when those detailed results are not needed.
-`research run-all --tasks FILE` amortizes compatible backtest/sweep commands; its JSON accepts
-`backtest|sweep|promote`, **not** walk-forward or `summary/track`. Keep standalone walk-forward.
-Record actual `sweep_trial` rows/overflow and failures; a sweep parent or claim slot is not a variant.
-Known proxy qualification ends `integrity_fail`, `preview_gate: null`, no `merge_back`; report empirical
-falsification separately. Do not pass a fabricated universe; breadth is always measured and the gates have no relaxation.
-
-## Isolated preparation commands
-
-These existing CLI commands create only a disposable preparation registry/menu; no claims, model
-call, worker or simulated outcome. They are not market evidence and need no copied market payload:
-
-```sh
-PREP_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/algua-midcap-prep.XXXXXX")
-export ALGUA_DB_PATH="$PREP_ROOT/prep.db" ALGUA_DATA_DIR="$PREP_ROOT/data"
-export ALGUA_KNOWLEDGE_DIR="$PREP_ROOT/kb" ALGUA_TRACKING_BACKEND=noop
-uv run algua research idea add --title 'PREPARATION_ONLY midcap persistence' --source-type manual --category momentum --market us_equities --horizon daily --required-data ohlcv --family momentum --hypothesis 'PREPARATION_ONLY; fixed c63d16f44419cb96; no execution' --falsification 'Untested preparation; no economic result'
-uv run algua research idea cycle-start --run midcap-prep --limit 3 --timeout 20m --workers 1 --cpu-seconds 1200 --memory-mb 16384 --file-mb 512 --menu-only
-```
-
-On the prepared **Linux** release only, the same isolated environment can inspect the driver with
-`.opencode/scripts/run-research-loop.sh --hypotheses 3 --timeout 20m --workers 1 --cpu-seconds 1200 --memory-mb 16384 --file-mb 512 --choose-campaign --dry-run`.
-It does not claim, query archives or launch a model; it also does not validate real data/memory.
-Do not remove `--dry-run` from this preparation recipe or reuse its `noop` profile for real cycles.
-
-**Execution blockers:** final reviewed source/dependency release and Linux supervision/containment
-are not verified by this document; authoritative idea admission and observed author/interpret use
-remain pending. The November 9 [pinned profile](research-profile.md) implementation supplies the
-exact validated data receipt through existing context and task prompts; deployment must enable it.
-The actual local MLflow retention/chooser/primary-memory profile and prior-evidence receipt
-checks need verification on the intended deployment; data path/content/300-symbol receipts remain
-deployment inputs; genuine model/combined controls are unavailable. PIT and fresh qualifying
-historical evidence remain separate investment blockers. No source flip or execution is authorized here.
-
-The parent verified the preparation with the updated-lock Linux image: the existing CLI created
-one `PREPARATION_ONLY` idea in a disposable registry, both menu commands succeeded, and the driver
-`--dry-run` completed. The menu offered one choice; `idea_attempts` remained empty. The test image
-does not install the `algua` console entry, so verification invoked its same `main()` entry using
-`python -c 'from algua.cli.main import main; main()'`. A first console-entry attempt failed before
-any idea was created; the corrected isolated run exited zero. No market payload or model was used.
+Use the pinned snapshot and dates for backtest, walk-forward and sweep. Keep walk-forward
+standalone: `research run-all --tasks FILE` accepts `backtest`, `sweep` and `promote` tasks,
+with no walk-forward, summary or tracking options. Retain full evaluation JSON privately and
+record actual sweep trials, overflow and failures. Never fabricate a universe, count parent
+sweeps or claim slots as variants, or relax the gates. Known proxy qualification ends
+`integrity_fail` with `preview_gate: null` and no `merge_back`. Report empirical falsification separately.
+Never invent model costs or reuse a preparation-only profile for real cycles. Configured
+monetary caps refuse claims while cost is unknown. This campaign authorizes no source switch or execution.
 
 **Counts attributable to this preparation:** 0 actual cycles, 0 market attempts/variants, 0 candidates,
 0 elapsed paper sessions. Three unattended cycles **and** >=100 individually recorded real-data

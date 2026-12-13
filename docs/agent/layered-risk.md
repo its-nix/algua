@@ -101,12 +101,10 @@ raw-equity drawdown response; unconfigured lanes keep it. Independent global hal
 limits remain binding. `fleet health` treats a blocked or halted account as unhealthy even if a
 legacy halt was cleared. `risk status` exposes the policy, current state and human action.
 
-Optional `deploy/systemd/algua-risk@.service` / `.timer` templates provide nominal minute checks
-independent of the daily strategy-session marker, under the shared operator lock. They are not
-installed or enabled by this change. A busy operator can defer checks. Configure runtime
-credentials, notification delivery (`ALGUA_ALERT_CMD`), the correct checkout and DB, a runtime-
-unwritable trust anchor and bounded cycle durations before deployment. Validate monitoring and
-fault recovery in the intended deployment before real-money acceptance.
+Use the `risk check` CLI under the shared operator lock for independent checks.
+Before deployment, configure runtime credentials, notification delivery (`ALGUA_ALERT_CMD`),
+the correct checkout and database, a runtime-unwritable trust anchor and bounded cycle durations.
+Validate monitoring and fault recovery in the intended deployment before real-money acceptance.
 
 These thresholds intervene when checked; gaps, outages and execution delays can exceed 20%.
 The initial capital/instrument envelope, capped frozen-live consumer and signed activation remain

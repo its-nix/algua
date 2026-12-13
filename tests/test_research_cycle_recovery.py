@@ -8,51 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from tests._research_driver_source import function_python
-
-DRIVER = Path(__file__).resolve().parents[1] / ".opencode/scripts/run-research-loop.sh"
+pytestmark = pytest.mark.usefixtures("stock_driver_identity")
 
 
-def _legacy_outcomes(tmp_path, monkeypatch, rows, *, worker_exit="0", fail_write=False):
-    """Execute the actual driver's outcome code with a trusted CLI response fixture."""
-    source = function_python(DRIVER.read_text(), "record_outcomes")
-    report = tmp_path / "report.md"
-    report.write_text("```json\n" + json.dumps(
-        {"hypotheses": [{"title": "Fixture", **r} for r in rows]}) + "\n```\n")
-    calls = []
-
-    def record(cmd, **kwargs):
-        calls.append(cmd)
-        return subprocess.CompletedProcess(cmd, int(fail_write), "", "fixture write failure")
-
-    monkeypatch.setattr(subprocess, "run", record)
-    monkeypatch.setattr(sys, "argv", ["-", '[{"id":7,"claim_token":"token"}]',
-                                    str(report), "/disposable.db", "branch", "cycle", worker_exit,
-                                    str(tmp_path), "completed"])
-    namespace = {"__name__": "__main__"}
-    try:
-        exec(compile(source, str(DRIVER), "exec"), namespace)
-    except SystemExit as exc:
-        return exc.code, calls
-    return 0, calls
-
-
-def test_outcome_write_failure_cannot_report_success(tmp_path, monkeypatch):
-    code, calls = _legacy_outcomes(tmp_path, monkeypatch, [], fail_write=True)
-    assert len(calls) == 1
-    assert code == 1
-
-
-def test_duplicate_report_is_error_not_last_wins(tmp_path, monkeypatch):
-    row = {"idea_id": 7, "outcome": "candidate_preview_pass", "reason": "fixture"}
-    code, calls = _legacy_outcomes(tmp_path, monkeypatch, [row, row])
-    assert calls[0][calls[0].index("--outcome") + 1] == "run_error"
-
-
-def test_provider_exhaustion_cannot_accept_partial_success(tmp_path, monkeypatch):
-    row = {"idea_id": 7, "outcome": "candidate_preview_pass", "reason": "partial"}
-    code, calls = _legacy_outcomes(tmp_path, monkeypatch, [row], worker_exit="3")
-    assert calls[0][calls[0].index("--outcome") + 1] == "run_error"
+ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
@@ -352,12 +311,12 @@ def test_cycle_cli_returns_json_and_nonzero_for_errors(cycle, monkeypatch, tmp_p
     scratch.mkdir()
     checked = runner.invoke(app, ["research", "idea", "cycle-check", "--run", "cli-cycle",
                                   "--scratch-data", str(scratch),
-                                  "--worker-root", str(DRIVER.parents[2])])
+                                  "--worker-root", str(ROOT)])
     assert checked.exit_code == 0 and json.loads(checked.stdout)["context_verified"]
     (scratch / "manifest.jsonl").write_text("changed inventory")
     refused = runner.invoke(app, ["research", "idea", "cycle-check", "--run", "cli-cycle",
                                   "--scratch-data", str(scratch),
-                                  "--worker-root", str(DRIVER.parents[2])])
+                                  "--worker-root", str(ROOT)])
     assert refused.exit_code == 1 and not json.loads(refused.stdout)["ok"]
     stopped = runner.invoke(app, ["research", "idea", "cycle-finish", "--run", "cli-cycle",
                                   "--phase", "setup_failed", "--worker-exit", "1"])
@@ -365,74 +324,6 @@ def test_cycle_cli_returns_json_and_nonzero_for_errors(cycle, monkeypatch, tmp_p
     assert json.loads(stopped.stdout)["error_count"] == 2
     retry = runner.invoke(app, args)
     assert retry.exit_code == 1 and json.loads(retry.stdout)["claimed"] == []
-
-
-def _shell_parts():
-    source = DRIVER.read_text()
-    functions = source[source.index("record_outcomes() {"):source.index("# Lock BEFORE")]
-    lock = source[source.index("# Lock BEFORE"):source.index("# Claim this run's ideas AUTHORITY")]
-    claim_start = source.index('if [[ "${DRY_RUN}" -eq 1 ]]; then\n  echo "would claim')
-    claims = source[claim_start:source.index("# Everything the agent reads/writes")]
-    return functions, lock, claims
-
-
-def test_competing_driver_loses_flock_before_claiming(cycle, tmp_path):
-    import fcntl
-    import shlex
-
-    _, lock, _ = _shell_parts()
-    (tmp_path / "data").mkdir()
-    with (tmp_path / "data/research-loop.lock").open("w") as held:
-        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        preamble = (f"set -euo pipefail\nDRY_RUN=0\nREPO_ROOT={shlex.quote(str(tmp_path))}\n"
-                    'append_digest() { echo "digest:$1"; }\n')
-        process = subprocess.run(["bash", "-c", preamble + lock + '\necho claimed-unexpectedly'],
-                                 text=True, capture_output=True, timeout=10)
-    assert process.returncode == 0, process.stderr
-    assert process.stdout.strip() == "digest:skipped_lock"
-    assert cycle.rows() == []
-
-
-def test_driver_recovers_claim_commit_before_broken_stdout(cycle, tmp_path):
-    """Actual lock/claim/trap/functions; trusted CLI fixture, no uv, git or model launch."""
-    import os
-    import shlex
-
-    fixture = tmp_path / "cli_fixture.py"
-    fixture.write_text(
-        "import subprocess,sys\n"
-        "p=subprocess.run([sys.executable,'-c','from algua.cli.main import app; app()',"
-        "*sys.argv[1:]],capture_output=True,text=True)\n"
-        "if 'cycle-start' in sys.argv and p.returncode==0:\n"
-        "    print('fixture: stdout lost AFTER claim commit')\n"
-        "else:\n"
-        "    print(p.stdout,end='')\n"
-        "    print(p.stderr,end='',file=sys.stderr)\n"
-        "raise SystemExit(p.returncode)\n")
-    functions, lock, claims = _shell_parts()
-    variables = {"REPO_ROOT": str(tmp_path), "AUTH_DATA_DIR": str(tmp_path),
-                 "AUTH_DB": str(tmp_path / "fixture.db"), "DRY_RUN": "0",
-                 "STAMP": "lost-stdout", "CATEGORY": "", "N_HYPOTHESES": "2",
-                 "TIMEOUT": "45m", "WORKER_LIMIT": "1", "CPU_SECONDS": "2700",
-                 "MEMORY_MB": "512", "FILE_MB": "1", "MAX_COST": "", "WORKTREE": "",
-                 "CYCLE_PHASE": "setup_failed", "CLAIMED_JSON": "[]", "N_CLAIMED": "0"}
-    preamble = "set -euo pipefail\n" + "\n".join(
-        f"{k}={shlex.quote(v)}" for k, v in variables.items()) + "\n"
-    preamble += (f"AUTH_CLI=({shlex.quote(sys.executable)} {shlex.quote(str(fixture))})\n"
-                 f'python3() {{ {shlex.quote(sys.executable)} "$@"; }}\n'
-                 'append_digest() { echo "digest:$1:rc=$rc"; }\n')
-    proc = subprocess.run(["bash", "-c", preamble + functions + lock + claims],
-                          cwd=DRIVER.parents[2], text=True, capture_output=True, timeout=45,
-                          env={**os.environ, "PYTHONPATH": str(DRIVER.parents[2])})
-    assert proc.returncode == 1, proc.stderr
-    attempts = cycle.conn.execute(
-        "SELECT * FROM idea_attempts WHERE run_stamp='lost-stdout'").fetchall()
-    assert len(attempts) == 2, (proc.stdout, proc.stderr)
-    assert all(row["outcome"] == "run_error" for row in attempts)
-    assert "digest:setup_failed:rc=1" in proc.stdout
-    remaining = cycle.conn.execute(
-        "SELECT COUNT(*) FROM ideas WHERE claimed_by IS NOT NULL").fetchone()[0]
-    assert remaining == 0
 
 
 def test_quick_exit_detached_child_is_owned_and_reaped(tmp_path):
@@ -465,48 +356,6 @@ def test_quick_exit_detached_child_is_owned_and_reaped(tmp_path):
                 pass
 
 
-@pytest.mark.parametrize("fault", ["title", "verdict", "falsification", "gate", "duplicate"])
-def test_malformed_report_cannot_refute_or_publish_candidate(cycle, tmp_path, fault):
-    from tests.test_research_run_digest import (
-        _last_digest_row,
-        _queue_items,
-        _run_append_digest,
-    )
-
-    claimed, _ = _start(cycle)
-    rows = [{"idea_id": i.id, "title": "Fixture", "outcome": "walkforward_refuted",
-             "reason": "fixture evidence", "verdict": "discarded"} for i in claimed]
-    # Include a real-shaped candidacy so rejecting malformed siblings also proves no enqueue.
-    rows[1].update(outcome="candidate_preview_pass", verdict="candidate-preview-pass",
-                   merge_back={"idea_id": claimed[1].id, "strategy": "fixture_strategy",
-                               "universe": "sp500", "start": "2024-01-01", "end": "2024-06-01",
-                               "eval_context": {"demo": True, "sweep_grid": {"lookback": [10]},
-                                                "rank_by": "mean_sharpe"}})
-    trailer = {"hypotheses": rows, "preview_gate": None}
-    if fault == "duplicate":
-        rows.append(dict(rows[0]))
-    elif fault == "gate":
-        trailer["preview_gate"] = {"passed": "yes", "failed_checks": []}
-    else:
-        field = {"title": "title", "verdict": "verdict",
-                 "falsification": "falsification_assessment"}[fault]
-        rows[0][field] = 42
-    report = tmp_path / "report.md"
-    report.write_text("```json\n" + json.dumps(trailer) + "\n```\n")
-    result = cycle.finish(phase="completed", worker_exit=0, report=report)
-    assert not result["ok"], "malformed report was accepted as a successful ledger outcome"
-    assert result["error_count"] == result["invalid_count"] == len(claimed)
-    assert all(a["outcome"] == "run_error" for a in result["attempts"])
-    refuted = cycle.conn.execute("SELECT COUNT(*) FROM ideas WHERE status='refuted'")
-    assert refuted.fetchone()[0] == 0
-    proc, digest, queue = _run_append_digest(
-        tmp_path, trailer=trailer, strategy_names="fixture_strategy",
-        claimed=[{"id": i.id, "claim_token": i.claim_token} for i in claimed])
-    assert proc.returncode == 0, proc.stderr
-    assert _last_digest_row(digest)["trailer_parse_error"] is True
-    assert _queue_items(queue) == {}
-
-
 def test_cycle_cli_subdirectory_retains_required_source_identity(cycle, tmp_path, monkeypatch):
     from typer.testing import CliRunner
 
@@ -515,14 +364,14 @@ def test_cycle_cli_subdirectory_retains_required_source_identity(cycle, tmp_path
 
     monkeypatch.setenv("ALGUA_DB_PATH", str(tmp_path / "fixture.db"))
     monkeypatch.setenv("ALGUA_DATA_DIR", str(tmp_path))
-    monkeypatch.chdir(DRIVER.parents[2] / "algua")
+    monkeypatch.chdir(ROOT / "algua")
     started = CliRunner().invoke(app, ["research", "idea", "cycle-start", "--run", "subdir",
                                       "--limit", "1"])
     assert started.exit_code == 0, started.output
     metadata = json.loads((tmp_path / "research-cycles/subdir.json").read_text())
     context = metadata["request"]["context"]
-    assert context["dependency_hash"] == file_hash(DRIVER.parents[2] / "uv.lock")
-    assert context["runtime_seam_sha256"] == file_hash(DRIVER.parent / "run_agent.sh")
+    assert context["dependency_hash"] == file_hash(ROOT / "uv.lock")
+    assert context["runtime_seam_sha256"] == file_hash(ROOT / ".opencode/scripts/run_agent.sh")
 
 
 def test_missing_required_source_identity_refuses_before_claim(cycle, tmp_path, monkeypatch):
@@ -566,7 +415,7 @@ def test_cycle_check_binds_actual_checkout_content_before_launch(cycle, tmp_path
 
     from algua.cli.main import app
 
-    source = DRIVER.parents[2]
+    source = ROOT
     worker = tmp_path / "worker"
     worker.mkdir()
     for directory in ("algua", ".opencode"):
@@ -592,46 +441,3 @@ def test_cycle_check_binds_actual_checkout_content_before_launch(cycle, tmp_path
     missing = runner.invoke(app, args)
     assert missing.exit_code == 1 and "missing required cycle source" in missing.stdout
     assert cycle.conn.execute("SELECT COUNT(*) FROM idea_attempts").fetchone()[0] == 1
-
-
-def test_settings_resolution_is_inside_overall_supervisor_deadline(tmp_path):
-    """Execute the launch/setup prefix with a stalled trusted settings import; no uv/Git."""
-    import os
-    import shlex
-    import signal
-
-    marker = tmp_path / "settings-entered"
-    (tmp_path / "sitecustomize.py").write_text(
-        "import builtins,time\nfrom pathlib import Path\n"
-        "original=builtins.__import__\n"
-        "def tracked(name,*args,**kwargs):\n"
-        "    if name=='algua.config.settings':\n"
-        f"        Path({str(marker)!r}).touch()\n"
-        "        time.sleep(20)\n"
-        "    return original(name,*args,**kwargs)\n"
-        "builtins.__import__=tracked\n")
-    source = DRIVER.read_text()
-    start = min(source.index("# Resolve the claim size"), source.index("# One process supervisor"))
-    prefix = source[start:source.index('RUNS_DIR="')]
-    # Map the legacy lookup to the prepared interpreter; never execute uv/bootstrap in a fixture.
-    # This preserves the old ordering/deadline defect while staying inside the test permission.
-    prefix = prefix.replace("uv run python", '"${PYTHON}"')
-    values = {"REPO_ROOT": str(DRIVER.parents[2]), "PYTHON": sys.executable,
-              "N_HYPOTHESES": "", "TIMEOUT": "1s", "WORKER_LIMIT": "1",
-              "CPU_SECONDS": "2", "MEMORY_MB": "512", "FILE_MB": "1", "DRY_RUN": "0"}
-    preamble = "set -euo pipefail\n" + "\n".join(
-        f"{k}={shlex.quote(v)}" for k, v in values.items())
-    preamble += '\nORIGINAL_ARGS=(--timeout 1s --memory-mb 512)\n'
-    env = {**os.environ, "PYTHONPATH": f"{tmp_path}{os.pathsep}{DRIVER.parents[2]}"}
-    env.pop("ALGUA_RESEARCH_HYPOTHESES_PER_RUN", None)
-    env.pop("ALGUA_CYCLE_SUPERVISED", None)
-    process = subprocess.Popen(["bash", "-c", preamble + prefix], env=env,
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                               text=True, start_new_session=True)
-    try:
-        stdout, stderr = process.communicate(timeout=4)
-    except subprocess.TimeoutExpired:
-        os.killpg(process.pid, signal.SIGKILL)
-        stdout, stderr = process.communicate()
-    assert marker.exists(), (stdout, stderr)
-    assert process.returncode == 124, ("setup escaped overall deadline", stdout, stderr)

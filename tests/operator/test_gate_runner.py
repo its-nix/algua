@@ -135,8 +135,8 @@ def test_gate_pytest_command_runs_and_collects_slow_tests() -> None:
     """The gate's REAL pytest argv must work (exit 0) and include slow-marked tests."""
     cmd = next(list(c) for c in _GATE_COMMANDS if "pytest" in c)
     root = Path(__file__).resolve().parents[2]
-    target = "tests/test_research_memory_model_retention.py"
+    target = "tests/test_research_campaign.py"
     proc = subprocess.run(
         [*cmd, "--collect-only", target], cwd=root, capture_output=True, text=True)
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "test_bash_fallback_rechecks_new_model_store_after_actual_git_refusal" in proc.stdout
+    assert "test_persisted_controller_example_is_repeatable" in proc.stdout

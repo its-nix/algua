@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
-# THE AGENT-RUNTIME SEAM. The four loop drivers (research, leap, forage, and any future one) call
+# THE AGENT-RUNTIME SEAM. The futures, leap and forage drivers call
 # this and nothing else; runtime invocation stays here and model defaults live in opencode.json.
 #
 # Usage:
-#   run_agent.sh --mode research|leap|forage|futures|chooser --workdir DIR --prompt-file FILE
+#   run_agent.sh --mode leap|forage|futures|chooser --workdir DIR --prompt-file FILE
 #                [--model PROVIDER/MODEL] [--variant high|max|minimal] [--timeout DUR]
 #                [--log FILE] [--dry-run]
 #
@@ -56,9 +56,9 @@ while [ $# -gt 0 ]; do
 done
 
 case "$MODE" in
-  research|leap|forage|futures|chooser) ;;
+  leap|forage|futures|chooser) ;;
   "") die "--mode is required" ;;
-  *)  die "unknown --mode: $MODE (expected research|leap|forage|futures|chooser)" ;;
+  *)  die "unknown --mode: $MODE (expected leap|forage|futures|chooser)" ;;
 esac
 [ -n "$WORKDIR" ] || die "--workdir is required"
 [ -d "$WORKDIR" ] || die "--workdir does not exist: $WORKDIR"
@@ -121,7 +121,7 @@ if [ "$MODE" = "chooser" ]; then
   CHOOSER_PROMPT="$(cat "$PROMPT_FILE")" || die "cannot read chooser prompt"
   CMD+=(-- "$CHOOSER_PROMPT")
 else
-  # Unbounded research/leap/forage prompts keep file delivery to avoid Linux's argument limit.
+  # Large leap/forage prompts keep file delivery to avoid Linux's argument limit.
   # --file is an array flag: the message must precede it or it becomes a second filename.
   CMD+=("Follow the instructions in the attached file." -f "$PROMPT_FILE")
 fi

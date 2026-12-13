@@ -1,12 +1,9 @@
 """Machine-liveness rollup for the autonomous loops (`algua ops status`).
-
 The condition these exist to catch: on 2026-08-15 the research loop had been dead for a day and
 the monitor was green, because a dead loop produces no strategy rows to be unhealthy about.
 """
-
 import json
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import pytest
 
@@ -102,8 +99,6 @@ def test_a_clean_but_ancient_run_is_stale(tmp_path) -> None:
     (6, "ok"), (12, "ok"), (18, "ok"), (18 + 1 / 3600, "stale"),
 ])
 def test_research_freshness_matches_six_hour_timer(tmp_path, age_hours, health) -> None:
-    timer = Path(__file__).resolve().parents[1] / "deploy/systemd/algua-research.timer"
-    assert "OnCalendar=*-*-* 00/6:00:00 UTC" in timer.read_text()
     _digest(tmp_path, [_run(finished_at=(NOW - timedelta(hours=age_hours)).isoformat())])
     assert _status(tmp_path)["loops"]["research"]["health"] == health
 
@@ -120,9 +115,7 @@ def test_consecutive_failures_and_last_ok_are_counted_across_the_window(tmp_path
 
 
 def test_bare_stamp_is_read_as_LOCAL_time_not_utc(tmp_path) -> None:
-    """run-research-loop.sh stamps with a bare `date` (no -u). Reading it as UTC shifts every run
-    by the host offset and, east of Greenwich, lands the newest run in the FUTURE — which would
-    then read as permanently fresh."""
+    """Legacy digest stamps use local time."""
     local_now = NOW.astimezone()  # same instant, host-local wall clock
     _digest(tmp_path, [_run(stamp=local_now.strftime("%Y%m%d-%H%M%S"))])
     research = _status(tmp_path)["loops"]["research"]
