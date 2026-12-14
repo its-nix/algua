@@ -68,6 +68,7 @@ uv run algua data import-mes-history ...       # import a local Databento MES fi
 uv run algua futures --help                    # idea ledger, screen, faithful tests, desk smoke
 uv run algua futures holdout-summary           # aggregate exam counts (never the records)
 uv run algua lab run | report | judge          # cross-asset research lab
+uv run algua study reproduce --raw-dir <root>  # past results on the shared data layer and scorer
 ```
 
 ## Checks
@@ -84,5 +85,8 @@ uv run ruff check . && uv run mypy algua scripts && uv run lint-imports
   the CLI; CLI command modules never import each other). Adding an exemption is a design decision:
   say why.
 - `tests/test_module_size_ratchet.py` is a shrink-only size cap for modules of 300+ lines.
+- A change to `algua/markets`, `algua/scoring` or `algua/studies` reruns
+  `uv run algua study reproduce --raw-dir <root>` on the owner's data before merge (CI has no
+  licensed data), and the PR says what it printed.
 - The VPS auto-deploys `main` commits whose CI `gate` job passed (`deploy/scripts/algua-deploy.sh`),
   so `main` stays protected.

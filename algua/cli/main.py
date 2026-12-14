@@ -18,6 +18,7 @@ from algua.cli import (  # noqa: F401 - imports register subcommands
     futures_research_cmd,
     lab_cmd,
     mes_history_cmd,
+    study_cmd,
 )
 from algua.cli.app import app, emit
 from algua.cli.errors import error_envelope, is_retryable
@@ -28,6 +29,7 @@ data_cmd.data_app.add_typer(mes_history_cmd.history_app)
 futures_cmd.futures_app.add_typer(futures_research_cmd.research_app)
 app.add_typer(futures_cmd.futures_app, name="futures")
 app.add_typer(lab_cmd.lab_app, name="lab")
+app.add_typer(study_cmd.study_app, name="study")
 
 __all__ = ["app", "main"]
 

@@ -14,7 +14,7 @@ never conditioned on these dates.
 
 ## Event dates
 
-[`event_dates.csv`](../../algua/futures/event_dates.csv) has 1,147 rows from 2010-01 to 2026-11.
+[`event_dates.csv`](../../algua/markets/event_dates.csv) has 1,147 rows from 2010-01 to 2026-11.
 Every row was taken from an official page. Sources:
 
 - **FOMC:** scheduled statements only, from the Federal Reserve's historical and calendar pages.

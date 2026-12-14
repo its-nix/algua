@@ -9,6 +9,9 @@ dashboard, leap/forage ideation) was deleted on 2026-12-14; the git history keep
 
 | Package | Owns |
 | --- | --- |
+| `algua/markets` | The shared data layer (being built): contract specs, research windows and the sealed start in one place (`specs.py`); one reader for every owned Databento minute folder that refuses the sealed years and fingerprints the files it read (`minutes.py`); front-contract, price-at-time and daily-close views that keep the actual contract (`views.py`); the CME quarterly roll calendar and the stitched S&P history, ES before 2019-05-06 then MES (`rolls.py`); daily front-contract sessions and the multi-market daily panel (`daily.py`). |
+| `algua/scoring` | The shared scorer (being built): t over every session, costs on, double-cost, best-days-removed, halves, by-year, random-direction share and the screen verdict (`score.py`). Pure arithmetic. |
+| `algua/studies` | Studies on the shared layer. `reproduce.py` lists the recorded numbers of past tests and `algua study reproduce` checks the shared layer still gives them. |
 | `algua/futures` | Futures research and the attended paper desk experiment: contract conventions (`market.py`), price loading with the sealed cutoff (`prices.py`, `continuation_real.py`), the minute simulator and equal-risk scorer (`vol_search.py`, `screen_v3.py`), the idea ledger (`idea_ledger.py`), the blind exam (`holdout.py`), preregistered one-off tests (`faithful_tests.py`, `orb_reproduction.py`, `gold_research.py`, `overnight_ideas.py`), the cross-market cache (`cross_market.py`), prop-firm replay (`prop_replay.py`) and the offline/IBKR-paper desk modules (`offline_desk.py`, `journal.py`, `ibkr_*.py`). |
 | `algua/futures/ideas` | One file per intraday idea, written by the research worker. |
 | `algua/lab` | The cross-asset lab: a free data lake (ETFs, crypto perpetuals, FRED macro, daily futures from the owned minute files), the scorer with controls and the deflated Sharpe (`evaluate.py`), and the global trial ledger (`runner.py`). |
@@ -18,7 +21,7 @@ dashboard, leap/forage ideation) was deleted on 2026-12-14; the git history keep
 | `algua/primitives` | Atomic writes, file locks, bounded reads and SSH-signature verification. |
 | `algua/observability` | Structured logs and the alert hook. |
 | `algua/calendar`, `algua/config`, `algua/contracts` | Exchange calendars, settings, and pure shared types. |
-| `algua/cli` | The `algua` command: `version`, `doctor`, `data`, `futures`, `lab`. |
+| `algua/cli` | The `algua` command: `version`, `doctor`, `data`, `futures`, `lab`, `study`. |
 
 ## How an idea becomes a verdict
 
@@ -43,16 +46,17 @@ The lab follows the same shape with `algua lab run` (score every unseen variant)
 | Rule (`AGENTS.md`) | Enforcement |
 | --- | --- |
 | 1 No look-ahead | `prices.read_decision_bars` cuts at the last closed minute; `data/serve.py` serves a half-open `[start, end)` window; the simulators fill on the next bar. |
-| 2 Fingerprinted data | `data/store` publishes snapshots atomically under a content hash; `algua data verify` reads every payload back. |
-| 3 Sealed exam | `continuation_real.load_sessions` and `lab/data.py` stop at the sealed start; only `holdout.py`, run as the judge user, reads past it. |
+| 2 Fingerprinted data | `data/store` publishes snapshots atomically under a content hash; `algua data verify` reads every payload back. `markets/minutes.read` hashes every raw file it reads and studies record the fingerprint. |
+| 3 Sealed exam | `markets/minutes.read` refuses a cutoff after `markets/specs.SEALED` and never opens a later file; `continuation_real.load_sessions` and `lab/data.py` stop at the sealed start; only `holdout.py`, run as the judge user, reads past it. |
 | 4 Every attempt counts | The futures ledger (`idea_ledger.py`) and the lab ledger (`runner.py`) record every variant. |
 | 5 Identity | Ledger rows key on the idea file's content hash and settings. |
+| 7 Honesty checks (partly) | `scoring/score.summary` reports net t, gross t, double-cost t, best-days-removed t and the halves for every shared-layer result; the lab's placebo, deflated Sharpe, alpha and plateau checks have not moved there yet. |
 | 8 Owner signature | `primitives/ssh_signature.py`; `approvers/allowed_signers` is the trust anchor. |
 | 12 Agent write wall | `run_agent.sh` (bwrap) plus the driver's new-file-only import. |
 | Layering | `lint-imports` contracts in `pyproject.toml`. |
 
-Rules 6, 7, 9, 10, 11 and 13 are design rules for the shared scorer and the desk that are not yet
-built (see "Next" below).
+Rules 6, 9, 10, 11 and 13, and the rest of rule 7, are design rules for the shared scorer and the
+desk that are not yet built (see "Next" below).
 
 ## Operations
 
@@ -73,3 +77,12 @@ The research VPS runs the units in `deploy/systemd/vps-managed-units`: `algua-de
 The owner agreed (2026-12-14) to replace the separate scorers (lab, screen v3, one-off faithful
 scripts) with one data layer and one scorer for any market and holding period. It must reproduce
 the results already recorded in `docs/research/` before anything new is tested on it.
+
+Progress (2026-12-14): `algua/markets`, `algua/scoring` and `algua/studies` exist, and
+`uv run algua study reproduce --raw-dir <root>` reruns the past tests on them. Every recorded number
+checked reproduces exactly (133 numbers and a panel hash): the intraday momentum table (8 markets
+and the portfolio), the ZN auction cycle, the release-day premium in MES, the opening-range breakout
+in MES and NQ, and the daily panel the trend test was scored on (bit-identical); see
+`docs/research/2026-12-14-shared-layer-reproduction.md`. Still to move: the lab's placebo,
+deflated-Sharpe, alpha and plateau checks into `algua/scoring` (then trend reproduces on the shared
+scorer too), and one trial ledger. The old loaders stay until their callers move.
