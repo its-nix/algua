@@ -12,8 +12,8 @@ current statement.
 >    paper-only IBKR desk experiment. The frozen daily-stock platform was deleted on 2026-12-14 (git
 >    history keeps it). The desk and shared scorer described here are targets unless
 >    `docs/architecture.md` says they are built.
-> 2. **Present rules come from `AGENTS.md`** (the 13 rules kept from the stock platform, owner decision
->    2026-12-14). Adopting this PRD changes no rule, capital setting or permission. A conflict is work
+> 2. **Present rules come from `AGENTS.md`** (the protective rules kept from the stock platform, owner
+>    decision 2026-12-14; they complement the seven design rules in §6). Adopting this PRD changes no rule, capital setting or permission. A conflict is work
 >    to reconcile through review, never authorization to bypass a control.
 > 3. **You may never put a strategy or desk live.** Real money always requires the owner's signed
 >    package (§12).
@@ -55,23 +55,27 @@ trusted executor on IBKR for the first ones); intraday edges are later multiplie
 accounts and, much later, possibly outside capital.
 
 *Amendment 2026-12-14.* The earlier north star was intraday CME micro futures, one slot. Evidence
-since then: about 435 independent intraday ideas produced no edge that survives validation, and the
-two best-documented intraday effects (opening-range breakout, intraday momentum) are real before
-costs but smaller than one round trip of taker cost (`docs/research/`). The research mandate above
+since then: the intraday idea ledger produced no idea that survives validation, and the two
+best-documented intraday effects are smaller than one round trip of taker cost, the opening-range
+breakout on MES and NQ ([preregistration and result](research/2026-12-13-orb-reproduction-preregistration.md))
+and intraday momentum, which is positive before costs and negative after in all eight markets
+([cost check](research/2026-12-14-intraday-momentum-cost-check.md)). The research mandate above
 already opened research to every market and horizon; this amendment makes the product match it. The
 "why intraday futures" reasoning below still holds for **deployment through funded accounts**, which
 need an intraday edge; it no longer limits what Algua researches or trades with its own capital.
+Later sections (§§9.5, 16) describe the first desk, intraday MES on IBKR; they are the first
+execution path, not the only one.
 
 The ultimate product is **net trading profit**. Software, agents, models, dashboards and data exist only
 to produce it. Technical sophistication has no value unless it improves expected net profit, capital
 scalability, risk, autonomy or research learning speed.
 
-**Why intraday futures (for funded accounts).** The binding constraint is capital, not ideas. On a $15k personal budget even
-a strong edge earns little; funded prop accounts give $50k–150k of trading size for a fee, and every
-verified bot-friendly firm requires being **flat by the end of the trading day**. Intraday also yields
-evidence faster than daily trading, trades both directions, and avoids overnight gaps. Personal IBKR
-trading produces the **evidence**; funded accounts are a later **multiplier**. A funded pass is never
-evidence.
+**Why intraday futures (for funded accounts).** The binding constraint is capital, not ideas. On a
+$15k personal budget even a strong edge earns little; funded prop accounts give $50k–150k of trading
+size for a fee, and every verified bot-friendly firm requires being **flat by the end of the trading
+day**. Intraday also yields evidence faster than daily trading, trades both directions, and avoids
+overnight gaps. Personal IBKR trading produces the **evidence**; funded accounts are a later
+**multiplier**. A funded pass is never evidence.
 
 **Where speed comes from.** Two things limit how fast money arrives: (1) finding strategies that are
 actually good — only ~1 in 13 distinct ideas is expected to pass the holdout under illustrative
@@ -104,6 +108,8 @@ research learning speed. If the answer is unclear, it doesn't belong.
   predefined safe state on its own.
 
 ### Non-goals
+- Trading an instrument before its execution path is built and the owner approves it. Spot forex,
+  options, crypto and CFDs are open to **research** (mandate above); trading them is a later decision.
 - Proving an edge by a deadline. **No date lowers a bar.**
 - A SaaS, multi-tenant, social-trading, HFT or generic agent-framework product; infrastructure for its
   own sake; speculative dashboards, microservices or plugin systems.
@@ -767,7 +773,7 @@ Agents will meet these in old docs, code and history. They are **replaced**:
 
 | Old idea | Replaced by |
 |---|---|
-| Daily long-only US stocks, Alpaca, Sharadar, SPY/equal-weight alpha benchmarks | Intraday CME micro futures on IBKR (§1, §8) |
+| Daily long-only US stocks, Alpaca, Sharadar, SPY/equal-weight alpha benchmarks | Any market and holding period; first desk intraday CME micro futures on IBKR (§1, §8) |
 | ₪ amounts; ₪2k→₪10k ladder; $600→$3,000 per-strategy ladder; ₪50k/₪200k and $15k/$60k ceilings | $15k incubation loss budget, desk admission, slow-up/fast-down (§9.5, §10) |
 | 63-session paper gate, forward certificates, `forward_tested`, `passed_holdout`, `dormant`, "probation", "freeze", "shadow", "pilot" stage | research → holdout → paper → live → retired; insert-only rows (§5) |
 | Lifetime trial counter N=500, t≈3.72 Bonferroni, deflated-Sharpe pre-screen as a gate, sliding holdout, Holm batches of ≤10 | Blind fixed 2-year holdout at 5% as a screen; selection handled by one pipeline error budget (§9.2, §9.5) |
@@ -829,7 +835,8 @@ Agents will meet these in old docs, code and history. They are **replaced**:
 ## 24. Next steps for the implementing agent (in order)
 
 1. **Done 2026-12-14:** stock platform deleted; `AGENTS.md`, `CLAUDE.md`, `README.md` and
-   `docs/architecture.md` rewritten. **Next:** one data layer (per-contract minute and daily bars, roll
+   `docs/architecture.md` rewritten. **Still open:** remove or update the remaining stock-era docs in
+   `docs/agent/` and `docs/superpowers/`, and old PRD section citations. **Next:** one data layer (per-contract minute and daily bars, roll
    rules, the sealed cutoff in one place) and one scorer (contract specs, one cost model, one trial
    ledger, any horizon) that must reproduce every result in `docs/research/` before testing anything new.
 2. **Build plan** (superpowers:writing-plans) with the **statistics component spec first**, then the
