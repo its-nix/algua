@@ -97,9 +97,18 @@ OPENING_RANGE: Expected = [
 ]
 
 # The panel behind docs/research/2026-12-08-futures-trend-preregistration.md (3,732 sessions,
-# 2010-06-07 to 2024-11-25), hashed from the stored lab copy on 2026-12-14.
+# 2010-06-07 to 2024-11-25), from the stored lab copy on 2026-12-14. The sums and roll counts hold
+# on any platform; the content hash only for the libraries it was taken with (PANEL_PLATFORM).
 PANEL_HASH = "4f8e1235a204fba93648686ceb1607a4569b2e16bd4eaede7959c1b832f8cb34"
-PANEL: Expected = [(("results", "sessions"), 3732, 0.0)]
+PANEL_PLATFORM = "pandas 2.3.3, numpy 2.4.6, pyarrow 23.0.1, Darwin arm64"
+_SUMS = {"ES": 11931185.63, "GC": 5296076.85, "CL": 161843.46, "NG": 4353.69, "6E": 4092.87,
+         "6J": 32.71, "ZN": 544565.77, "HG": 11159.4}
+_ROLLS = {"ES": 59, "GC": 71, "CL": 174, "NG": 176, "6E": 58, "6J": 58, "ZN": 57, "HG": 72}
+PANEL: Expected = [
+    (("results", "sessions"), 3732, 0.0),
+    *[(("results", "close_sum", m), v, 0.005) for m, v in _SUMS.items()],
+    *[(("results", "rolls", m), v, 0.0) for m, v in _ROLLS.items()],
+]
 
 STUDIES: dict[str, tuple[Callable[..., dict[str, Any]], Expected]] = {
     "intraday_momentum": (intraday_momentum.run, MOMENTUM),
@@ -138,9 +147,16 @@ def check(raw: Path, cache: Path | None = None, only: list[str] | None = None) -
             continue
         result = run(raw, cache)
         moved = compare(result, expected)
-        if name == "daily_panel" and result["results"]["content_hash"] != PANEL_HASH:
-            moved.append({"value": "results/content_hash", "recorded": PANEL_HASH,
-                          "now": result["results"]["content_hash"]})
+        if name == "daily_panel":
+            same = result["results"]["content_hash"] == PANEL_HASH
+            if result["results"]["platform"] == PANEL_PLATFORM and not same:
+                moved.append({"value": "results/content_hash", "recorded": PANEL_HASH,
+                              "now": result["results"]["content_hash"]})
+            result_hash = "identical" if same else (
+                "differs" if result["results"]["platform"] == PANEL_PLATFORM
+                else "not comparable on this platform")
         out[name] = {"reproduces": not moved, "checked": len(expected), "moved": moved,
                      "data": result["data"]}
+        if name == "daily_panel":
+            out[name]["content_hash"] = result_hash
     return {"reproduces": all(v["reproduces"] for v in out.values()), "studies": out}

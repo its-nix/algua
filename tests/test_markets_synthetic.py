@@ -10,6 +10,7 @@ import pytest
 
 from algua.cli.main import main
 from algua.markets import daily, rolls
+from algua.markets.minutes import read
 from algua.markets.specs import RESEARCH
 from algua.studies import opening_range, release_days
 from algua.studies.reproduce import compare
@@ -119,3 +120,48 @@ def test_label_raises_when_two_contracts_land_on_one_expiry():
     ts = pd.to_datetime(["2015-01-05", "2015-02-02", "2015-02-03", "2015-02-04"], utc=True)
     with pytest.raises(ValueError, match="two contracts"):
         rolls.label(pd.DataFrame({"ts": ts, "instrument_id": [7, 7, 8, 8]}))
+
+
+def _session_rows(tmp_path, root: str, name: str, rows) -> None:
+    _csv(tmp_path / f"markets-raw/{root}/{name}", rows)
+
+
+@pytest.mark.parametrize("day", [date(2020, 1, 13), date(2020, 7, 13)], ids=["winter", "summer"])
+def test_a_session_runs_from_17_00_to_16_00_chicago_in_both_seasons(tmp_path, day):
+    prev = day - timedelta(days=1)
+    _session_rows(tmp_path, "CL", "CL.v.0_ohlcv-1m_2020-01-01_2021-01-01.csv", [
+        _bar(_ct(prev, 16, 59), 1, 50.0), _bar(_ct(prev, 17), 1, 51.0),
+        _bar(_ct(day, 15, 59), 1, 52.0)])
+    rows = daily.contract_sessions(read(tmp_path, "CL"))
+    by_session = rows.set_index("session")["close"]
+    assert by_session[pd.Timestamp(prev)] == 50.0
+    assert by_session[pd.Timestamp(day)] == 52.0 and rows["open"].iloc[-1] == 51.0
+
+
+def test_the_session_ending_on_the_sealed_date_is_dropped(tmp_path):
+    _session_rows(tmp_path, "CL", "CL.v.0_ohlcv-1m_2024-01-01_2025-01-01.csv", [
+        _bar(_ct(date(2024, 11, 25), 15), 1, 70.0),  # session 11-25: research
+        _bar(_ct(date(2024, 11, 25), 17), 1, 71.0),  # session 11-26: sealed
+        _bar(_ct(date(2024, 11, 25), 23), 1, 72.0)])
+    rows = daily.contract_sessions(read(tmp_path, "CL"))
+    assert list(rows["close"]) == [70.0]
+
+
+def test_the_sp_daily_series_switches_to_mes_on_the_session_label(tmp_path):
+    _csv(tmp_path / "markets-raw/ES/ES.v.0_ohlcv-1m_2019-01-01_2019-05-06.csv", [
+        _bar(_ct(date(2019, 5, 3), 10), 1, 2900.0),
+        _bar(_ct(date(2019, 5, 5), 18), 1, 2901.0)])  # session 05-06: ES is not used
+    _csv(tmp_path / "mes-raw/MESM9_2019-05-05_2019-06-13.csv", [
+        _bar(_ct(date(2019, 5, 5), 18), 99, 2905.0), _bar(_ct(date(2019, 5, 6), 10), 99, 2910.0)])
+    out, prints = daily.market(tmp_path, "ES")
+    assert set(prints) == {"ES", "MES"}
+    assert [str(d.date()) for d in out.index] == ["2019-05-03", "2019-05-06"]
+    assert bool(out["roll"].iloc[1]) and out["ret"].iloc[1] == pytest.approx(2910.0 / 2905.0 - 1)
+
+
+def test_best_days_removed_is_undefined_for_a_short_series():
+    from algua.scoring.score import Daily, summary
+
+    d = Daily.of([date(2020, 1, k) for k in range(1, 12)], np.linspace(-1, 1, 11) / 100,
+                 np.zeros(11), np.ones(11, bool))
+    assert summary(d)["best_days_removed_t"] is None

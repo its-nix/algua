@@ -1,8 +1,9 @@
 # Past tests reproduced on the shared data layer and scorer (2026-12-14)
 
 **Bottom line:** the new data layer (`algua/markets`) and scorer (`algua/scoring`) give exactly the
-recorded results of every past test they were pointed at: 109 recorded numbers and the panel's
-content hash, none moved. New
+recorded results of every past test they were pointed at: 125 recorded numbers and the panel's
+content hash, none moved. "Exactly" means at the precision each number was recorded (a t to 3
+places, basis points to 2, counts exactly); the panel is identical bit for bit. New
 tests can now be built on them instead of on one-off loaders.
 
 Owner decision 2026-12-14 (system review, step 3): build one data layer and one scorer for any
@@ -20,9 +21,10 @@ the reader), so nothing new was learned and no trial was added to any ledger.
 | ZN Treasury auction cycle | [2026-12-13 faithful tests](2026-12-13-faithful-tests-preregistration.md), test 2 | 18 | 0 |
 | Release-day premium in MES | same, test 1 | 20 | 0 |
 | Opening-range breakout, MES and NQ (incl. 200 random-direction runs each) | [2026-12-13 ORB](2026-12-13-orb-reproduction-preregistration.md) | 28 | 0 |
-| The 8-market daily panel the trend test was scored on | [2026-12-08 trend](2026-12-08-futures-trend-preregistration.md) | 1 and the content hash | 0 (bit-identical) |
+| The 8-market daily panel the trend test was scored on | [2026-12-08 trend](2026-12-08-futures-trend-preregistration.md) | 17 and the content hash | 0 (bit-identical) |
 
-That is 108 study numbers, the panel's session count, and the panel's content hash. Each number is
+That is 108 study numbers, 17 panel numbers (sessions, each market's close sum and roll count) and
+the panel's content hash. Each number is
 compared at the precision it was recorded (a t to 3 places, basis points to 2, counts
 exactly); the list lives in `algua/studies/reproduce.py`.
 
@@ -41,15 +43,15 @@ Two facts the old loaders encoded implicitly had to be made explicit before the 
 
 - The momentum diagnostic enters at the same print its signal uses and picks the front contract
   with volume through the close, as the original did; new studies must act on the next bar.
-- The panel hash is over raw float bytes and nanosecond timestamps, so it holds for the library
-  versions of this run
-  (pandas 2.3.3, numpy 2.4.6, pyarrow 23.0.1, Python 3.12.12 on Darwin arm64); another platform may need its own recorded hash even with identical data.
+- The panel hash is over raw float bytes and nanosecond timestamps, so it holds only for the
+  libraries of this run (pandas 2.3.3, numpy 2.4.6, pyarrow 23.0.1, Darwin arm64; `PANEL_PLATFORM`
+  in `reproduce.py`). Elsewhere it is reported as not comparable, and the 17 panel numbers carry
+  the check.
 - `views.previous` is a contract's previous day *with a price*, which can be weeks back if a
   contract stops and restarts. The reproduced studies take it as the original tests did, without a
   date check; new studies that need yesterday's price must check the date.
 - Every run re-reads and re-hashes each market's files (about a minute and a half for all five
   studies); this is deliberate, so a changed file can never be served from a cache.
-
 - The trend result itself still comes from the lab's scorer. The data under it is proven identical;
   the lab's placebo, deflated-Sharpe, alpha and plateau checks move into `algua/scoring` next, and
   the trend numbers will then be checked the same way.

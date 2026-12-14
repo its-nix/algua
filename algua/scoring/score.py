@@ -35,7 +35,8 @@ BAR, NEAR = 2.70, 1.5  # screen bar on train t, and the near-miss band
 def t_stat(x: Sequence[float] | np.ndarray) -> float | None:
     a = np.asarray(x, float)
     sd = a.std(ddof=1) if len(a) > 1 else 0.0
-    return round(float(a.mean() / sd * sqrt(len(a))), 3) if sd > 0 else None
+    # A near-constant series (sd at float noise) has no defined t either.
+    return round(float(a.mean() / sd * sqrt(len(a))), 3) if sd > 1e-15 else None
 
 
 def bp(x: np.ndarray) -> float | None:

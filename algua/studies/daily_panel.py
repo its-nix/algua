@@ -29,10 +29,23 @@ def content_hash(frames: dict[str, pd.DataFrame]) -> str:
     return h.hexdigest()
 
 
+def platform_tag() -> str:
+    """The libraries and platform a content hash holds for (float bytes and ns timestamps)."""
+    import platform
+
+    import pyarrow
+
+    return (f"pandas {pd.__version__}, numpy {np.__version__}, pyarrow {pyarrow.__version__}, "
+            f"{platform.system()} {platform.machine()}")
+
+
 def run(raw: Path, cache: Path | None = None) -> dict[str, Any]:
     frames, prints = daily.panel(raw, ROOTS, cache=cache)
     close = frames["close"]
     return {"evidence": "data_reproduction", "sealed": "not read",
             "results": {"sessions": len(close), "first": str(close.index[0].date()),
-                        "last": str(close.index[-1].date()), "content_hash": content_hash(frames)},
+                        "last": str(close.index[-1].date()),
+                        "close_sum": {m: round(float(close[m].sum()), 2) for m in ROOTS},
+                        "rolls": {m: int(frames["roll"][m].sum()) for m in ROOTS},
+                        "content_hash": content_hash(frames), "platform": platform_tag()},
             "data": prints}
