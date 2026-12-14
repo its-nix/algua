@@ -27,11 +27,6 @@ class Window:
         if not self.train_start < self.validation_start <= self.sealed <= SEALED:
             raise ValueError("windows must be increasing and end by the sealed start")
 
-    def part(self, day: date) -> str | None:
-        if self.train_start <= day < self.validation_start:
-            return "train"
-        return "validation" if self.validation_start <= day < self.sealed else None
-
 
 RESEARCH = Window()
 

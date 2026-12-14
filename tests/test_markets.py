@@ -86,8 +86,6 @@ def test_daily_close_uses_the_volume_front_and_its_own_previous_close():
 def test_window_rejects_a_validation_end_after_the_sealed_start():
     with pytest.raises(ValueError):
         Window(sealed=SEALED + timedelta(days=1))
-    assert Window().part(date(2024, 1, 2)) == "validation"
-    assert Window().part(SEALED) is None
 
 
 def test_side_cost_is_commission_plus_ticks_over_notional():

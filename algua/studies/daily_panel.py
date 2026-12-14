@@ -50,5 +50,6 @@ def run(raw: Path, cache: Path | None = None) -> dict[str, Any]:
                         "last": str(close.index[-1].date()),
                         "close_sum": {m: round(float(close[m].sum()), 2) for m in ROOTS},
                         "rolls": {m: int(frames["roll"][m].sum()) for m in ROOTS},
+                        "volume": {m: int(frames["volume"][m].sum()) for m in ROOTS},
                         "content_hash": content_hash(frames), "platform": platform_tag()},
             "data": prints}

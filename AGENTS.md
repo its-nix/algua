@@ -85,5 +85,8 @@ uv run ruff check . && uv run mypy algua scripts && uv run lint-imports
   the CLI; CLI command modules never import each other). Adding an exemption is a design decision:
   say why.
 - `tests/test_module_size_ratchet.py` is a shrink-only size cap for modules of 300+ lines.
+- A change to `algua/markets`, `algua/scoring` or `algua/studies` reruns
+  `uv run algua study reproduce --raw-dir <root>` on the owner's data before merge (CI has no
+  licensed data), and the PR says what it printed.
 - The VPS auto-deploys `main` commits whose CI `gate` job passed (`deploy/scripts/algua-deploy.sh`),
   so `main` stays protected.

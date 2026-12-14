@@ -97,17 +97,20 @@ OPENING_RANGE: Expected = [
 ]
 
 # The panel behind docs/research/2026-12-08-futures-trend-preregistration.md (3,732 sessions,
-# 2010-06-07 to 2024-11-25), from the stored lab copy on 2026-12-14. The sums and roll counts hold
+# 2010-06-07 to 2024-11-25), from the stored lab copy on 2026-12-14. Sums, rolls and volumes hold
 # on any platform; the content hash only for the libraries it was taken with (PANEL_PLATFORM).
 PANEL_HASH = "4f8e1235a204fba93648686ceb1607a4569b2e16bd4eaede7959c1b832f8cb34"
 PANEL_PLATFORM = "pandas 2.3.3, numpy 2.4.6, pyarrow 23.0.1, Darwin arm64"
 _SUMS = {"ES": 11931185.63, "GC": 5296076.85, "CL": 161843.46, "NG": 4353.69, "6E": 4092.87,
          "6J": 32.71, "ZN": 544565.77, "HG": 11159.4}
 _ROLLS = {"ES": 59, "GC": 71, "CL": 174, "NG": 176, "6E": 58, "6J": 58, "ZN": 57, "HG": 72}
+_VOLUME = {"ES": 4956802714, "GC": 644188173, "CL": 1193137024, "NG": 377431275,
+           "6E": 765889530, "6J": 460312994, "ZN": 4564786479, "HG": 204875642}
 PANEL: Expected = [
     (("results", "sessions"), 3732, 0.0),
     *[(("results", "close_sum", m), v, 0.005) for m, v in _SUMS.items()],
     *[(("results", "rolls", m), v, 0.0) for m, v in _ROLLS.items()],
+    *[(("results", "volume", m), v, 0.0) for m, v in _VOLUME.items()],
 ]
 
 STUDIES: dict[str, tuple[Callable[..., dict[str, Any]], Expected]] = {
@@ -132,7 +135,11 @@ def compare(result: dict[str, Any], expected: Expected) -> list[dict[str, Any]]:
     moved = []
     for path, want, tol in expected:
         got = _get(result, path)
-        if got is None or not abs(float(got) - want) <= tol + 1e-9:  # NaN never matches
+        try:
+            near = abs(float(got) - want) <= tol + 1e-9  # NaN never matches
+        except (TypeError, ValueError):
+            near = False
+        if not near:
             moved.append({"value": "/".join(path), "recorded": want, "now": got})
     return moved
 
@@ -146,24 +153,27 @@ def check(raw: Path, cache: Path | None = None, only: list[str] | None = None) -
         if only and name not in only:
             continue
         try:
-            result = run(raw, cache)
+            out[name] = _one(name, run(raw, cache), expected)
         except Exception as exc:  # noqa: BLE001 - one broken study must not hide the others
             out[name] = {"reproduces": False, "checked": len(expected), "moved": [],
                          "error": f"{type(exc).__name__}: {exc}"}
-            continue
-        moved = compare(result, expected)
-        result_hash = None
-        if name == "daily_panel":
-            same = result["results"]["content_hash"] == PANEL_HASH
-            if result["results"]["platform"] == PANEL_PLATFORM and not same:
-                moved.append({"value": "results/content_hash", "recorded": PANEL_HASH,
-                              "now": result["results"]["content_hash"]})
-            result_hash = "identical" if same else (
-                "differs" if result["results"]["platform"] == PANEL_PLATFORM
-                else "not comparable on this platform")
-        out[name] = {"reproduces": not moved, "checked": len(expected), "moved": moved,
-                     "data": result["data"]}
-        if result_hash is not None:
-            out[name]["content_hash"] = result_hash
     return {"reproduces": bool(out) and all(v["reproduces"] for v in out.values()),
             "studies": out}
+
+
+def _one(name: str, result: dict[str, Any], expected: Expected) -> dict[str, Any]:
+    moved = compare(result, expected)
+    result_hash = None
+    if name == "daily_panel":
+        same = result["results"]["content_hash"] == PANEL_HASH
+        if result["results"]["platform"] == PANEL_PLATFORM and not same:
+            moved.append({"value": "results/content_hash", "recorded": PANEL_HASH,
+                          "now": result["results"]["content_hash"]})
+        result_hash = "identical" if same else (
+            "differs" if result["results"]["platform"] == PANEL_PLATFORM
+            else "not comparable on this platform")
+    row = {"reproduces": not moved, "checked": len(expected), "moved": moved,
+           "data": result.get("data")}
+    if result_hash is not None:
+        row["content_hash"] = result_hash
+    return row
