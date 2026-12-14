@@ -124,7 +124,7 @@ def synthetic_rollover(
 
     from algua.config.settings import get_settings
     from algua.futures.session_rollover import synthetic_rollover as run
-    from algua.operator.alerts import emit_alert
+    from algua.observability.alerts import emit_alert
 
     alert_cmd = get_settings().alert_cmd
 

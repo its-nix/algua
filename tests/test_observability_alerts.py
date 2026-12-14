@@ -5,7 +5,7 @@ import logging
 
 import pytest
 
-from algua.operator.alerts import emit_alert
+from algua.observability.alerts import emit_alert
 
 
 class _CaptureHandler(logging.Handler):
