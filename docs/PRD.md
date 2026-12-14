@@ -1,6 +1,6 @@
 # Algua — Product Requirements (Vision of Record)
 
-**Version:** 2026-11-26 · **Owner:** Lior Nisimov
+**Version:** 2026-11-26, north star amended 2026-12-14 · **Owner:** Lior Nisimov
 **Replaces:** the previous 30-section PRD (stock-era; kept in git history) and its 2026-11-22 owner
 amendment.
 **Decision history:** [vision refresh design](superpowers/specs/2026-11-19-vision-refresh-design.md),
@@ -8,15 +8,14 @@ revisions 1–6 (2026-11-16 → 2026-11-26). It records why each choice was made
 current statement.
 
 > **Read this first (implementing agents).**
-> 1. **None of the new core described here is built yet.** The repository today is a daily-stock
->    platform (Alpaca, `forward_tested`, capped-live ceremonies, research timers).
-> 2. **Present permissions still come from `CLAUDE.md`, `AGENTS.md` and the operating guides**, which
->    describe today's code. Adopting this PRD changes **no** gate, capital setting, runtime control or
->    permission. A conflict is work to reconcile through review, never authorization to bypass a
->    control.
-> 3. Those guides still cite the old PRD's section numbers (e.g. "PRD §25"). Updating them is the first
->    task in §24.
-> 4. **You may never put a strategy or desk live.** Real money always requires the owner's signed
+> 1. **The repository today** is the futures research system, the cross-asset lab and an attended,
+>    paper-only IBKR desk experiment. The frozen daily-stock platform was deleted on 2026-12-14 (git
+>    history keeps it). The desk and shared scorer described here are targets unless
+>    `docs/architecture.md` says they are built.
+> 2. **Present rules come from `AGENTS.md`** (the protective rules kept from the stock platform, owner
+>    decision 2026-12-14; they complement the seven design rules in §6). Adopting this PRD changes no rule, capital setting or permission. A conflict is work
+>    to reconcile through review, never authorization to bypass a control.
+> 3. **You may never put a strategy or desk live.** Real money always requires the owner's signed
 >    package (§12).
 
 > **Owner research mandate (2026-12-06) — overrides any narrower research scope below.**
@@ -49,21 +48,34 @@ current statement.
 
 **Make the owner rich from trading profit, as soon as honestly possible.**
 
-Algua is a **mostly autonomous intraday CME micro-futures trading system**. Agents research
-strategies; one honest evidence pipeline decides which deserve money; a tiny trusted executor trades
-them on IBKR, flat every day; confirmed edges are later multiplied through funded prop accounts and,
-much later, possibly outside capital.
+Algua is a **mostly autonomous system for finding and trading robust edges in any market and any
+holding period** (owner decision, 2026-12-14). Agents research strategies; one data layer and one
+honest scorer decide which deserve money; the execution path is built per qualified edge (a tiny
+trusted executor on IBKR for the first ones); intraday edges are later multiplied through funded prop
+accounts and, much later, possibly outside capital.
+
+*Amendment 2026-12-14.* The earlier north star was intraday CME micro futures, one slot. Evidence
+since then: the intraday idea ledger produced no idea that survives validation, and the two
+best-documented intraday effects are smaller than one round trip of taker cost, the opening-range
+breakout on MES and NQ ([preregistration and result](research/2026-12-13-orb-reproduction-preregistration.md))
+and intraday momentum, which is positive before costs and negative after in all eight markets
+([cost check](research/2026-12-14-intraday-momentum-cost-check.md)). The research mandate above
+already opened research to every market and horizon; this amendment makes the product match it. The
+"why intraday futures" reasoning below still holds for **deployment through funded accounts**, which
+need an intraday edge; it no longer limits what Algua researches or trades with its own capital.
+Later sections (§§9.5, 16) describe the first desk, intraday MES on IBKR; they are the first
+execution path, not the only one.
 
 The ultimate product is **net trading profit**. Software, agents, models, dashboards and data exist only
 to produce it. Technical sophistication has no value unless it improves expected net profit, capital
 scalability, risk, autonomy or research learning speed.
 
-**Why intraday futures.** The binding constraint is capital, not ideas. On a $15k personal budget even
-a strong edge earns little; funded prop accounts give $50k–150k of trading size for a fee, and every
-verified bot-friendly firm requires being **flat by the end of the trading day**. Intraday also yields
-evidence faster than daily trading, trades both directions, and avoids overnight gaps. Personal IBKR
-trading produces the **evidence**; funded accounts are a later **multiplier**. A funded pass is never
-evidence.
+**Why intraday futures (for funded accounts).** The binding constraint is capital, not ideas. On a
+$15k personal budget even a strong edge earns little; funded prop accounts give $50k–150k of trading
+size for a fee, and every verified bot-friendly firm requires being **flat by the end of the trading
+day**. Intraday also yields evidence faster than daily trading, trades both directions, and avoids
+overnight gaps. Personal IBKR trading produces the **evidence**; funded accounts are a later
+**multiplier**. A funded pass is never evidence.
 
 **Where speed comes from.** Two things limit how fast money arrives: (1) finding strategies that are
 actually good — only ~1 in 13 distinct ideas is expected to pass the holdout under illustrative
@@ -84,7 +96,8 @@ research learning speed. If the answer is unclear, it doesn't belong.
 ## 2. Goals, non-goals, anti-goals
 
 ### Goals
-- Find intraday futures edges that survive realistic execution, judged on data research never saw.
+- Find edges in any market and holding period that survive realistic execution, judged on data
+  research never saw.
 - Optimise **net dollars per trading session after running costs**, not pass rates or attractive
   reward-to-risk ratios.
 - Prefer edges that are **stable**: they survive small, pre-declared changes (§9.6).
@@ -95,7 +108,8 @@ research learning speed. If the answer is unclear, it doesn't belong.
   predefined safe state on its own.
 
 ### Non-goals
-- Daily or multi-day stock trading (lane frozen, §20). Spot forex, options, crypto, CFDs.
+- Trading an instrument before its execution path is built and the owner approves it. Spot forex,
+  options, crypto and CFDs are open to **research** (mandate above); trading them is a later decision.
 - Proving an edge by a deadline. **No date lowers a bar.**
 - A SaaS, multi-tenant, social-trading, HFT or generic agent-framework product; infrastructure for its
   own sake; speculative dashboards, microservices or plugin systems.
@@ -707,7 +721,7 @@ before, and that hurt results.
   stop-and-target strategy; paper observer for all holdout passers.
 - **Week 3:** the four safety tests, then paper trading.
 
-**Build rules:** the stock lane may break; the empty research registry may be reset after archiving.
+**Build rules:** the stock lane was deleted on 2026-12-14 (§20).
 Small runnable slices with focused checks; agent review; parallelize what is parallelizable against
 frozen shared interfaces, with planned integration. Keep sandboxing, reconciliation and recovery in the
 first slice. Kept from today: the JSON CLI contract, SSH signing, the `t → t+1` rule, and the recovery
@@ -741,10 +755,9 @@ change scale, or stop. **Adding features is not an allowed outcome.**
 
 ## 20. Migration from today's repository
 
-- **Daily stock lane: frozen.** Timers and paid stock data (Sharadar) stop; code deleted later if unused.
-- The old gates (`paper promote`, forward certificates, `forward_tested`, the 63-bar holdout floor and
-  63-session forward gate, capped-route ceremonies, `dormant`) are removed once the new core enforces its
-  rules; until then they stay as the operating guides describe.
+- **Daily stock platform: deleted 2026-12-14** (PR #897), with its old gates (`paper promote`, forward
+  certificates, `forward_tested`, capped-route ceremonies, `dormant`). Its protective rules survive in
+  `AGENTS.md`.
 - **Old research results are archived to the owner's Drive** and removed from every agent-reachable place:
   KB run reports and family notes, MLflow runs, idea-pool recorded outcomes, VPS research records. Ideas
   themselves may be re-researched from scratch. Research worktrees are shallow so git history is not a
@@ -760,7 +773,7 @@ Agents will meet these in old docs, code and history. They are **replaced**:
 
 | Old idea | Replaced by |
 |---|---|
-| Daily long-only US stocks, Alpaca, Sharadar, SPY/equal-weight alpha benchmarks | Intraday CME micro futures on IBKR (§1, §8) |
+| Daily long-only US stocks, Alpaca, Sharadar, SPY/equal-weight alpha benchmarks | Any market and holding period; first desk intraday CME micro futures on IBKR (§1, §8) |
 | ₪ amounts; ₪2k→₪10k ladder; $600→$3,000 per-strategy ladder; ₪50k/₪200k and $15k/$60k ceilings | $15k incubation loss budget, desk admission, slow-up/fast-down (§9.5, §10) |
 | 63-session paper gate, forward certificates, `forward_tested`, `passed_holdout`, `dormant`, "probation", "freeze", "shadow", "pilot" stage | research → holdout → paper → live → retired; insert-only rows (§5) |
 | Lifetime trial counter N=500, t≈3.72 Bonferroni, deflated-Sharpe pre-screen as a gate, sliding holdout, Holm batches of ≤10 | Blind fixed 2-year holdout at 5% as a screen; selection handled by one pipeline error budget (§9.2, §9.5) |
@@ -790,7 +803,7 @@ Agents will meet these in old docs, code and history. They are **replaced**:
    +1 tick each way.
 10. Stage derived from evidence rather than stored.
 11. Owner one-tap merge approval only for the executor boundary, risk limits and signer anchors.
-12. Stock lane frozen and allowed to break; empty registry may be reset after archiving.
+12. Stock lane frozen and allowed to break (done: deleted 2026-12-14, §20).
 13. SSH signing first; passkey later.
 14. Version 1: one slot, fixed stop and target; a second slot, trailing stops and sizes above 1 contract
     are deferred.
@@ -821,10 +834,11 @@ Agents will meet these in old docs, code and history. They are **replaced**:
 
 ## 24. Next steps for the implementing agent (in order)
 
-1. **Context sweep:** update `CLAUDE.md`, `AGENTS.md`, `README.md`, `docs/architecture.md`,
-   `docs/agent/*`, `.opencode/*` (skills, categories) and comments citing old PRD sections, so they point
-   to this PRD, adopt its vocabulary and seven rules, and mark unbuilt items as targets. Present
-   permissions stay as enforced until the new core replaces them.
+1. **Done 2026-12-14:** stock platform deleted; `AGENTS.md`, `CLAUDE.md`, `README.md` and
+   `docs/architecture.md` rewritten. **Still open:** remove or update the remaining stock-era docs in
+   `docs/agent/` and `docs/superpowers/`, and old PRD section citations. **Next:** one data layer (per-contract minute and daily bars, roll
+   rules, the sealed cutoff in one place) and one scorer (contract specs, one cost model, one trial
+   ledger, any horizon) that must reproduce every result in `docs/research/` before testing anything new.
 2. **Build plan** (superpowers:writing-plans) with the **statistics component spec first**, then the
    week 1–3 slices (§17).
 3. **Todoist (Algua board):** retire old-route and stock-lane cards; add Stage 0 and build cards in §18
