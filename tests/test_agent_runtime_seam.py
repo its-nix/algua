@@ -7,8 +7,7 @@ smeared across three scripts plus an untracked file, and the test suite pinned a
 spelling as if it were an invariant.
 
 What is actually invariant is asserted here: one entry point, a hard timeout, a kernel write wall,
-no prompt that can block an unattended run, and bounded chooser text / file delivery for
-larger loops.
+no prompt that can block an unattended run, and file delivery of the prompt.
 """
 
 from __future__ import annotations
@@ -26,7 +25,7 @@ SEAM = REPO / ".opencode" / "scripts" / "run_agent.sh"
 CONFIG = REPO / ".opencode" / "opencode.json"
 AGENTS_DIR = REPO / ".opencode" / "agents"
 
-MODES = ("leap", "forage", "futures")
+MODES = ("futures",)
 
 
 def _dry(mode: str, **env: str) -> str:
@@ -44,41 +43,22 @@ def test_seam_exists_and_is_executable():
     assert SEAM.stat().st_mode & 0o111, "the drivers invoke the seam directly; it must be +x"
 
 
-def test_oversized_chooser_prompt_stops_before_invoking_runtime(tmp_path):
-    prompt = tmp_path / 'oversized.txt'
-    prompt.write_text('x' * (96 * 1024 + 1))
-    proc = subprocess.run([str(SEAM), '--mode', 'chooser', '--workdir', str(tmp_path),
-                           '--prompt-file', str(prompt), '--dry-run'],
-                          capture_output=True, text=True)
-    assert proc.returncode == 2
-    assert 'chooser prompt exceeds 96 KiB' in proc.stderr
-    assert 'would run:' not in proc.stdout
-
-
 @pytest.mark.parametrize("mode", MODES)
 def test_every_mode_dry_runs_with_its_bounds(mode: str):
     out = _dry(mode)
     assert out.startswith("would run:")
     assert f"--agent {mode}" in out
     assert "timeout 45m" in out, "an unattended run must always carry a hard wall-clock bound"
-    # The prompt rides a FILE. Linux caps a single argv entry at 128 KiB and the leap prompt
-    # (inspirations + pool state + refuted list) is the one that gets close to it.
+    # The prompt rides a FILE. Linux caps a single argv entry at 128 KiB.
     assert " -f " in out
     # MLflow's generated XDG telemetry file must not pollute the pinned source inventory.
     assert "MLFLOW_DISABLE_TELEMETRY=true" in out
 
 
-def test_only_forage_gets_the_web_search_backend():
-    """Web access is a per-loop capability, granted by the SEAM -- not by config alone.
-
-    This asserts what the seam controls: the search backend's env var is exported for forage and
-    for nothing else. The per-agent `permission` blocks are defence in depth on top of it, and a
-    live probe confirmed they really are enforced (the denied tool is not exposed to the model at
-    all). Note that `opencode debug agent` does NOT
-    render per-agent permissions, so it is the wrong instrument for checking this.
-    """
-    assert "OPENCODE_ENABLE_EXA=1" in _dry("forage")
-    for mode in ("leap", "futures"):
+def test_no_mode_gets_the_web_search_backend():
+    """The futures worker writes idea code from local data only; the seam never exports the search
+    backend's env var for it."""
+    for mode in MODES:
         assert "OPENCODE_ENABLE_EXA" not in _dry(mode)
 
 
@@ -97,10 +77,8 @@ def test_the_baseline_config_never_asks():
 def test_the_baseline_config_does_not_decide_web_access_globally():
     """Web access must not be set at the top level, in either direction.
 
-    A global `deny` resolved onto the forage agent and would have silently broken the only loop
-    that needs the web -- caught by reading the resolved permissions rather than the config. A
-    global `allow` would be worse: it would hand untrusted web text to the loop that writes
-    strategy code.
+    A global `allow` would hand untrusted web text to the loop that writes idea code; web access,
+    if a loop ever needs it, is granted per agent.
     """
     config = json.loads(CONFIG.read_text())
     assert "websearch" not in config["permission"]
@@ -111,11 +89,11 @@ def test_the_kernel_write_wall_requests_process_and_session_isolation():
     """Tool-level permissions are not a filesystem wall.
 
     OpenCode's `edit` permission does not stop `bash` from opening an absolute path, and the
-    The leap loop legitimately needs bash for `uv run algua`. Codex gave us a real wall
+    The futures loop legitimately needs bash for `uv run algua`. Codex gave us a real wall
     via `-s workspace-write`; the seam re-imposes one with bwrap so the migration does not quietly
     trade a kernel guarantee for a prompt-level one.
     """
-    out = _dry("leap", ALGUA_AGENT_SANDBOX="bwrap")
+    out = _dry("futures", ALGUA_AGENT_SANDBOX="bwrap")
     assert "bwrap" in out
     assert "--unshare-pid" in out, "host process references must stay outside the sandbox"
     assert "--new-session" in out, "the agent must not inherit the caller's terminal session"
@@ -125,10 +103,10 @@ def test_the_kernel_write_wall_requests_process_and_session_isolation():
 
 
 def test_sandbox_can_be_disabled_only_explicitly():
-    out = _dry("leap", ALGUA_AGENT_SANDBOX="none")
+    out = _dry("futures", ALGUA_AGENT_SANDBOX="none")
     assert "bwrap" not in out
     proc = subprocess.run(
-        [str(SEAM), "--mode", "leap", "--workdir", str(REPO), "--prompt-file", str(CONFIG),
+        [str(SEAM), "--mode", "futures", "--workdir", str(REPO), "--prompt-file", str(CONFIG),
          "--dry-run"],
         cwd=REPO, capture_output=True, text=True,
         env={**__import__("os").environ, "ALGUA_AGENT_SANDBOX": "bogus"},
@@ -138,21 +116,21 @@ def test_sandbox_can_be_disabled_only_explicitly():
 
 def test_model_precedence_flag_then_per_mode_then_global_then_config():
     assert "-m x/flag-model" in subprocess.run(
-        [str(SEAM), "--mode", "leap", "--workdir", str(REPO), "--prompt-file", str(CONFIG),
+        [str(SEAM), "--mode", "futures", "--workdir", str(REPO), "--prompt-file", str(CONFIG),
          "--model", "x/flag-model", "--dry-run"],
         cwd=REPO, capture_output=True, text=True, check=True).stdout
-    assert "-m x/per-mode" in _dry("leap", ALGUA_AGENT_MODEL_LEAP="x/per-mode")
-    assert "-m x/global" in _dry("leap", ALGUA_AGENT_MODEL="x/global")
+    assert "-m x/per-mode" in _dry("futures", ALGUA_AGENT_MODEL_FUTURES="x/per-mode")
+    assert "-m x/global" in _dry("futures", ALGUA_AGENT_MODEL="x/global")
     # Per-mode beats global.
-    out = _dry("leap", ALGUA_AGENT_MODEL="x/global", ALGUA_AGENT_MODEL_LEAP="x/per-mode")
+    out = _dry("futures", ALGUA_AGENT_MODEL="x/global", ALGUA_AGENT_MODEL_FUTURES="x/per-mode")
     assert "-m x/per-mode" in out and "x/global" not in out
     # With nothing set, no -m is passed at all: opencode.json decides, which is where model
     # choices belong. A driver should never have to know one.
-    assert " -m " not in _dry("leap")
+    assert " -m " not in _dry("futures")
 
 
 def test_bad_usage_fails_closed():
-    for args in (["--mode", "bogus"], ["--workdir", str(REPO)], ["--mode", "leap"]):
+    for args in (["--mode", "bogus"], ["--workdir", str(REPO)], ["--mode", "futures"]):
         proc = subprocess.run([str(SEAM), *args, "--dry-run"], cwd=REPO,
                               capture_output=True, text=True)
         assert proc.returncode == 2, f"{args} should be a usage error"
@@ -179,35 +157,12 @@ def test_the_drivers_reach_the_runtime_only_through_the_seam():
 def test_every_referenced_agent_definition_exists():
     for mode in MODES:
         assert (AGENTS_DIR / f"{mode}.md").is_file(), f"seam mode {mode!r} has no agent definition"
-def test_provider_block_is_detected_by_exit_code_not_by_scanning_ids():
-    """A false "rate limited" is worse than no signal.
+# --- A provider rejection the runtime does not fail on (2026-10-16 outage) -------------
 
-    The seam exits 3 on a terminal provider error, and the drivers key on that. The transcript grep
-    survives only as an anchored backstop, because the seam now tees the runtime's own verbose log:
-    a clean exit-0 leap run on 2026-09-13 reported rate_limited because the message id
-    `msg_09bf42946001QWjBMeNdfh5Ffp` contains "429". A bare 429 can never be the trigger again.
-    """
-    drivers = [p for p in sorted((REPO / ".opencode" / "scripts").glob("*.sh"))
-               if p.name != "run_agent.sh"]
-    checked = 0
-    for driver in drivers:
-        text = driver.read_text()
-        if "rate_limited=1" not in text:
-            continue
-        checked += 1
-        assert '[ "${rc}" = "3" ] && rate_limited=1' in text, (
-            f"{driver.name} must key provider blocks on the seam's exit code")
-        assert "|429|" not in text, (
-            f"{driver.name} still matches a bare 429; ids contain those digits")
-    assert checked == 2, f"expected leap and forage to detect provider blocks, saw {checked}"
-
-
-# --- A provider rejection the runtime does not fail on (2026-10-16 forage outage) -------------
-
-# The exact lines opencode wrote when the subscription stopped serving the forage model.
+# The exact lines opencode wrote when the subscription stopped serving a loop's model.
 _REJECTED = (
     'timestamp=2026-10-18T03:00:03.056Z level=ERROR run=2f82410a message="stream error" '
-    'providerID=openai modelID=m session.id=s small=false agent=forage mode=primary '
+    'providerID=openai modelID=m session.id=s small=false agent=futures mode=primary '
     'error.error="AI_APICallError: Bad Request"\n'
     'Error: Bad Request: {"detail":"The model is not supported when using Codex with a ChatGPT '
     'account."}\n'
@@ -233,7 +188,7 @@ def _run_seam(
     work = tmp_path / "work"
     work.mkdir()
     return subprocess.run(
-        [str(SEAM), "--mode", "forage", "--workdir", str(work), "--prompt-file", str(CONFIG),
+        [str(SEAM), "--mode", "futures", "--workdir", str(work), "--prompt-file", str(CONFIG),
          "--log", str(tmp_path / "agent.log"), "--timeout", "60s"],
         cwd=REPO, capture_output=True, text=True,
         env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}",
@@ -273,5 +228,5 @@ def test_drive_credentials_never_reach_the_agent(tmp_path):
 
 
 def test_drive_env_is_stripped_even_without_a_sandbox():
-    out = _dry("leap", ALGUA_AGENT_SANDBOX="none", ALGUA_DRIVE_FOLDER_ID="F")
+    out = _dry("futures", ALGUA_AGENT_SANDBOX="none", ALGUA_DRIVE_FOLDER_ID="F")
     assert "-u ALGUA_DRIVE_FOLDER_ID -u ALGUA_DRIVE_CREDENTIALS" in out

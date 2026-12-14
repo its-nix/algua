@@ -316,21 +316,25 @@ def test_verify_snapshot_detects_missing_partition(tmp_path: Path) -> None:
         store.verify_snapshot(rec)
 
 
+def _ingest_single_parquet(store: DataStore, tmp_path: Path) -> SnapshotRecord:
+    src = tmp_path / "single.parquet"
+    pd.DataFrame({"symbol": ["AAPL", "MSFT"], "x": [1, 2]}).to_parquet(src, index=False)
+    return store.ingest_file(
+        file_path=src, dataset=Dataset.MES_HISTORY_INPUT, provider="local", symbols=["AAPL"],
+        start="2026-01-02", end="2026-01-02", as_of="2026-01-03T00:00:00+00:00",
+        source="fixture", kind=Kind.FILE,
+    )
+
+
 def test_verify_snapshot_healthy_single_file_parquet(tmp_path: Path) -> None:
     store = DataStore(tmp_path / "store")
-    rec = store.ingest_universe(
-        universe="sp100", symbols=["AAPL", "MSFT"], effective_date="2026-01-02",
-        as_of="2026-01-03T00:00:00+00:00", source="fixture",
-    )
+    rec = _ingest_single_parquet(store, tmp_path)
     store.verify_snapshot(rec)  # must not raise
 
 
 def test_verify_snapshot_detects_truncated_single_file(tmp_path: Path) -> None:
     store = DataStore(tmp_path / "store")
-    rec = store.ingest_universe(
-        universe="sp100", symbols=["AAPL", "MSFT"], effective_date="2026-01-02",
-        as_of="2026-01-03T00:00:00+00:00", source="fixture",
-    )
+    rec = _ingest_single_parquet(store, tmp_path)
     p = (tmp_path / "store") / rec.data_path
     p.write_bytes(p.read_bytes()[:8])
     with pytest.raises((OSError, ValueError)):
@@ -364,10 +368,7 @@ def test_verify_snapshot_missing_payload_path_fails_closed(tmp_path: Path) -> No
 def test_verify_snapshots_aggregates_and_flags_failures(tmp_path: Path) -> None:
     store = DataStore(tmp_path / "store")
     good = _ingest_bars(store)
-    bad = store.ingest_universe(
-        universe="sp100", symbols=["AAPL"], effective_date="2026-01-02",
-        as_of="2026-01-03T00:00:00+00:00", source="fixture",
-    )
+    bad = _ingest_single_parquet(store, tmp_path)
     p = (tmp_path / "store") / bad.data_path
     p.write_bytes(p.read_bytes()[:8])
     results = store.verify_snapshots()

@@ -1,201 +1,88 @@
-# AGENTS.md — Review & Fix Guide for `algua`
+# AGENTS.md — operating guide for `algua`
 
-You are reviewing **algua**, the system being built toward a mostly autonomous quantitative
-trading company. **Your mission: review the system for real problems — correctness, safety,
-data-integrity, design, test gaps — and fix the ones that are in scope, while respecting the
-invariants and boundaries below.** When a problem touches a safety invariant or
-not-yet-built scope, *flag it for the human* rather than fixing it silently.
+Algua is a research and trading system whose goal is profitable, robust strategies in **any market
+and any holding period**. Today it holds a futures research system (`algua/futures`), a cross-asset
+research lab (`algua/lab`) and an attended, paper-only IBKR desk experiment. Nothing trades real
+money. The frozen US-stock platform was deleted on 2026-12-14; its lessons survive as the rules
+below.
 
-The November 26 vision targets intraday CME micro futures on IBKR. Use PRD §5 for futures
-vocabulary, §6 for the seven design rules, §§17–18 for sequencing and §20 for migration.
-The stock lane is frozen. Its implemented commands, ceilings and integrity rules below remain
-binding while the futures core is built. Stock evidence cannot qualify a futures desk.
+Read these before changing anything:
 
-This file is your entry point. Read the referenced docs before changing code.
+- `docs/PRD.md`: product intent, the research mandate and the owner's authority.
+- `docs/architecture.md`: what each package owns and where the rules are enforced.
+- `docs/research/`: every test already run, including the failures. Check it (and
+  `algua/lab/hypotheses`) before proposing a test, so the same idea is not tested twice.
+- `docs/agent/story-delivery.md`: small runnable slices and proportional checks.
 
----
+## Rules
 
-## 1. How to run things
+These are the protective rules kept from the old platform (owner decision, 2026-12-14). A change
+that needs to weaken one is the owner's decision: stop and ask.
 
-Toolchain: **Python 3.12 + uv**. From the repo root:
+**Against fooling ourselves**
+
+1. **No look-ahead.** A decision sees only data that existed at that moment and acts on the next
+   bar, never the bar it was computed on. Loaders serve data up to the decision time only
+   (`algua/futures/prices.py::read_decision_bars`, `algua/data/serve.py`).
+2. **Data that cannot change silently.** Data snapshots are immutable and content-hashed
+   (`algua/data/store`, `uv run algua data verify`), and results record the snapshot they used.
+3. **A sealed exam, used once.** The sealed years (futures from 2024-11-26, lab from 2024-12-01)
+   are read only by the blind judge (`algua/futures/holdout.py`, `algua-futures-judge.timer`). Research code never
+   reads it, and a candidate gets one exam.
+4. **Every attempt counts.** Every idea and variant goes into a trial ledger and the pass bar
+   accounts for the number of attempts (`algua/futures/idea_ledger.py`, `algua/lab/runner.py`).
+5. **Identity is code plus settings.** A changed rule or setting is a new trial; old results are
+   never overwritten.
+6. **Only passing evidence promotes.** No agent or person moves a strategy forward by hand.
+7. **Honesty checks in the scorer:** costs on by default, double-cost stress, a random-direction
+   control, nearby-settings stability, and profit that survives removing its best days.
+
+**Against losing money by mistake**
+
+8. **Real money only with the owner's signature.** No agent places a live order, enables live
+   trading or touches broker credentials. Owner approvals are SSH signatures verified by
+   `algua/primitives/ssh_signature.py`.
+9. **Risk controls only tighten.** An automatic layer may reduce exposure, never add a position or
+   raise size. Kill switch and loss-limit halts stay.
+10. **One code path from test to trade.** The strategy logic that was tested is exactly what runs
+    on paper and live.
+11. **Health is measured in exchange sessions, not clock time.**
+12. **Research agents only add idea files.** The futures worker writes new files under
+    `algua/futures/ideas/` inside a bwrap write wall (`.opencode/scripts/run_agent.sh`). It never
+    edits the scorer, the data, the rules or the ledger.
+13. **One research memory.** Every result, including failures, is written up under
+    `docs/research/` with its evidence and limitations.
+
+**Data and secrets.** Licensed market data (Databento files) never enters the repo, a prompt or
+chat. API keys stay in the owner's Keychain or the VPS env files, never in the repo. Each data
+purchase needs the owner's OK on the price.
+
+## Commands
+
+Every command prints JSON on stdout and exits non-zero on failure.
 
 ```bash
-uv sync                  # install deps
-uv run pytest -q         # tests
-uv run ruff check .      # lint  (must stay clean)
-uv run mypy algua        # types (must stay clean)
-uv run lint-imports      # architectural import boundaries (must stay "0 broken")
-uv run algua doctor      # environment readiness self-check (JSON)
+uv run algua version | doctor
+uv run algua data inspect | verify             # immutable snapshots
+uv run algua data import-mes-history ...       # import a local Databento MES file
+uv run algua futures --help                    # idea ledger, screen, faithful tests, desk smoke
+uv run algua futures holdout-summary           # aggregate exam counts (never the records)
+uv run algua lab run | report | judge          # cross-asset research lab
 ```
 
-**Fast delivery policy (owner direction, 2026-11-04):** use focused regression or smoke checks
-for the behavior changed. Do not run the full suite or wait for CI on every small change. Full
-validation is available for broad integration changes or an explicit request. Report what actually
-ran. Preserve useful tests and fix real failures; do not add process, reports or new harnesses merely
-to demonstrate compliance. Trading authorization and data/execution invariants below still apply.
+## Checks
 
----
+```bash
+uv run pytest -q          # parallel; skips tests marked slow
+uv run pytest -q -m ""    # everything
+uv run ruff check . && uv run mypy algua scripts && uv run lint-imports
+```
 
-## 2. Architecture map — read these first
-
-**Design intent (read before touching code):**
-- `docs/PRD.md` — **product vision of record**: objectives, constraints, capital policy and development sequence. Read before prioritizing or proposing work.
-- `docs/architecture.md` — current package responsibilities and extension seams. Read before changing implementation.
-- `docs/vision-reconciliation.md` — dated September gap assessment and issue migration. Read when interpreting that history; use `docs/architecture.md` and source/tests for implementation status.
-- `docs/superpowers/specs/2026-05-29-algua-platform-architecture-design.md` — historical architecture rationale; its original lifecycle, authentication mechanism and roadmap are not current operating instructions.
-- `docs/superpowers/plans/2026-05-29-foundation-command-surface.md` — historical plan for the completed foundation, not the present scope limit.
-- `CLAUDE.md` — the agent operating contract (command surface, golden rules, live-gate summary).
-- `docs/agent/operating.md` — the *why* behind the rules (live-gate rationale, module boundaries, JSON convention).
-- `docs/agent/story-delivery.md` — fast delivery with proportional checks and review. Read
-  whenever creating, implementing, reviewing or completing a change.
-- `docs/contracts/bar-schema.md` — **FROZEN** data contract for `DataProvider.get_bars`. The data
-  lane's `get_bars` output MUST conform to this exact shape; it is the integration seam with the
-  research lane. Do not change it (or `contracts/types.py::DataProvider`) without cross-lane agreement.
-- `README.md`, `.env.example` — quickstart and configuration interface.
-
-**Stock research retirement.** The frozen stock research driver and its scheduler have been retired.
-
-The isolated research worker must use `uv run algua ...`, stop at `candidate` and submit only
-strategy and KB artifacts permitted by `algua/operator/diff_policy.py`. Operational commands may
-advance through `forward_tested` under the existing gates, as described in `CLAUDE.md`; live activation requires
-the authenticated human ceremony. The vision's future merge/deployment autonomy does not expand
-today's allowlists or approvals. Document conflicts as implementation gaps, never permission
-to bypass a control.
-
-**Agent runtime.** The futures, leap and forage loops run on **OpenCode**, invoked
-through the single seam `.opencode/scripts/run_agent.sh`. That script is the only invocation seam
-for the loop drivers — model choices live in `.opencode/opencode.json`, agent
-definitions in `.opencode/agents/`. If you are changing how an agent is launched, change the seam,
-not a driver. Work on a branch, not directly on `main`.
-
-**Foundation modules (part of the implemented system):**
-- `algua/contracts/lifecycle.py` — `Stage`/`Actor` enums + `ALLOWED_TRANSITIONS` state machine + `validate_transition`. **Pure** (stdlib only).
-- `algua/contracts/types.py` — `ExecutionContract` (encodes the `t→t+1` anti-look-ahead rule), `OrderIntent`, and `Strategy`/`DataProvider`/`Broker` protocols. **Pure** (pandas only under `TYPE_CHECKING`).
-- `algua/calendar/market_calendar.py` — config-free exchange session wrapper (default `XNYS`); `next_session`/`previous_session` are **strictly** after/before the given day. `calendar/factory.py::get_calendar` selects `ALGUA_EXCHANGE` per call.
-- `algua/config/settings.py` — pydantic-settings (`ALGUA_` env prefix). `get_settings()` is intentionally uncached (test isolation).
-- `algua/registry/db/` — SQLite connection (WAL, `foreign_keys=ON`) + idempotent `migrate()` (schema versioned via `PRAGMA user_version`). Tables: `strategies`, `stage_transitions`, `approvals`.
-- `algua/registry/store/` — typed registry API: `add_strategy`, `get_strategy`, `list_strategies`, `list_transitions`, `transition` (**contains the live gate**).
-- `algua/registry/approvals.py` — `record_approval` (mints a human approval) + `has_valid_approval` (verifier).
-- `algua/cli/app.py` — Typer app + `emit()` (JSON), `version`, `doctor`.
-- `algua/cli/registry_cmd.py` — `registry` subcommands (`add`/`list`/`show`/`transition`/`approve`) + `_json_errors` decorator.
-- `algua/cli/main.py` — entry point (`algua = "algua.cli.main:app"`).
-
-Data/snapshot storage, research/backtesting, tracking/knowledge, portfolio/risk, execution,
-paper/live ticks, audit/observability and autonomous operator machinery also exist. Use
-`docs/architecture.md` for their package map and `tests/` for current coverage. A package's
-existence does not establish that a future capability or unattended live acceptance target
-has been delivered.
-
----
-
-## 3. Invariants you MUST NOT weaken
-
-Treat these as hard constraints. If a "fix" requires violating one, **stop and flag it** instead.
-
-1. **The live gate.** Entering `Stage.LIVE` requires ALL of: `actor == Actor.HUMAN`, both
-   `code_hash` and `config_hash` provided, and a matching unrevoked row in `approvals`.
-   `transition` coerces inputs to enums first so a raw string `"live"` cannot skip the gate.
-   The live runner must trust the *approval*, never the bare `stage` flag. Never make
-   this easier to bypass. (`algua/registry/store/`, `algua/registry/approvals.py`)
-2. **Module purity / boundaries.** `algua/contracts` imports no other `algua` modules.
-   `algua/calendar/market_calendar.py` stays config-free; `calendar/factory.py` may read
-   `algua.config.settings` to select the exchange per call. Calendar imports neither CLI nor
-   registry. This documented factory exception was approved by the owner on 2026-11-14;
-   it does not permit other cross-layer imports. `contracts`/`features` stay side-effect-free.
-3. **The `t→t+1` rule.** `ExecutionContract.decision_lag_bars >= 1` — features computed on a
-   closed bar `t` may not fill on the same bar. Don't relax this; it prevents look-ahead bias.
-4. **Reproducibility & point-in-time correctness:**
-   backtests must record exactly which data snapshot/config/seed they used.
-5. **JSON command contract.** Every CLI command (success *and* error) emits parseable JSON on
-   stdout with a meaningful exit code. Don't reintroduce raw tracebacks.
-
----
-
-## 4. Intentionally deferred — do NOT flag these as defects
-
-Review the implemented system, not only its original foundation. Distinguish defects in shipped
-behavior from missing target capabilities in `docs/architecture.md` and the PRD. Do not implement
-future capabilities during a review without explicit scope, especially when they affect safety.
-
-- **Target capabilities remain partial:** immutable deployed planners, complete hourly operation,
-  comprehensive experiment memory, the complete autonomous repair/release loop and compatible
-  external-capital integrations. Their absence is roadmap work, not a foundation defect.
-- **`--actor human` below the live wall unlocks nothing (spec 2026-11-13).** The signed
-  human-actor override (#329) and every relaxation it unlocked (declared breadth, holdout reuse,
-  non-PIT, assume-terminal-last-close, the human family mint, loosened paper thresholds) were
-  removed, so the gates are fixed at the same values for every actor and `--actor` on
-  `research promote` / `paper promote` is an audit label. The signed go-live
-  `registry transition --to live` ceremony is the ONLY signed approval. The deferred half is
-  deploy-time anchor immutability (below). The `actor_challenges` table is kept as history; a key
-  still enrolled for `algua-human-actor` is inert.
-- **Live-hardening remains an acceptance obligation:** verify economic-state reconciliation,
-  crash/restart recovery, monitoring/alerting, production secrets and runtime isolation against
-  the intended deployment. Reconciliation, monitoring, kill switches, Docker research runs and
-  systemd operators already have implementations; do not describe them all as absent. Their
-  existence does not prove safe unattended real-money operation.
-
-**Accepted residual exposures (threat-model).** These are understood, accepted trade-offs with a
-named mitigation — not defects to fix:
-- **The audit log is operational, not tamper-evident.** `algua/audit/log.py` records what happened;
-  it is not a cryptographic chain and a writer with DB access could rewrite it. Gate enforcement does
-  NOT trust audit rows — it lives in *recomputed* identities (code/config/dependency hashes,
-  re-verified signatures), so a forged audit row cannot let a strategy past a gate.
-- **The strategy runtime sandbox is deferred.** Authored strategy modules run in-process, so a
-  malicious module could do more than compute weights. The mitigation is that go-live approval hashes
-  the strategy's transitive **first-party** (`algua.*`) import closure into `code_hash`
-  (`algua/registry/approvals.py::compute_artifact_hashes`), so a prior approval can satisfy the live
-  gate only against the same statically-reachable first-party source a human reviewed (dynamic
-  `importlib` string imports and non-source data files are outside the closure). A true execution
-  strategy sandbox is future live-hardening work; the OpenCode agent's write sandbox is a
-  separate boundary. Artifact-freeze implementation is partial; see the current architecture map.
-
-**Deployment hardening (enforce when deployment lands).** The trust anchor
-`approvers/allowed_signers` is the root of go-live authority. In any real deployment it MUST NOT
-be writable by the runtime (agent/operator) user — only by the owner who authorizes signer enrollment —
-else the runtime could enroll its own key and self-authorize (the gate code reads the anchor from
-the running tree, so a tree/DB writer defeats it). Docker research and
-systemd operator deployment files exist. Verify an immutable installed anchor distinct from the
-mutable worktree before real deployment; these files alone do not prove that requirement is met.
-Changes to the anchor or its enforcement require human review.
-
-If you believe something deferred is mis-scoped or risky, **flag it with reasoning** — don't build it.
-
----
-
-## 5. Foundation-era triage — now resolved (do NOT re-report)
-
-The three Minor items flagged in the foundation's final review have all been fixed. They are kept
-here only so they are not re-reported as open:
-- **CLI DB connections aren't closed.** RESOLVED — `registry_conn()` (`algua/cli/_common.py`) is the
-  single connect→migrate→auto-close idiom, and every CLI command opens the registry through it; the
-  bare `_conn()` is gone.
-- **`transition` signature vs. coercion.** RESOLVED — the transition edge now lives in
-  `algua/registry/transitions.py::transition_strategy`, annotated `to: Stage | str, actor: Actor | str`,
-  so the signature no longer lies about its coercion.
-- **No CI yet.** RESOLVED — pull requests run the default CI gate. Trigger the full suite manually when needed.
-
-Finding *new* real issues beyond this list is exactly your job.
-
----
-
-## 6. How to review and fix
-
-1. **Read** the spec + `CLAUDE.md` + `operating.md`, then the module(s) in question.
-2. **Classify** each finding: Critical / Important / Minor, and whether it's in-scope (implemented behavior)
-   or deferred/safety-invariant (flag-only).
-3. **Fix in scope.** Use a focused regression when it adds useful confidence; implement the smallest correct change.
-   Match existing style (small focused modules, typed, JSON-emitting CLI, parameterized SQL).
-4. **Validate proportionally.** Run the relevant focused checks; a full-suite run or green CI is not a prerequisite for every commit.
-5. **Commit granularly** with conventional messages (`fix:`, `chore:`, `test:`, `docs:`), one logical
-   change per commit. Work on a branch, not directly on `main`, if opening a PR.
-6. **For anything touching §3 invariants or §4 deferred scope: do not change code — write up the
-   risk and recommendation for the human to decide.**
-
----
-
-## 7. Report format
-
-When done, summarize:
-- Findings by severity, each with `file:line` and a one-line recommendation.
-- What you fixed (with the commit), what you flagged (and why you didn't fix it).
-- Which focused checks actually ran, their results, and whether broader validation was intentionally omitted.
+- Use focused checks for small changes (owner direction, 2026-11-04); run the full set for broad
+  changes. Report what actually ran.
+- `lint-imports` enforces the package layering (pure leaf packages; research code never imports
+  the CLI; CLI command modules never import each other). Adding an exemption is a design decision:
+  say why.
+- `tests/test_module_size_ratchet.py` is a shrink-only size cap for modules of 300+ lines.
+- The VPS auto-deploys `main` commits whose CI `gate` job passed (`deploy/scripts/algua-deploy.sh`),
+  so `main` stays protected.

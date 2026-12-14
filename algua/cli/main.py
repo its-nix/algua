@@ -13,77 +13,17 @@ from typer._click import exceptions as _click_exc
 from typer.main import get_command
 
 from algua.cli import (  # noqa: F401 - imports register subcommands
-    audit_cmd,
-    backtest_cmd,
-    capped_live_cmd,
     data_cmd,
-    data_refresh_cmd,
-    deployment_cmd,
-    fleet_cmd,
     futures_cmd,
     futures_research_cmd,
-    handoff_cmd,
-    idea_cmd,
-    idea_ops_cmd,
-    inbox_cmd,
-    inspirations_cmd,
-    knowledge_cmd,
     lab_cmd,
-    live_cmd,
     mes_history_cmd,
-    model_cmd,
-    negative_cmd,
-    operator_cmd,
-    ops_cmd,
-    paper_cmd,
-    portfolio_cmd,
-    registry_cmd,
-    research_batch_cmd,
-    research_cmd,
-    research_memory_cmd,
-    research_ready_cmd,
-    risk_cmd,
-    runs_cmd,
-    sharadar_cmd,
-    source_cmd,
-    strategy_cmd,
-    vendor_check_cmd,
 )
 from algua.cli.app import app, emit
 from algua.cli.errors import error_envelope, is_retryable
 
-# Composition root: mount idea_app under research_app HERE (not inside idea_cmd) so no cli command
-# module imports a sibling. Typer builds the command tree lazily at get_command(app) inside main(),
-# so this only needs to run before that call. MUST stay after the `from algua.cli import (…)` block.
-# research_batch_cmd (the `run-all` batch worker, #326) is likewise mounted here — it imports the
-# reusable task bodies from backtest_cmd/research_cmd, so mounting at the composition root keeps
-# those listed command modules free of any sibling import.
-live_cmd.live_app.add_typer(capped_live_cmd.capped_live_app)
-paper_cmd.paper_app.add_typer(handoff_cmd.handoff_app)
-research_cmd.research_app.add_typer(idea_cmd.idea_app, name="idea")
-# idea_ops_cmd carries the driver-facing claim/record-outcome/link/depth/refuted/import/
-# reclassify/scorecard commands (spec 2026-09-08 §7); merged flat (no `name=`) onto idea_app,
-# the same idiom data_refresh_cmd.refresh_app uses onto data_app below, so idea_cmd never
-# imports its sibling.
-idea_cmd.idea_app.add_typer(idea_ops_cmd.idea_ops_app)
-research_cmd.research_app.add_typer(negative_cmd.log_app, name="log")
-research_cmd.research_app.add_typer(inspirations_cmd.inspirations_app, name="inspirations")
-research_cmd.research_app.add_typer(inbox_cmd.inbox_app, name="inbox")
-research_cmd.research_app.add_typer(research_batch_cmd.run_all_app, name="run-all")
-research_cmd.research_app.command('ready')(research_ready_cmd.ready)
-research_cmd.research_app.add_typer(research_memory_cmd.memory_app, name="memory")
-research_cmd.research_app.add_typer(knowledge_cmd.knowledge_app, name="knowledge")
-research_cmd.research_app.add_typer(source_cmd.source_app, name="sources")
-# data_refresh_cmd.refresh_app carries only `refresh-bars`; merged flat (no `name=`) onto
-# data_app so `algua data refresh-bars ...` is unchanged while data_refresh_cmd never imports
-# data_cmd (#556 review finding 2).
-data_cmd.data_app.add_typer(data_refresh_cmd.refresh_app)
+# Composition root: sub-apps are mounted HERE so no cli command module imports a sibling.
 data_cmd.data_app.add_typer(mes_history_cmd.history_app)
-data_cmd.data_app.add_typer(vendor_check_cmd.vendor_check_app)
-data_cmd.data_app.add_typer(sharadar_cmd.sharadar_app, name="sharadar")
-backtest_cmd.backtest_app.add_typer(portfolio_cmd.portfolio_app)
-app.add_typer(deployment_cmd.deployment_app, name="deployment")
-app.add_typer(model_cmd.model_app, name="model")
 # futures_research_cmd (idea ledger, screen calibration, sources) keeps its `algua futures` paths.
 futures_cmd.futures_app.add_typer(futures_research_cmd.research_app)
 app.add_typer(futures_cmd.futures_app, name="futures")

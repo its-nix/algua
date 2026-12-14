@@ -58,9 +58,3 @@ def test_missing_anchor_and_unscoped_line_fail_closed(tmp_path):
     with pytest.raises(SignatureError):
         verify_signature(_anchor(tmp_path, pub, scoped=False), "p", b"sig")
 
-
-def test_live_gate_re_exports_the_same_objects():
-    from algua.registry import live_gate
-
-    assert live_gate.SignatureError is SignatureError
-    assert live_gate.verify_signature is verify_signature

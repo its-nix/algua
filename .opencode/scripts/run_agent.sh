@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
-# THE AGENT-RUNTIME SEAM. The futures, leap and forage drivers call
+# THE AGENT-RUNTIME SEAM. The futures idea driver calls
 # this and nothing else; runtime invocation stays here and model defaults live in opencode.json.
 #
 # Usage:
-#   run_agent.sh --mode leap|forage|futures|chooser --workdir DIR --prompt-file FILE
+#   run_agent.sh --mode futures --workdir DIR --prompt-file FILE
 #                [--model PROVIDER/MODEL] [--variant high|max|minimal] [--timeout DUR]
 #                [--log FILE] [--dry-run]
 #
@@ -56,9 +56,9 @@ while [ $# -gt 0 ]; do
 done
 
 case "$MODE" in
-  leap|forage|futures|chooser) ;;
+  futures) ;;
   "") die "--mode is required" ;;
-  *)  die "unknown --mode: $MODE (expected leap|forage|futures|chooser)" ;;
+  *)  die "unknown --mode: $MODE (expected futures)" ;;
 esac
 [ -n "$WORKDIR" ] || die "--workdir is required"
 [ -d "$WORKDIR" ] || die "--workdir does not exist: $WORKDIR"
@@ -79,14 +79,8 @@ fi
 # HERMETIC CONFIG. The user's global opencode config injects plugins, ~90 skills and a global
 # AGENTS.md into every run. A cheap model does not need three `brainstorming` skills competing for
 # its attention, and an unattended loop must not change behaviour because a human edited their
-# personal config. Legacy loops retain XDG_DATA_HOME for their native login store;
-# the output-only chooser routes session writes separately and reads that store in memory.
+# personal config. XDG_DATA_HOME stays the native login store.
 XDG_DIR="${REPO_ROOT}/.opencode/xdg"
-if [ "$MODE" = "chooser" ]; then
-  # Disposable caller-owned output directory; never load project or personal agent definitions.
-  XDG_DIR="${WORKDIR}/config"
-  cd "$WORKDIR" || exit 3
-fi
 mkdir -p "${XDG_DIR}/opencode"
 
 ENVV=(
@@ -97,34 +91,13 @@ ENVV=(
   "OPENCODE_DISABLE_EXTERNAL_SKILLS=1"
   "OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1"
 )
-if [ "$MODE" = "chooser" ]; then
-  ENVV+=("OPENCODE_CONFIG=${REPO_ROOT}/.opencode/opencode.json"
-         "OPENCODE_CONFIG_CONTENT={}"
-         'OPENCODE_PERMISSION={"*":"deny"}'
-         "OPENCODE_DISABLE_AUTOCOMPACT=1"
-         "XDG_DATA_HOME=${WORKDIR}/data"
-         "XDG_CACHE_HOME=${WORKDIR}/cache" "XDG_STATE_HOME=${WORKDIR}/state")
-fi
-# Forage is the only loop that may reach the web, and it does so through opencode's search tool.
-[ "$MODE" = "forage" ] && ENVV+=("OPENCODE_ENABLE_EXA=1")
-
 CMD=(opencode run --pure --agent "$MODE" --dir "$WORKDIR")
 [ -n "$MODEL" ]   && CMD+=(-m "$MODEL")
 [ -n "$VARIANT" ] && CMD+=(--variant "$VARIANT")
 CMD+=(--print-logs --log-level INFO)
-[ "$MODE" = "chooser" ] && CMD+=(--format json --title "Constrained campaign choice")
-if [ "$MODE" = "chooser" ]; then
-  # Attachments pass through the runtime reader's 2000-char line / 50-KiB page limits. A bounded
-  # JSON menu can still lose its identity and evidence there. Deliver the chooser's <=96-KiB
-  # prompt literally, below Linux's 128-KiB single-argument limit, without shell evaluation.
-  [ "$(wc -c < "$PROMPT_FILE")" -le 98304 ] || die "chooser prompt exceeds 96 KiB argument bound"
-  CHOOSER_PROMPT="$(cat "$PROMPT_FILE")" || die "cannot read chooser prompt"
-  CMD+=(-- "$CHOOSER_PROMPT")
-else
-  # Large leap/forage prompts keep file delivery to avoid Linux's argument limit.
-  # --file is an array flag: the message must precede it or it becomes a second filename.
-  CMD+=("Follow the instructions in the attached file." -f "$PROMPT_FILE")
-fi
+# The prompt goes as a file to avoid Linux's argument limit.
+# --file is an array flag: the message must precede it or it becomes a second filename.
+CMD+=("Follow the instructions in the attached file." -f "$PROMPT_FILE")
 
 # Optional kernel write boundary: bwrap limits writable paths to the worktree and runtime state.
 # auto selects none when bwrap is unavailable. No mode here isolates network access or hides all
@@ -157,7 +130,7 @@ if [ "$SANDBOX" = "bwrap" ]; then
     [ -n "$_dir" ] && [ -d "$_dir" ] && WRAP+=(--tmpfs "$_dir")
   done
   # Agents never call Drive (spec 2026-11-12 §5): hide the owner's refresh token from the agent,
-  # which runs model-written code and, for forage, reads untrusted web pages.
+  # which runs model-written code.
   if [ -n "${ALGUA_DRIVE_CREDENTIALS:-}" ] && [ -e "${ALGUA_DRIVE_CREDENTIALS}" ]; then
     WRAP+=(--ro-bind /dev/null "${ALGUA_DRIVE_CREDENTIALS}")
   fi
@@ -181,29 +154,6 @@ command -v opencode >/dev/null 2>&1 || { echo "run_agent.sh: opencode is not on 
 
 LOGFILE="${LOGFILE:-${WORKDIR}/agent.log}"
 LOGS=("$LOGFILE")
-[ "$MODE" = "chooser" ] && LOGS+=("${LOGFILE}.stderr")
-if [ "$MODE" = "chooser" ]; then
-  # Inspect the actual installed runtime. A missing agent or exposed tool stops BEFORE spending.
-  timeout 15s env "${ENVV[@]}" opencode debug agent chooser --pure \
-    >"${WORKDIR}/effective-agent.json" 2>"${WORKDIR}/effective-agent.stderr" || exit 3
-  "${REPO_ROOT}/.venv/bin/python" - "${WORKDIR}/effective-agent.json" <<'PYCONFIG' || exit 3
-import json, sys
-agent = json.load(open(sys.argv[1]))
-if agent.get("name") != "chooser" or agent.get("mode") != "primary" or agent.get("steps") != 1:
-    raise ValueError("output-only agent unavailable")
-if not agent.get("tools") or any(v is not False for v in agent["tools"].values()):
-    raise ValueError("tool exposed")
-if not any(r == {"permission": "*", "pattern": "*", "action": "deny"}
-           for r in agent.get("permission", [])):
-    raise ValueError("deny-all permission missing")
-PYCONFIG
-  # Reuse the native login store in memory. Runtime session/cache/refresh writes stay disposable;
-  # never put credential contents in argv, printed ENVV, logs or a copied configuration file.
-  native_auth="${XDG_DATA_HOME:-${HOME}/.local/share}/opencode/auth.json"
-  if [ -z "${OPENCODE_AUTH_CONTENT:-}" ] && [ -f "$native_auth" ]; then
-    export OPENCODE_AUTH_CONTENT="$(cat "$native_auth")"
-  fi
-fi
 
 # Terminal provider failures. These never resolve by waiting, so the watchdog below kills the run
 # the moment one appears rather than letting it burn the whole --timeout doing nothing. They cover
@@ -212,19 +162,14 @@ fi
 FATAL_RE='Monthly usage limit reached|usage limit|quota exceeded|Token refresh failed|AI_RetryError|insufficient_quota|401 Unauthorized|is not supported when using Codex with a ChatGPT account|RESOURCE_EXHAUSTED|402 Payment Required|[Ii]nsufficient (credits|balance)'
 
 # A provider REJECTION the runtime reports without failing. On 2026-10-16 the subscription stopped
-# serving the forage model: opencode logged a primary-agent `stream error ... AI_APICallError: Bad
+# serving one loop's model: opencode logged a primary-agent `stream error ... AI_APICallError: Bad
 # Request` and still exited 0 within a second -- before the watchdog's first poll, and with rc 0 so
-# the rc-gated check below never looked. Forage then ran clean and empty for 3 days and starved the
-# idea pool. Anchored to opencode's own ERROR line for the PRIMARY stream (small=false; the title
+# the rc-gated check below never looked. The loop then ran clean and empty for 3 days. Anchored to opencode's own ERROR line for the PRIMARY stream (small=false; the title
 # agent's small=true errors are not fatal) and to non-retryable 4xx text, so a retried 5xx that
 # recovers cannot flip a good run.
 REJECT_RE='level=ERROR .*message="stream error" .*small=false .*AI_APICallError: (Bad Request|Unauthorized|Forbidden|Not Found)'
 
-if [ "$MODE" = "chooser" ]; then
-  "${FULL[@]}" >"$LOGFILE" 2>"${LOGFILE}.stderr" &
-else
-  "${FULL[@]}" >"$LOGFILE" 2>&1 &
-fi
+"${FULL[@]}" >"$LOGFILE" 2>&1 &
 AGENT_PID=$!
 
 (
@@ -252,22 +197,6 @@ fi
 if [ "$rc" -eq 0 ] && grep -qE "$REJECT_RE" "${LOGS[@]}" 2>/dev/null; then
   echo "run_agent.sh: the provider rejected the primary agent's request but the runtime exited 0; reporting failure" >>"$LOGFILE"
   rc=3
-fi
-if [ "$MODE" = "chooser" ] && [ "$rc" -eq 0 ]; then
-  session_id="$("${REPO_ROOT}/.venv/bin/python" - "$LOGFILE" <<'PYSESSION'
-import json, re, sys
-rows = [json.loads(line) for line in open(sys.argv[1])]
-sessions = {r["sessionID"] for r in rows}
-if len(sessions) != 1:
-    raise ValueError("missing or mixed chooser sessions")
-session = sessions.pop()
-if not isinstance(session, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,200}", session):
-    raise ValueError("invalid chooser session")
-print(session)
-PYSESSION
-)" || exit 3
-  timeout 15s env "${ENVV[@]}" opencode export --pure --sanitize "$session_id" \
-    >"${WORKDIR}/session.json" 2>"${WORKDIR}/session.stderr" || exit 3
 fi
 cat "$LOGFILE"
 exit "$rc"

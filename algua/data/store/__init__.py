@@ -1,7 +1,6 @@
 """Filesystem-backed point-in-time data manifest, carved by dataset (spec §6 item 1).
 
-Each dataset's ingest/read logic lives in its own module (bars.py, bars_streamed.py,
-universe.py, delistings.py, fundamentals.py, news.py); DataStore composes them via
+Bar ingest/read logic lives in bars.py and bars_streamed.py; DataStore composes them via
 mixins and keeps only the truly dataset-agnostic methods (ingest_file, staging/
 manifest/verifier delegation, summary) directly on itself.
 """
@@ -18,8 +17,6 @@ from algua.data.manifest import SnapshotManifest
 from algua.data.models import Dataset, Kind, SnapshotRecord
 from algua.data.staging import SnapshotStagingLease
 from algua.data.store.bars_streamed import BarsStreamedStoreMixin
-from algua.data.store.delistings import DelistingsStoreMixin
-from algua.data.store.fundamentals import FundamentalsStoreMixin
 from algua.data.store.identity import (
     SnapshotNotFound,
     build_metadata,
@@ -29,19 +26,11 @@ from algua.data.store.identity import (
 from algua.data.store.identity import (
     normalize_symbols as normalize_symbols,
 )
-from algua.data.store.news import NewsStoreMixin
-from algua.data.store.universe import UniverseStoreMixin
 from algua.data.verify import SnapshotVerifier
 from algua.primitives.atomic_io import fsync_file, fsync_parents
 
 
-class DataStore(
-    BarsStreamedStoreMixin,
-    UniverseStoreMixin,
-    DelistingsStoreMixin,
-    FundamentalsStoreMixin,
-    NewsStoreMixin,
-):
+class DataStore(BarsStreamedStoreMixin):
     """Filesystem-backed point-in-time data manifest.
 
     This first phase-2 slice records immutable local data snapshots. Provider-backed

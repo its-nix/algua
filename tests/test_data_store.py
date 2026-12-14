@@ -1,4 +1,3 @@
-from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -166,23 +165,6 @@ def test_ingest_bars_rejects_frames_outside_bar_schema(tmp_path):
     assert store.list_snapshots() == []
 
 
-def test_ingest_universe_writes_point_in_time_membership(tmp_path):
-    store = DataStore(tmp_path / "data")
-
-    rec = store.ingest_universe(
-        universe="core",
-        symbols=["msft", "AAPL", "AAPL"],
-        effective_date="2026-01-02",
-        as_of="2026-01-03T00:00:00+00:00",
-        source="manual",
-    )
-
-    assert rec.dataset == "universes"
-    assert rec.kind == "universe"
-    assert rec.symbols == ("AAPL", "MSFT")
-    assert rec.row_count == 2
-    saved = pd.read_parquet(tmp_path / "data" / rec.data_path)
-    assert list(saved["symbol"]) == ["AAPL", "MSFT"]
 
 
 def test_summary_groups_snapshots_by_dataset(tmp_path):
@@ -412,90 +394,22 @@ def test_dataset_kind_constants_match_records(tmp_path):
     from algua.data.models import Dataset, Kind
 
     store = DataStore(tmp_path / "data")
-    rec = store.ingest_universe(
-        universe="core", symbols=["AAPL"], effective_date="2026-01-02",
-        as_of="2026-01-03T00:00:00+00:00", source="manual",
+    src = tmp_path / "input.csv"
+    src.write_text("a\n1\n")
+    rec = store.ingest_file(
+        dataset=Dataset.MES_HISTORY_INPUT, provider="local", symbols=["MES"], start="2026-01-02",
+        end="2026-01-02", as_of="2026-01-03T00:00:00+00:00", source="manual", file_path=src,
     )
-    assert rec.dataset == Dataset.UNIVERSES.value
-    assert rec.kind == Kind.UNIVERSE.value
+    assert rec.dataset == Dataset.MES_HISTORY_INPUT.value
+    assert rec.kind == Kind.FILE.value
 
 
-def test_read_universe_builds_sorted_effective_dated_timeline(tmp_path):
-    # #7: a time-varying universe = multiple snapshots sharing the NAME, one per effective_date.
-    # read_universe returns them as an effective-date-sorted timeline of UniverseSnapshots.
-    from algua.data.models import UniverseSnapshot
-
-    store = DataStore(tmp_path / "data")
-    store.ingest_universe(
-        universe="core", symbols=["AAPL", "MSFT"], effective_date="2026-03-01",
-        as_of="2026-03-02T00:00:00+00:00", source="manual",
-    )
-    store.ingest_universe(
-        universe="core", symbols=["AAPL"], effective_date="2026-01-01",
-        as_of="2026-01-02T00:00:00+00:00", source="manual",
-    )
-    # A different universe name must not bleed into `core`.
-    store.ingest_universe(
-        universe="other", symbols=["TSLA"], effective_date="2026-01-01",
-        as_of="2026-01-02T00:00:00+00:00", source="manual",
-    )
-
-    timeline = store.read_universe("core")
-
-    assert all(isinstance(s, UniverseSnapshot) for s in timeline)
-    assert [s.effective_date for s in timeline] == [date(2026, 1, 1), date(2026, 3, 1)]
-    assert timeline[0].symbols == frozenset({"AAPL"})
-    assert timeline[1].symbols == frozenset({"AAPL", "MSFT"})
 
 
-def test_read_universe_empty_for_unknown_name(tmp_path):
-    store = DataStore(tmp_path / "data")
-    store.ingest_universe(
-        universe="core", symbols=["AAPL"], effective_date="2026-01-01",
-        as_of="2026-01-02T00:00:00+00:00", source="manual",
-    )
-    assert store.read_universe("nonexistent") == []
 
 
-def test_read_universe_rejects_ambiguous_duplicate_effective_date(tmp_path):
-    # Two snapshots for the SAME name + SAME effective_date but DIFFERENT membership =>
-    # the as-of-date answer is ambiguous; refuse rather than silently pick one. Since ingest is
-    # now unconditionally immutable (#263), this conflicting pair can only arise from a legacy /
-    # hand-edited manifest, so we seed it via the low-level _ingest_parquet (bypassing the guard)
-    # to prove read_universe still fails closed as defense in depth.
-    from algua.data.models import Kind
-    from algua.data.store.identity import build_metadata
-    store = DataStore(tmp_path / "data")
-    store.ingest_universe(
-        universe="core", symbols=["AAPL"], effective_date="2026-01-01",
-        as_of="2026-01-02T00:00:00+00:00", source="manual",
-    )
-    meta = build_metadata(
-        dataset=Dataset.UNIVERSES, provider="local", symbols=["MSFT"],
-        start="2026-01-01", end="2026-01-01", as_of="2026-01-03T00:00:00+00:00",
-        source="manual", kind=Kind.UNIVERSE, universe="core",
-    )
-    frame = pd.DataFrame({"effective_date": "2026-01-01", "universe": "core", "symbol": ["MSFT"]})
-    store._ingest_parquet(metadata=meta, frame=frame, filename="universe.parquet")
-    with pytest.raises(ValueError, match="ambiguous"):
-        store.read_universe("core")
 
 
-def test_read_universe_allows_identical_duplicate_effective_date(tmp_path):
-    # Same effective_date with IDENTICAL membership is not ambiguous (idempotent re-ingest of
-    # the exact same parquet dedups to one snapshot anyway; even if two records exist they agree).
-    store = DataStore(tmp_path / "data")
-    store.ingest_universe(
-        universe="core", symbols=["AAPL", "MSFT"], effective_date="2026-01-01",
-        as_of="2026-01-02T00:00:00+00:00", source="manual",
-    )
-    store.ingest_universe(
-        universe="core", symbols=["MSFT", "AAPL"], effective_date="2026-01-01",
-        as_of="2026-01-09T00:00:00+00:00", source="manual",
-    )
-    timeline = store.read_universe("core")
-    assert [s.effective_date for s in timeline] == [date(2026, 1, 1)]
-    assert timeline[0].symbols == frozenset({"AAPL", "MSFT"})
 
 
 def test_manifest_tolerates_torn_trailing_line(tmp_path):
