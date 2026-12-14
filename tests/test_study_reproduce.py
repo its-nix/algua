@@ -36,3 +36,28 @@ def test_past_tests_reproduce_on_the_shared_layer(tmp_path):
 def test_a_nan_result_never_counts_as_reproduced():
     moved = compare({"t": float("nan")}, [(("t",), 1.0, 0.0005)])
     assert len(moved) == 1
+
+
+def test_a_failing_or_broken_study_fails_the_check_and_the_command(monkeypatch, tmp_path, capsys):
+    import json
+
+    from algua.cli.main import main
+    from algua.studies import reproduce
+
+    def moved(raw, cache):
+        return {"results": {"t": 2.0}, "data": {}}
+
+    def broken(raw, cache):
+        raise FileNotFoundError("no ZN exports")
+
+    monkeypatch.setattr(reproduce, "STUDIES", {
+        "moved": (moved, [(("results", "t"), 1.0, 0.0005)]),
+        "broken": (broken, [(("results", "t"), 1.0, 0.0005)])})
+    out = reproduce.check(tmp_path)
+    assert not out["reproduces"]
+    assert out["studies"]["broken"]["error"] == "FileNotFoundError: no ZN exports"
+    assert out["studies"]["moved"]["moved"][0]["now"] == 2.0
+    with pytest.raises(SystemExit) as exit_info:
+        main(["study", "reproduce", "--raw-dir", str(tmp_path)])
+    assert exit_info.value.code == 1
+    assert json.loads(capsys.readouterr().out)["code"] == "not_reproduced"

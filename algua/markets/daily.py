@@ -1,11 +1,14 @@
 """Daily front-contract sessions and the multi-market daily panel, from the shared reader.
 
-A session runs 17:00 -> 16:00 Chicago time and is labelled by its end date; its bar is the first
+A session runs 17:00 -> 16:00 Chicago time and is labelled by its end date (a bar between 16:00
+and 17:00, such as a late print, belongs to the session that just ended). Its bar is the first
 open, high, low, last close and total volume of each contract. The front contract is the one with
 the most session volume. Returns stay inside one contract: the front's close over its own close on
 the previous front session. When the front changed and the new contract has no close on that
 session (``v.0`` shows one contract a day), the day's return is its open-to-close move, so the gap
-on roll days is lost; ``roll`` marks the day. Prices form a ratio-adjusted index from those returns.
+on roll days is lost. ``roll`` marks a change of contract and ``roll_gap`` marks such an
+open-to-close day: its return was not tradable from the prior close, so a new study must not treat
+it as one. Prices form a ratio-adjusted index from those returns.
 
 ``panel`` joins markets on the union of sessions; a holiday carries the last close forward for at
 most ``FILL_LIMIT`` sessions. The S&P column is ES before 2019-05-06, then MES. Reads stop at the
@@ -21,7 +24,7 @@ from algua.markets.minutes import Minutes, read
 from algua.markets.specs import CT, MES_START, SEALED
 
 FILL_LIMIT = 5
-FIELDS = ("open", "high", "low", "close", "volume", "roll")
+FIELDS = ("open", "high", "low", "close", "volume", "roll", "roll_gap")
 
 
 def contract_sessions(minutes: Minutes) -> pd.DataFrame:
@@ -51,6 +54,8 @@ def front_sessions(rows: pd.DataFrame) -> pd.DataFrame:
                      index=front.index, dtype=float)
     ret = (front["close"] / prev - 1).where(prev.notna(), front["close"] / front["open"] - 1)
     ret.iloc[0] = 0.0
+    gap = prev.isna()
+    gap.iloc[0] = False
     roll = front["instrument_id"].ne(front["instrument_id"].shift(1))
     roll.iloc[0] = False
     level = (1 + ret).cumprod() * front["close"].iloc[0]
@@ -58,7 +63,7 @@ def front_sessions(rows: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame({
         "open": front["open"] * scale, "high": front["high"] * scale,
         "low": front["low"] * scale, "close": level, "volume": front["volume"],
-        "ret": ret, "roll": roll,
+        "ret": ret, "roll": roll, "roll_gap": gap,
     })
 
 
@@ -94,7 +99,8 @@ def panel(raw: Path, roots: tuple[str, ...], through: date = SEALED, cache: Path
         out[f] = out[f].fillna(close)
     out["close"] = close
     out["volume"] = out["volume"].fillna(0.0)
-    out["roll"] = out["roll"].astype("boolean").fillna(False).astype(bool)
+    for flag in ("roll", "roll_gap"):
+        out[flag] = out[flag].astype("boolean").fillna(False).astype(bool)
     for frame in out.values():
         frame.index = frame.index.tz_localize("UTC")
         frame.index.name = "ts"

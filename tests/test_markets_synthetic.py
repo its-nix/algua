@@ -165,3 +165,11 @@ def test_best_days_removed_is_undefined_for_a_short_series():
     d = Daily.of([date(2020, 1, k) for k in range(1, 12)], np.linspace(-1, 1, 11) / 100,
                  np.zeros(11), np.ones(11, bool))
     assert summary(d)["best_days_removed_t"] is None
+
+
+def test_a_roll_day_without_a_prior_close_is_marked_as_a_gap(tmp_path):
+    _csv(tmp_path / "markets-raw/CL/CL.v.0_ohlcv-1m_2020-01-01_2021-01-01.csv", [
+        _bar(_ct(date(2020, 3, 2), 10), 1, 50.0), _bar(_ct(date(2020, 3, 3), 10), 2, 52.0)])
+    frames, _ = daily.panel(tmp_path, ("CL",))
+    assert frames["roll"]["CL"].tolist() == [False, True]
+    assert frames["roll_gap"]["CL"].tolist() == [False, True]

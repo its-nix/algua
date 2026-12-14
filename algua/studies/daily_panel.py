@@ -17,9 +17,12 @@ from algua.markets import daily
 ROOTS = ("ES", "GC", "CL", "NG", "6E", "6J", "ZN", "HG")
 
 
+LAB_FIELDS = ("open", "high", "low", "close", "volume", "roll")  # what the lab stored
+
+
 def content_hash(frames: dict[str, pd.DataFrame]) -> str:
     """SHA-256 of the panel as the lab stores it: ``field|market`` columns, sorted, as floats."""
-    wide = pd.concat({k: v.astype(float) for k, v in frames.items()}, axis=1)
+    wide = pd.concat({k: frames[k].astype(float) for k in LAB_FIELDS}, axis=1)
     wide.columns = [f"{f}|{m}" for f, m in wide.columns]
     wide = wide[sorted(wide.columns)]
     h = hashlib.sha256()

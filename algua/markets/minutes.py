@@ -50,7 +50,10 @@ def cutoff(through: date) -> pd.Timestamp:
 
 def file_start(path: Path) -> date:
     """``<prefix>_<start>_<end>.csv`` (Databento's export names)."""
-    return date.fromisoformat(path.stem.split("_")[-2])
+    try:
+        return date.fromisoformat(path.stem.split("_")[-2])
+    except (IndexError, ValueError):
+        raise ValueError(f"{path.name}: expected <prefix>_<start>_<end>.csv") from None
 
 
 def source_files(raw: Path, data: str, through: date) -> list[Path]:

@@ -29,7 +29,17 @@ def reproduce(
     raw_dir: Path = _RAW,
     only: list[str] = typer.Option(None, "--only", help="Study name (repeatable)."),
 ) -> None:
-    """Rerun past tests on the shared layer and list every recorded number that moved."""
+    """Rerun past tests on the shared layer and list every recorded number that moved.
+
+    Exits non-zero, with ``ok: false`` and code ``not_reproduced``, when any number moved or a
+    study failed to run.
+    """
     from algua.studies.reproduce import check
 
-    emit(ok(check(raw_dir, _cache(), only)))
+    result = check(raw_dir, _cache(), only)
+    if result["reproduces"]:
+        emit(ok(result))
+        return
+    emit({"ok": False, "error": "a past result did not reproduce", "code": "not_reproduced",
+          "retryable": False, **result})
+    raise typer.Exit(code=1)

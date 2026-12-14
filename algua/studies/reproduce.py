@@ -145,8 +145,14 @@ def check(raw: Path, cache: Path | None = None, only: list[str] | None = None) -
     for name, (run, expected) in STUDIES.items():
         if only and name not in only:
             continue
-        result = run(raw, cache)
+        try:
+            result = run(raw, cache)
+        except Exception as exc:  # noqa: BLE001 - one broken study must not hide the others
+            out[name] = {"reproduces": False, "checked": len(expected), "moved": [],
+                         "error": f"{type(exc).__name__}: {exc}"}
+            continue
         moved = compare(result, expected)
+        result_hash = None
         if name == "daily_panel":
             same = result["results"]["content_hash"] == PANEL_HASH
             if result["results"]["platform"] == PANEL_PLATFORM and not same:
@@ -157,6 +163,7 @@ def check(raw: Path, cache: Path | None = None, only: list[str] | None = None) -
                 else "not comparable on this platform")
         out[name] = {"reproduces": not moved, "checked": len(expected), "moved": moved,
                      "data": result["data"]}
-        if name == "daily_panel":
+        if result_hash is not None:
             out[name]["content_hash"] = result_hash
-    return {"reproduces": all(v["reproduces"] for v in out.values()), "studies": out}
+    return {"reproduces": bool(out) and all(v["reproduces"] for v in out.values()),
+            "studies": out}
