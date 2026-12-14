@@ -721,7 +721,7 @@ before, and that hurt results.
   stop-and-target strategy; paper observer for all holdout passers.
 - **Week 3:** the four safety tests, then paper trading.
 
-**Build rules:** the stock lane may break; the empty research registry may be reset after archiving.
+**Build rules:** the stock lane was deleted on 2026-12-14 (§20).
 Small runnable slices with focused checks; agent review; parallelize what is parallelizable against
 frozen shared interfaces, with planned integration. Keep sandboxing, reconciliation and recovery in the
 first slice. Kept from today: the JSON CLI contract, SSH signing, the `t → t+1` rule, and the recovery
@@ -803,7 +803,7 @@ Agents will meet these in old docs, code and history. They are **replaced**:
    +1 tick each way.
 10. Stage derived from evidence rather than stored.
 11. Owner one-tap merge approval only for the executor boundary, risk limits and signer anchors.
-12. Stock lane frozen and allowed to break; empty registry may be reset after archiving.
+12. Stock lane frozen and allowed to break (done: deleted 2026-12-14, §20).
 13. SSH signing first; passkey later.
 14. Version 1: one slot, fixed stop and target; a second slot, trailing stops and sizes above 1 contract
     are deferred.
