@@ -15,7 +15,7 @@ from datetime import datetime
 from hashlib import sha256
 
 from algua.observability import get_logger
-from algua.observability.alerts import _default_runner, emit_alert  # noqa: F401 - re-export
+from algua.observability.alerts import emit_alert  # noqa: F401 - re-export
 from algua.operator.loop_health import _digest_stamp
 from algua.operator.research_cycle_results import completed_research_execution
 
