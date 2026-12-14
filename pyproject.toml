@@ -126,6 +126,26 @@ source_modules = ["algua.calendar", "algua.data"]
 forbidden_modules = ["algua.cli", "algua.futures", "algua.lab"]
 
 [[tool.importlinter.contracts]]
+name = "the data layer and scorer are leaves (no research package, config or cli)"
+type = "forbidden"
+source_modules = ["algua.markets", "algua.scoring"]
+forbidden_modules = [
+    "algua.cli", "algua.config", "algua.data", "algua.futures", "algua.lab", "algua.studies",
+]
+
+[[tool.importlinter.contracts]]
+name = "the scorer reads no data"
+type = "forbidden"
+source_modules = ["algua.scoring.score"]
+forbidden_modules = ["algua.markets.minutes", "algua.markets.views"]
+
+[[tool.importlinter.contracts]]
+name = "studies never import the cli or the old research packages"
+type = "forbidden"
+source_modules = ["algua.studies"]
+forbidden_modules = ["algua.cli", "algua.futures", "algua.lab", "algua.data"]
+
+[[tool.importlinter.contracts]]
 name = "futures and lab never import the cli"
 type = "forbidden"
 source_modules = ["algua.futures", "algua.lab"]
@@ -140,4 +160,5 @@ modules = [
     "algua.cli.futures_research_cmd",
     "algua.cli.lab_cmd",
     "algua.cli.mes_history_cmd",
+    "algua.cli.study_cmd",
 ]

@@ -23,7 +23,8 @@ that needs to weaken one is the owner's decision: stop and ask.
 
 1. **No look-ahead.** A decision sees only data that existed at that moment and acts on the next
    bar, never the bar it was computed on. Loaders serve data up to the decision time only
-   (`algua/futures/prices.py::read_decision_bars`, `algua/data/serve.py`).
+   (`algua/futures/prices.py::read_decision_bars`, `algua/data/serve.py`); the shared layer's views
+   keep the actual contract, so a return never crosses a roll (`algua/markets/views.py`).
 2. **Data that cannot change silently.** Data snapshots are immutable and content-hashed
    (`algua/data/store`, `uv run algua data verify`), and results record the snapshot they used.
 3. **A sealed exam, used once.** The sealed years (futures from 2024-11-26, lab from 2024-12-01)
@@ -68,6 +69,7 @@ uv run algua data import-mes-history ...       # import a local Databento MES fi
 uv run algua futures --help                    # idea ledger, screen, faithful tests, desk smoke
 uv run algua futures holdout-summary           # aggregate exam counts (never the records)
 uv run algua lab run | report | judge          # cross-asset research lab
+uv run algua study reproduce --raw-dir <root>  # past results on the shared data layer and scorer
 ```
 
 ## Checks
