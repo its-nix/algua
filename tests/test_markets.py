@@ -131,3 +131,10 @@ def test_a_damaged_cache_file_is_rebuilt_from_the_raw_file(tmp_path):
     assert list(read(tmp_path, "ZN", cache=cache).frame["close"]) == [100.0]
     pd.DataFrame({"ts": [1], "close": [2.0]}).to_parquet(cached)  # wrong columns
     assert list(read(tmp_path, "ZN", cache=cache).frame["close"]) == [100.0]
+
+
+def test_read_with_no_file_before_the_cutoff_is_an_error(tmp_path):
+    folder = tmp_path / "markets-raw" / "ZN"
+    _write(folder, date(2020, 1, 1), date(2021, 1, 1), [(_utc(2020, 3, 2, 15), 1, 100.0, 5)])
+    with pytest.raises(ValueError, match="no ZN file starts before"):
+        read(tmp_path, "ZN", date(2019, 6, 1))

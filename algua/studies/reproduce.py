@@ -123,7 +123,7 @@ def compare(result: dict[str, Any], expected: Expected) -> list[dict[str, Any]]:
     moved = []
     for path, want, tol in expected:
         got = _get(result, path)
-        if got is None or abs(float(got) - want) > tol + 1e-9:
+        if got is None or not abs(float(got) - want) <= tol + 1e-9:  # NaN never matches
             moved.append({"value": "/".join(path), "recorded": want, "now": got})
     return moved
 

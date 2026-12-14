@@ -122,7 +122,8 @@ def read(raw: Path, data: str, through: date = SEALED, cache: Path | None = None
                 cached.parent.mkdir(parents=True, exist_ok=True)
                 _write(cached, frame)
         frames.append(frame[frame["ts"] < end])
-    frame = (pd.concat(frames, ignore_index=True) if frames
-             else pd.DataFrame(columns=["ts", *COLUMNS]))
+    if not frames:
+        raise ValueError(f"no {data} file starts before {through}")
+    frame = pd.concat(frames, ignore_index=True)
     frame = frame.sort_values(["ts", "instrument_id"], kind="stable").reset_index(drop=True)
     return Minutes(data, frame, tuple(files), through)

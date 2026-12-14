@@ -49,7 +49,12 @@ def front_expiry(day: date) -> date:
 
 
 def label(frame: pd.DataFrame) -> dict[int, date]:
-    """Expiry of each contract, from the median UTC date it traded (one contract per expiry)."""
+    """Expiry of each contract, from the median UTC date it traded (one contract per expiry).
+
+    This holds for exports that carry each contract only around its front period (``v.0`` runs
+    and the MES per-contract files). A contract cut short by an early cutoff can land on the
+    previous expiry; that raises "two contracts map to one expiry" rather than mislabel quietly.
+    """
     if frame.empty:
         return {}
     days = frame["ts"].dt.date

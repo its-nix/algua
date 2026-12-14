@@ -113,3 +113,9 @@ def test_reproduce_rejects_an_unknown_study_name(tmp_path, capsys):
     assert exit_info.value.code != 0
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] is False and "unknown study typo" in out["error"]
+
+
+def test_label_raises_when_two_contracts_land_on_one_expiry():
+    ts = pd.to_datetime(["2015-01-05", "2015-02-02", "2015-02-03", "2015-02-04"], utc=True)
+    with pytest.raises(ValueError, match="two contracts"):
+        rolls.label(pd.DataFrame({"ts": ts, "instrument_id": [7, 7, 8, 8]}))

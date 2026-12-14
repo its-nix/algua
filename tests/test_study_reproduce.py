@@ -31,3 +31,8 @@ def test_every_study_records_what_it_checks():
 def test_past_tests_reproduce_on_the_shared_layer(tmp_path):
     out = check(Path(os.environ["ALGUA_RAW_DIR"]), tmp_path)
     assert out["reproduces"], out
+
+
+def test_a_nan_result_never_counts_as_reproduced():
+    moved = compare({"t": float("nan")}, [(("t",), 1.0, 0.0005)])
+    assert len(moved) == 1
