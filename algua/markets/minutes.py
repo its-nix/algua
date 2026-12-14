@@ -30,7 +30,7 @@ COLUMNS = ["instrument_id", "open", "high", "low", "close", "volume"]
 _PARSER = "1"  # bump when _parse changes; COLUMNS is part of the cache key too
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class Minutes:
     data: str
     frame: pd.DataFrame  # ts (UTC), instrument_id, open, high, low, close, volume; by ts

@@ -39,7 +39,10 @@ Two facts the old loaders encoded implicitly had to be made explicit before the 
 
 ## Limitations
 
-- The panel hash is over raw float bytes, so it holds for the library versions of this run
+- The momentum diagnostic enters at the same print its signal uses and picks the front contract
+  with volume through the close, as the original did; new studies must act on the next bar.
+- The panel hash is over raw float bytes and nanosecond timestamps, so it holds for the library
+  versions of this run
   (pandas 2.3.3, numpy 2.4.6, pyarrow 23.0.1, Python 3.12.12 on Darwin arm64); another platform may need its own recorded hash even with identical data.
 - `views.previous` is a contract's previous day *with a price*, which can be weeks back if a
   contract stops and restarts. The reproduced studies take it as the original tests did, without a

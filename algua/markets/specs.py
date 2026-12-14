@@ -77,6 +77,7 @@ FOLDERS = {
 
 
 # File names: Databento's continuous OHLCV-1m exports, except MES, exported one file per contract.
+# MES names carry a one-digit year (MESH0 = March 2020); the file's start date disambiguates.
 PATTERNS = {"MES": "MES[HMUZ][0-9]_*.csv"}
 
 

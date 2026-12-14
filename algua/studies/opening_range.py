@@ -124,7 +124,7 @@ def report(sessions: dict[date, np.ndarray], spec: Spec, window: Window = RESEAR
         out[part]["mean_r"] = round(float(rr.mean()), 3) if len(rr) else None
         out[part]["win_rate"] = round(float((rr > 0).mean()), 3) if len(rr) else None
         sd = net.std(ddof=1) if len(net) > 1 else 0.0
-        out[part]["sharpe"] = round(float(net.mean() / sd * sqrt(252)), 3) if sd > 0 else 0.0
+        out[part]["sharpe"] = round(float(net.mean() / sd * sqrt(252)), 3) if sd > 0 else None
     train = [i for i, x in enumerate(days) if window.train_start <= x < window.validation_start]
     eligible = np.asarray([trade(x) is not None for x in bars], bool)
     tdays, tbars = [days[i] for i in train], [bars[i] for i in train]

@@ -1,4 +1,8 @@
-"""Studies on the shared data layer and scorer, and the check that they reproduce past tests."""
+"""The check that past tests reproduce on the shared data layer and scorer.
+
+Only reproductions of already-ledgered tests run here. A new study gets a command once the single
+trial ledger exists, so every new result is counted (AGENTS.md rule 4).
+"""
 
 from pathlib import Path
 
@@ -30,13 +34,3 @@ def reproduce(
 
     emit(ok(check(raw_dir, _cache(), only)))
 
-
-@study_app.command("run")
-@json_errors
-def run(name: str, raw_dir: Path = _RAW) -> None:
-    """Run one study (train/validation only; the sealed years are never read)."""
-    from algua.studies.reproduce import STUDIES
-
-    if name not in STUDIES:
-        raise ValueError(f"unknown study {name!r}; known: {', '.join(STUDIES)}")
-    emit(ok(STUDIES[name][0](raw_dir, _cache())))

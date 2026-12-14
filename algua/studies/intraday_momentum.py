@@ -8,6 +8,11 @@ same contract's. One tick of slippage plus commission per side.
 
 Write-up: ``docs/research/2026-12-14-intraday-momentum-cost-check.md``. Reads stop at the
 validation start, so neither validation nor the sealed years are touched.
+
+Known limitation, kept because this module reproduces the original diagnostic: the entry price
+is the same print the signal is computed from (rule 1 wants the next bar), and the front contract
+is chosen with volume up to the close, which includes the traded half hour. Do not copy either
+pattern into a new study.
 """
 
 from pathlib import Path

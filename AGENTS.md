@@ -23,9 +23,7 @@ that needs to weaken one is the owner's decision: stop and ask.
 
 1. **No look-ahead.** A decision sees only data that existed at that moment and acts on the next
    bar, never the bar it was computed on. Loaders serve data up to the decision time only
-   (`algua/futures/prices.py::read_decision_bars`, `algua/data/serve.py`); the shared layer's views
-   keep the actual contract, so a study can measure every return within one contract
-   (`algua/markets/views.py`).
+   (`algua/futures/prices.py::read_decision_bars`, `algua/data/serve.py`).
 2. **Data that cannot change silently.** Data snapshots are immutable and content-hashed
    (`algua/data/store`, `uv run algua data verify`), and results record the snapshot they used.
 3. **A sealed exam, used once.** The sealed years (futures from 2024-11-26, lab from 2024-12-01)

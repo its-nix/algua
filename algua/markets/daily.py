@@ -38,6 +38,8 @@ def contract_sessions(minutes: Minutes) -> pd.DataFrame:
 
 def front_sessions(rows: pd.DataFrame) -> pd.DataFrame:
     """Front-contract daily rows: open/high/low/close (ratio-adjusted), volume, ret, roll."""
+    if rows.empty:
+        raise ValueError("no sessions to build front-contract rows from")
     rows = rows.groupby(["session", "instrument_id"], as_index=False).agg(
         open=("open", "first"), high=("high", "max"), low=("low", "min"),
         close=("close", "last"), volume=("volume", "sum"))

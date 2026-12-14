@@ -120,3 +120,14 @@ def test_front_sessions_measure_returns_within_one_contract():
     assert list(out["roll"]) == [False, False, True]
     assert out["ret"].tolist() == pytest.approx([0.0, 0.02, 206.0 / 200.0 - 1])
     assert out["close"].tolist() == pytest.approx([100.0, 102.0, 102.0 * 1.03])
+
+
+def test_a_damaged_cache_file_is_rebuilt_from_the_raw_file(tmp_path):
+    folder, cache = tmp_path / "markets-raw" / "ZN", tmp_path / "cache"
+    _write(folder, date(2020, 1, 1), date(2021, 1, 1), [(_utc(2020, 3, 2, 15), 1, 100.0, 5)])
+    read(tmp_path, "ZN", cache=cache)
+    (cached,) = cache.glob("*.parquet")
+    cached.write_bytes(b"not parquet")
+    assert list(read(tmp_path, "ZN", cache=cache).frame["close"]) == [100.0]
+    pd.DataFrame({"ts": [1], "close": [2.0]}).to_parquet(cached)  # wrong columns
+    assert list(read(tmp_path, "ZN", cache=cache).frame["close"]) == [100.0]
