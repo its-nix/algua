@@ -42,24 +42,6 @@ STALE_SLACK = 80
 #: path -> max lines. Generated from reality at the end of the simplification program; every entry
 #: is a ceiling, never a target.
 BUDGET: dict[str, int] = {
-    # Crossed the floor adding the attempt cap (#649 follow-up): an idea that never reaches a
-    # verdict now retires as `discarded` instead of being re-claimed forever. The module stays one
-    # cohesive thing -- claims, attempts, outcomes for the idea pool -- and splitting the cap away
-    # from the outcome transition it guards would put two halves of one rule in two files.
-    "algua/registry/idea_attempts.py": 332,
-    # The existing fleet rollup crossed 300 adding the independent account-risk latch check.
-    "algua/execution/fleet_health.py": 301,
-    "algua/backtest/bootstrap.py": 365,
-    "algua/backtest/decision_path.py": 382,
-    "algua/backtest/engine.py": 322,
-    "algua/backtest/sweep.py": 461,
-    "algua/backtest/walkforward.py": 347,
-    "algua/cli/data_cmd.py": 319,
-    "algua/cli/live_cmd.py": 730,
-    "algua/cli/operator_cmd.py": 334,
-    "algua/cli/paper_cmd.py": 1349,
-    # Story 2.2: the live exit-drain selection moved to execution/lane_exit.select_exit_guard.
-    "algua/cli/registry_cmd.py": 378,
     # +39 for #560: ExecutionContract.target_gross_utilization plus its domain guards. The field
     # and guards are ~8 lines; the rest is the comment deriving the 0.95 default from an explicit
     # between-tick move policy (u <= 1/(1+r)), sizing 5% as a stress allowance against measured
@@ -69,43 +51,6 @@ BUDGET: dict[str, int] = {
     # (model_dump) agree on `1` vs `1.0`. The normaliser itself lives in
     # algua/contracts/float_fields.py; what remains here is its import and the two calls.
     "algua/contracts/types.py": 468,
-    # +33 for #560: submits recover from Alpaca's duplicate-client_order_id 422 instead of aborting
-    # the whole multi-tenant cycle, and `_post_order` now reports WHETHER it recovered so the caller
-    # can refund a buying-power reservation no new order consumed. The classification and the
-    # verified recovery live in algua/execution/alpaca_rejections.py; this is the shared wiring.
-    "algua/execution/alpaca_broker.py": 547,
-    "algua/execution/live_ledger.py": 620,
-    # +9 for #560: client_order_id fails closed instead of truncating (truncation cut from the
-    # RIGHT, so a long name pushed the timestamp and symbol off the end and distinct decisions
-    # collapsed onto one id). The NAME rule itself lives in algua/execution/coid_policy.py.
-    "algua/execution/order_state.py": 394,
-    "algua/knowledge/sync.py": 475,
-    "algua/live/live_loop.py": 418,
-    "algua/models/registry.py": 329,
-    "algua/operator/gitops.py": 315,
-    "algua/operator/loop_health.py": 321,
-    "algua/operator/mergeback.py": 668,
-    # +28 for the evidence-epoch bound (#task-1): _epoch_start_id plus its partition-loop wiring
-    # closes the back-crediting gaming vector; it reads the same admissibility rows the module
-    # already assembles, so it belongs here rather than a new file.
-    "algua/registry/forward_evidence.py": 429,
-    # +5 for #560: the merge-back lane mints strategy names autonomously and inserts them directly,
-    # so the client_order_id name rule must be enforced here too or it is decorative on exactly the
-    # path that runs unattended.
-    "algua/registry/mergeback_intake.py": 471,
-    "algua/registry/promote_run.py": 268,
-    "algua/registry/promotion.py": 406,
-    "algua/registry/repository.py": 690,
-    # +7 for #560: the registration-time call to assert_coid_safe_name, plus why the rule lives in
-    # a stdlib-only leaf (order_state imports algua.live, which this layer may not reach).
-    "algua/registry/store/crud.py": 393,
-    "algua/registry/store/gate.py": 322,
-    "algua/research/forward_gates.py": 392,
-    "algua/research/gates.py": 296,
-    # +14 for #560: the gross-utilization step at the shared construction chokepoint. The logic
-    # itself lives in portfolio/construction.py; this is the wiring plus why it runs last.
-    "algua/strategies/base.py": 394,
-    "algua/tracking/mlflow_tracker.py": 316,
 }
 
 

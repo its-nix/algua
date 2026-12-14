@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 import pandas as pd
 import pytest
 
+from algua.data.models import Dataset
 from algua.data.schema import BAR_COLUMNS, validate_bars
 from algua.data.store import DataStore, SnapshotNotFound
 
@@ -25,12 +26,11 @@ def _ingest(store: DataStore):
 
 
 def _make_non_bars_snapshot(store: DataStore, tmp_path):
-    return store.ingest_universe(
-        universe="test-universe",
-        symbols=["AAA", "BBB"],
-        effective_date="2024-07-01",
-        as_of="2024-07-03",
-        source="unit-test",
+    src = tmp_path / "input.csv"
+    src.write_text("a\n1\n")
+    return store.ingest_file(
+        file_path=src, dataset=Dataset.MES_HISTORY_INPUT, provider="test", symbols=["AAA"],
+        start="2024-07-01", end="2024-07-02", as_of="2024-07-03", source="unit-test",
     )
 
 

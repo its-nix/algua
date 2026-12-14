@@ -1,7 +1,7 @@
 [project]
 name = "algua"
 version = "0.0.1"
-description = "Agent-first algotrading research and lifecycle platform"
+description = "Systematic trading research: futures research system and cross-asset lab"
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.7",
@@ -11,22 +11,10 @@ dependencies = [
     "pandas>=2.2,<3",
     "yfinance>=1.4.1",
     "pyarrow>=15,<24",
-    "vectorbt>=0.26",
-    "scipy>=1.11",  # #211 DSR evidence: norm.cdf/ppf in research.gates + skew/kurtosis in metrics
-    "pyyaml>=6",  # vault/inspiration frontmatter and the sources registry; was transitive via mlflow
-    "matplotlib>=3.8",  # #181 series plots (report-experiments); was transitive via mlflow
-    "threadpoolctl>=3,<4",
+    "scipy>=1.11",  # lab deflated Sharpe and screen statistics
+    "pyyaml>=6",  # deploy/futures/sources.yaml and prop_firms.yaml
+    "scikit-learn>=1.4",  # one lab hypothesis (macro_ml_gbm)
 ]
-
-[project.optional-dependencies]
-# MLflow is optional and workload-specific: only `--track` (and the report-experiments skill) use
-# it. The registry `runs` table is the authoritative run record; research, retrieval, archival,
-# cleanup and qualification never import it. Install with `uv sync --extra mlflow`.
-# >=3.15: GHSA-gqvg-gmmx-x4hm (the statsmodels flavor ignores
-# MLFLOW_ALLOW_PICKLE_DESERIALIZATION, so a crafted artifact is RCE even with the control off)
-# is fixed in 3.15.0, and the newer tree pulls gitpython >= 3.1.59, which clears five 2026
-# advisories incl. a config-injection -> core.hooksPath code-execution path.
-mlflow = ["mlflow>=3.15"]
 
 [project.scripts]
 algua = "algua.cli.main:main"
@@ -38,9 +26,6 @@ dev = [
     "mypy>=1.10",
     "import-linter>=2.0",
     "pytest-xdist>=3.8.0",
-    # The optional tracker stays tested: CI's `uv sync --locked` installs the dev group.
-    # Release builds use --no-dev, so production carries no MLflow unless the extra is asked for.
-    "mlflow>=3.15",
 ]
 
 [build-system]
@@ -99,412 +84,60 @@ markers = [
 root_package = "algua"
 
 [[tool.importlinter.contracts]]
-# Story 1.3c: the frozen planner child and the wire it speaks run inside a frozen bundle with no
-# authority. They may reach planner, strategy, config and model code, but never the registry, data
-# providers, brokers/ledgers, the CLI or the operator. The supervisor-side port obeys the same wall:
-# it receives plain values (FrozenTarget) from the CLI rather than reaching into the registry.
-# Story 1.3d: it records attempt evidence through an injected `record`, never the registry itself.
-name = "frozen planner child, wire and port stay off authority layers"
-type = "forbidden"
-source_modules = [
-    "algua.live.frozen_child",
-    "algua.live.frozen_wire",
-    "algua.live.frozen_wire_json",
-    "algua.live.frozen_wire_arrow",
-    "algua.live.frozen_wire_result",
-    "algua.live.frozen_dispatch",
-    "algua.live.frozen_invocation",
-    "algua.live.frozen_attempt",
-]
-forbidden_modules = [
-    "algua.registry",
-    "algua.data",
-    "algua.cli",
-    "algua.execution",
-    "algua.operator",
-]
-
-[[tool.importlinter.contracts]]
 name = "contracts layer is pure (imports no other algua module)"
 type = "forbidden"
 source_modules = ["algua.contracts"]
 forbidden_modules = [
-    "algua.cli",
-    "algua.registry",
-    "algua.config",
-    "algua.calendar",
-    "algua.data",
-    "algua.observability",
+    "algua.cli", "algua.config", "algua.calendar", "algua.data", "algua.observability",
+    "algua.provenance", "algua.primitives", "algua.futures", "algua.lab",
 ]
 
 [[tool.importlinter.contracts]]
-# The model-artifact registry (#376) is a leaf filesystem-I/O layer, like data: it is the
-# system-of-record for trained model versions. The strategy loader and the MLflow tracker are its
-# only resolve/ingress callers. It may import algua.contracts (the pure model types) and, lazily,
-# algua.config (for the data_dir root), but must stay OFF every higher/heavier layer so a model
-# lookup never pulls in the engine, the registry lifecycle, or the trading lanes.
-name = "models layer is a leaf (imports no higher algua module)"
-type = "forbidden"
-source_modules = ["algua.models"]
-forbidden_modules = [
-    "algua.cli",
-    "algua.registry",
-    "algua.calendar",
-    "algua.features",
-    "algua.data",
-    "algua.backtest",
-    "algua.strategies",
-    "algua.research",
-    "algua.live",
-    "algua.execution",
-    "algua.risk",
-    "algua.audit",
-    "algua.tracking",
-    "algua.observability",
-]
-
-[[tool.importlinter.contracts]]
-# provenance is a pure stdlib-only leaf: it holds the ONE locked-dependency hash that both
-# the backtest stamps and the registry's live-approval identity share, so both lanes may
-# depend on it without crossing a boundary. It must import no other algua.* module.
-name = "provenance layer is pure (imports no other algua module)"
+name = "provenance layer is pure"
 type = "forbidden"
 source_modules = ["algua.provenance"]
 forbidden_modules = [
-    "algua.cli",
-    "algua.registry",
-    "algua.config",
-    "algua.calendar",
-    "algua.contracts",
-    "algua.features",
-    "algua.data",
-    "algua.backtest",
-    "algua.strategies",
-    "algua.observability",
+    "algua.cli", "algua.config", "algua.calendar", "algua.data", "algua.observability",
+    "algua.futures", "algua.lab",
 ]
 
 [[tool.importlinter.contracts]]
-# observability (structured JSON logging, #346) is a pure stdlib-only leaf: cli/execution/live/
-# risk may depend on it for telemetry, but it must import no other algua.* module so it never
-# pulls a heavy or stateful layer into a logging call site.
-name = "observability layer is pure (imports no other algua module)"
+name = "observability layer is pure"
 type = "forbidden"
 source_modules = ["algua.observability"]
 forbidden_modules = [
-    "algua.cli",
-    "algua.registry",
-    "algua.config",
-    "algua.calendar",
-    "algua.contracts",
-    "algua.features",
-    "algua.data",
-    "algua.backtest",
-    "algua.strategies",
-    "algua.research",
-    "algua.live",
-    "algua.execution",
-    "algua.risk",
-    "algua.audit",
-    "algua.knowledge",
-    "algua.portfolio",
-    "algua.tracking",
-    "algua.provenance",
+    "algua.cli", "algua.config", "algua.calendar", "algua.data", "algua.provenance",
+    "algua.futures", "algua.lab",
 ]
 
 [[tool.importlinter.contracts]]
-name = "calendar stays independent of cli and registry"
-type = "forbidden"
-source_modules = ["algua.calendar"]
-forbidden_modules = ["algua.cli", "algua.registry"]
-
-[[tool.importlinter.contracts]]
-name = "features layer is pure (no algua imports beyond contracts)"
-type = "forbidden"
-source_modules = ["algua.features"]
-forbidden_modules = ["algua.cli", "algua.registry", "algua.data", "algua.backtest", "algua.strategies", "algua.observability"]
-
-[[tool.importlinter.contracts]]
-# The PIT feature-scaler FITTERS (issue #388) derive statistics from data, so they are the one
-# place a scaler can be fit. They must be structurally unreachable from any runtime/decision lane
-# — otherwise a strategy could refit a scaler at serve time over the whole (incl. future) series,
-# the classic train/serve-skew leak. `algua.features.scaling` (FrozenScaler + transform) stays
-# importable by serve; only `algua.features.scaling_fit` is walled off here.
-name = "scaler fitters (scaling_fit) are unreachable from runtime/decision lanes"
-type = "forbidden"
-source_modules = [
-    "algua.strategies", "algua.backtest", "algua.live", "algua.execution", "algua.research",
-]
-forbidden_modules = ["algua.features.scaling_fit"]
-
-[[tool.importlinter.contracts]]
-# Offline numerical fitting may use only the pure contracts/features/primitives leaves.
-name = "training is a pure numerical leaf"
-type = "forbidden"
-source_modules = ["algua.training"]
-forbidden_modules = [
-    "algua.audit", "algua.backtest", "algua.calendar", "algua.cli", "algua.config",
-    "algua.data", "algua.evaluation", "algua.execution", "algua.knowledge", "algua.live",
-    "algua.models", "algua.observability", "algua.operator", "algua.portfolio",
-    "algua.provenance", "algua.registry", "algua.research", "algua.risk", "algua.strategies",
-    "algua.tracking",
-]
-
-[[tool.importlinter.contracts]]
-# A future explicit offline CLI may compose a fit; serving/research/authority leaves may not.
-name = "offline training is unreachable from serving and authority layers"
-type = "forbidden"
-source_modules = [
-    "algua.audit", "algua.backtest", "algua.calendar", "algua.config", "algua.contracts",
-    "algua.data", "algua.evaluation", "algua.execution", "algua.features", "algua.knowledge",
-    "algua.live", "algua.models", "algua.observability", "algua.operator", "algua.portfolio",
-    "algua.primitives", "algua.provenance", "algua.registry", "algua.research", "algua.risk",
-    "algua.strategies", "algua.tracking",
-]
-forbidden_modules = ["algua.training"]
-
-[[tool.importlinter.contracts]]
-name = "portfolio construction layer is pure (no algua imports beyond contracts + features)"
-type = "forbidden"
-source_modules = ["algua.portfolio"]
-forbidden_modules = [
-    "algua.cli", "algua.registry", "algua.data", "algua.backtest", "algua.strategies",
-    "algua.live", "algua.execution", "algua.tracking", "algua.research", "algua.knowledge",
-    "algua.observability",
-]
-
-[[tool.importlinter.contracts]]
-name = "backtest engine stays off cli, registry, and the data lane"
-type = "forbidden"
-source_modules = ["algua.backtest"]
-forbidden_modules = ["algua.cli", "algua.registry", "algua.data"]
-
-[[tool.importlinter.contracts]]
-name = "backtest engine stays off the tracking layer"
-type = "forbidden"
-source_modules = ["algua.backtest"]
-forbidden_modules = ["algua.tracking"]
-
-[[tool.importlinter.contracts]]
-name = "backtest engine stays off the research layer"
-type = "forbidden"
-source_modules = ["algua.backtest"]
-forbidden_modules = ["algua.research"]
-
-[[tool.importlinter.contracts]]
-# The dependency runs ONE way: the registry composes research (promotion gates, idea pool), never
-# the reverse. research is pure evaluation/scoring — it must not reach back into lifecycle state.
-# Stated as its own contract so the correct direction survives a future refactor (issue #170).
-name = "research never imports registry"
-type = "forbidden"
-source_modules = ["algua.research"]
-forbidden_modules = ["algua.registry"]
-
-[[tool.importlinter.contracts]]
-name = "execution / live / audit stay off the cli layer"
-type = "forbidden"
-source_modules = ["algua.execution", "algua.live", "algua.audit"]
-forbidden_modules = ["algua.cli"]
-
-[[tool.importlinter.contracts]]
-name = "backtest engine stays off the execution and live lanes"
-type = "forbidden"
-source_modules = ["algua.backtest"]
-forbidden_modules = ["algua.execution", "algua.live"]
-
-[[tool.importlinter.contracts]]
-name = "risk layer stays off the cli layer"
-type = "forbidden"
-source_modules = ["algua.risk"]
-forbidden_modules = ["algua.cli"]
-
-[[tool.importlinter.contracts]]
-# The backtest engine MAY depend on algua.risk.limits — that is the unification the
-# "one decision pipeline" claim requires: both the backtester and the live/paper loop run the
-# SAME long-only + gross-exposure checks (single source of truth + tolerance) from
-# algua.risk.limits. risk.limits is a pure leaf (pandas only, no algua imports), so this adds
-# no cycle. The backtest must still NOT touch the stateful risk machinery (kill_switch).
-name = "backtest engine stays off the stateful risk machinery (kill_switch)"
-type = "forbidden"
-source_modules = ["algua.backtest"]
-forbidden_modules = ["algua.risk.kill_switch"]
-
-[[tool.importlinter.contracts]]
-# The knowledge layer is a pure projection: it reads config + the filesystem vault + MLflow,
-# and receives registry state (stage) passed in from the CLI seam — it never imports the
-# registry itself, matching how backtest/research/live stay registry-free.
-name = "knowledge layer stays off cli, registry, backtest, live, execution"
-type = "forbidden"
-source_modules = ["algua.knowledge"]
-forbidden_modules = [
-    "algua.cli", "algua.registry", "algua.backtest", "algua.live", "algua.execution"
-]
-
-[[tool.importlinter.contracts]]
-name = "pure + execution lanes stay off the knowledge layer"
-type = "forbidden"
-source_modules = ["algua.backtest", "algua.live", "algua.features", "algua.contracts"]
-forbidden_modules = ["algua.knowledge"]
-
-[[tool.importlinter.contracts]]
-# Strategy modules are pure authored functions — they receive ALL data (bars, fundamentals) via the
-# engine, never by importing the data layer. Without this, a strategy could import an unmasked
-# full-history read straight into compute_weights (issue #132 — the worst leak in the platform).
-name = "strategies layer stays off the data lane"
-type = "forbidden"
-source_modules = ["algua.strategies"]
-forbidden_modules = ["algua.data"]
-
-[[tool.importlinter.contracts]]
-# Live/execution receive market data via the CLI composition seam, never by importing algua.data.
-# Barring them COMPLETES the data wall: every decision/execution lane is now off algua.data —
-# backtest, features, strategies, and contracts are barred by their OWN contracts above; this adds
-# the last two (live, execution). So NO such lane can reach an unmasked full-history read
-# (algua.data.store.read_news / read_fundamentals); only the CLI composition seam may.
-# (issue #132.)
-name = "live and execution stay off the data lane"
-type = "forbidden"
-source_modules = ["algua.live", "algua.execution"]
-forbidden_modules = ["algua.data"]
-
-[[tool.importlinter.contracts]]
-# The evaluation lane holds the shared task bodies (backtest/sweep) and their input resolution, so
-# BOTH cli and registry import it. It must therefore import neither back. Without this contract the
-# stage-6a extraction is convention, not enforcement: re-adding
-# `import algua.cli.backtest_cmd` to evaluation/sweep_run.py would otherwise still report all green,
-# which is exactly the failure mode 6a existed to remove (a contract that passed while the edge
-# lived at runtime behind importlib).
-name = "evaluation lane stays off the cli layer"
-type = "forbidden"
-source_modules = ["algua.evaluation"]
-forbidden_modules = ["algua.cli"]
-
-[[tool.importlinter.contracts]]
-# risk sits BELOW live: algua/live/* imports algua.risk.limits, and nothing in algua.risk reaches
-# back. Stage 6b relied on that to decide where two account-level book bodies could live
-# (`risk/book_cycle.py` for the one needing nothing from the live lane, `live/book_exposure.py` for
-# the one needing the shared marks wall), so the direction is now enforced instead of assumed.
-# It catches TRANSITIVE inversions too, which is the point: `execution/peaks.py` was first written
-# under `risk/`, and this contract is what showed that `risk -> execution.order_state -> live`
-# made it an inversion.
-name = "risk stays off the live lane"
-type = "forbidden"
-source_modules = ["algua.risk"]
-forbidden_modules = ["algua.live"]
-
-[[tool.importlinter.contracts]]
-# The registry owns the lifecycle and its gates; the live/paper trading lanes sit ABOVE it and
-# import it, never the reverse. Probed and added in stage 6c, when the forward-gate module was split
-# into forward_evidence.py + live_certificate.py: those files reason about live trading evidence, so
-# the direction is worth enforcing rather than trusting. (`registry -> cli` has its own contract
-# below. `registry -> backtest` is NOT contracted: it is a real, pre-existing dependency --
-# forward_evidence needs backtest.metrics to score the evidence.)
-name = "registry stays off the live lane"
-type = "forbidden"
-source_modules = ["algua.registry"]
-forbidden_modules = ["algua.live"]
-
-[[tool.importlinter.contracts]]
-# The registry is composed BY the cli, never the reverse. Its one violating edge (#592) was
-# human_actor.py's lazy `typer`/`algua.cli.app.emit` challenge print; that module was deleted with
-# the signed --actor human override (spec 2026-11-13), so the direction is now enforced.
-name = "registry stays off the cli layer"
-type = "forbidden"
-source_modules = ["algua.registry"]
-forbidden_modules = ["algua.cli"]
-
-[[tool.importlinter.contracts]]
-# The backtest lane is a pure evaluator: it simulates and scores, and knows nothing about the
-# registry that decides what to do with the result. Probed and added in stage 7, when engine.py was
-# carved into pit_view/decision_path/errors/grid — five new modules is five new chances for an
-# evaluator to reach for a lifecycle table, and this makes that a gate failure rather than a review
-# catch. (`research -> backtest` is deliberately NOT contracted: it fails on REAL pre-existing
-# dependencies such as `research.dsr -> backtest._constants`. A contract with an exemption would
-# hide them; leaving it unwritten keeps them visible.)
-#
-# Sized properly (the linter prints CHAINS, not edges, so an earlier note here said "two"): there
-# are several direct edges across three modules -- research/{dsr,forward_gates,gates}
-# -> backtest._constants (all three just for `ANN`), gates -> backtest.walkforward
-# (WalkForwardResult). Whoever closes this boundary should know that most of it is one shared constant, not deep coupling.
-name = "backtest lane stays off the registry"
-type = "forbidden"
-source_modules = ["algua.backtest"]
-forbidden_modules = ["algua.registry"]
-
-[[tool.importlinter.contracts]]
-# The CLI is a thin JSON seam: command modules must not import one another (domain logic belongs in
-# the layer that owns it, shared CLI helpers in cli._common/app/errors, and also cli.lane_refresh —
-# the paper/live run-all cycle-plan + lane-refresh helper, deliberately shared and NOT listed below).
-# This kills paper/live gating drift at the structural level (issue #165). Shared infra (app,
-# _common, errors, main, lane_refresh) is NOT listed, so command modules may still import it.
-name = "cli command modules are independent of one another (no cli->cli sibling imports)"
-type = "independence"
-modules = [
-    "algua.cli.backtest_cmd",
-    "algua.cli.data_cmd",
-    "algua.cli.data_refresh_cmd",
-    "algua.cli.fleet_cmd",
-    "algua.cli.idea_cmd",
-    "algua.cli.idea_ops_cmd",
-    "algua.cli.inspirations_cmd",
-    "algua.cli.knowledge_cmd",
-    "algua.cli.live_cmd",
-    "algua.cli.model_cmd",
-    "algua.cli.negative_cmd",
-    "algua.cli.operator_cmd",
-    "algua.cli.paper_cmd",
-    "algua.cli.portfolio_cmd",
-    "algua.cli.registry_cmd",
-    "algua.cli.research_cmd",
-    "algua.cli.research_memory_cmd",
-    "algua.cli.strategy_cmd",
-]
-
-[[tool.importlinter.contracts]]
-# primitives is the stdlib-only leaf (spec §4): anything may import it; it imports nothing
-# from algua. This is what lets true leaves (models.registry) stop hand-duplicating helpers.
 name = "primitives is a stdlib-only leaf"
 type = "forbidden"
 source_modules = ["algua.primitives"]
 forbidden_modules = [
-    "algua.audit", "algua.backtest", "algua.calendar", "algua.cli", "algua.config",
-    "algua.contracts", "algua.data", "algua.execution", "algua.features", "algua.knowledge",
-    "algua.live", "algua.models", "algua.observability", "algua.operator", "algua.portfolio",
-    "algua.provenance", "algua.registry", "algua.research", "algua.risk", "algua.strategies",
-    "algua.tracking",
+    "algua.cli", "algua.config", "algua.calendar", "algua.contracts", "algua.data",
+    "algua.observability", "algua.provenance", "algua.futures", "algua.lab",
 ]
 
 [[tool.importlinter.contracts]]
-# algua/operator/ is clean of algua.cli today (stage 6d, #592-adjacent). Lock that in BEFORE the
-# session decision tree lands here: its original body called algua.cli.app.emit ten times, so
-# without this contract a lazy import could silently recreate the registry->cli edge stage 6a left
-# behind in human_actor.py (#592, since deleted) -- an edge that, once merged, cannot be contracted
-# without an exemption. With this contract in place first, that CLI surface must be injected into the
-# operator lane rather than imported, and an accidental import fails the gate instead of slipping
-# past review.
-name = "operator lane stays off the cli layer"
+name = "calendar and data stay off the research packages and the cli"
 type = "forbidden"
-source_modules = ["algua.operator"]
+source_modules = ["algua.calendar", "algua.data"]
+forbidden_modules = ["algua.cli", "algua.futures", "algua.lab"]
+
+[[tool.importlinter.contracts]]
+name = "futures and lab never import the cli"
+type = "forbidden"
+source_modules = ["algua.futures", "algua.lab"]
 forbidden_modules = ["algua.cli"]
 
 [[tool.importlinter.contracts]]
-# 2026-12-14: the futures + lab research system must not depend on the frozen stock platform, so the
-# stock packages can be deleted without touching it. Indirect imports count. (The futures/lab CLI
-# command modules join once algua.cli.app no longer wires the stock doctor checks.)
-name = "futures and lab stay off the stock platform"
-type = "forbidden"
-source_modules = ["algua.futures", "algua.lab"]
-forbidden_modules = [
-    "algua.registry",
-    "algua.operator",
-    "algua.live",
-    "algua.execution",
-    "algua.portfolio",
-    "algua.risk",
-    "algua.strategies",
-    "algua.research",
-    "algua.knowledge",
-    "algua.tracking",
-    "algua.training",
-    "algua.evaluation",
-    "algua.models",
+name = "cli command modules are independent of one another (no cli->cli sibling imports)"
+type = "independence"
+modules = [
+    "algua.cli.data_cmd",
+    "algua.cli.futures_cmd",
+    "algua.cli.futures_research_cmd",
+    "algua.cli.lab_cmd",
+    "algua.cli.mes_history_cmd",
 ]

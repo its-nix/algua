@@ -47,7 +47,7 @@ generic 15% liquidating breaker explicitly before live activation.
 
 The recorded four empirical research cycles and the separate 100-configuration benchmark prove
 bounded operation and retention, not a profitable strategy or a completed paper/live handoff.
-See [cycle evidence](../../acceptance/research-vps-cycles.md) and
+See cycle evidence and
 [benchmark](../../acceptance/real-sweep-benchmark.md). No current account or service was inspected
 to produce this design.
 

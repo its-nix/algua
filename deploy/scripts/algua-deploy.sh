@@ -2,8 +2,8 @@
 # Pull-based continuous deployment for the research VPS (algua-deploy.service, as root).
 #
 # Moves the deployed checkout to the newest origin/main commit on which CI's `gate` job passed,
-# then syncs dependencies as the service user, installs the units listed in
-# deploy/systemd/vps-managed-units and rebuilds the dashboard when web/ changed. A failed sync
+# then syncs dependencies as the service user and installs the units listed in
+# deploy/systemd/vps-managed-units. A failed sync
 # returns the checkout to the previous commit. The research loops pick up the new code at their
 # next cycle (the futures loop merges this checkout's HEAD). Trading code is not deployed here:
 # paper/live releases keep their owner-reviewed artifact route (deploy/systemd/README.md).
@@ -70,13 +70,6 @@ rollback() {
   exit 1
 }
 as_owner bash -c "cd '$REPO' && uv sync --frozen -q" || rollback
-if grep -q '^web/' <<<"$changed"; then
-  as_owner bash -c "cd '$REPO' && uv sync --project web --frozen -q" || rollback
-  if grep -q '^web/frontend/' <<<"$changed"; then
-    as_owner bash -c "cd '$REPO/web/frontend' && npm ci --silent && npm run build --silent" || rollback
-  fi
-  systemctl try-restart algua-web.service
-fi
 
 # Units this host takes from the repo verbatim. Others keep their host-specific drop-ins.
 reload=0
