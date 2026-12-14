@@ -24,7 +24,6 @@ __all__ = ["emit_alert", "research_incidents"]
 log = get_logger(__name__)
 
 
-
 def research_fault(record: dict) -> str | None:
     """Classify driver failures, never hypothesis economics or unstructured error text."""
     if record.get("rate_limited") is True:

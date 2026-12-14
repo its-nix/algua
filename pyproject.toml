@@ -485,3 +485,26 @@ name = "operator lane stays off the cli layer"
 type = "forbidden"
 source_modules = ["algua.operator"]
 forbidden_modules = ["algua.cli"]
+
+[[tool.importlinter.contracts]]
+# 2026-12-14: the futures + lab research system must not depend on the frozen stock platform, so the
+# stock packages can be deleted without touching it. Indirect imports count. (The futures/lab CLI
+# command modules join once algua.cli.app no longer wires the stock doctor checks.)
+name = "futures and lab stay off the stock platform"
+type = "forbidden"
+source_modules = ["algua.futures", "algua.lab"]
+forbidden_modules = [
+    "algua.registry",
+    "algua.operator",
+    "algua.live",
+    "algua.execution",
+    "algua.portfolio",
+    "algua.risk",
+    "algua.strategies",
+    "algua.research",
+    "algua.knowledge",
+    "algua.tracking",
+    "algua.training",
+    "algua.evaluation",
+    "algua.models",
+]
