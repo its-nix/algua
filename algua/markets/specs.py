@@ -76,5 +76,13 @@ FOLDERS = {
 }
 
 
+# File names: Databento's continuous OHLCV-1m exports, except MES, exported one file per contract.
+PATTERNS = {"MES": "MES[HMUZ][0-9]_*.csv"}
+
+
 def folders(data: str) -> tuple[str, ...]:
     return FOLDERS.get(data, (f"markets-raw/{data}",))
+
+
+def pattern(data: str) -> str:
+    return PATTERNS.get(data, f"{data}.v.0_ohlcv-1m_*.csv")

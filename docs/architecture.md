@@ -9,7 +9,7 @@ dashboard, leap/forage ideation) was deleted on 2026-12-14; the git history keep
 
 | Package | Owns |
 | --- | --- |
-| `algua/markets` | The shared data layer (being built): contract specs, research windows and the sealed start in one place (`specs.py`); one reader for every owned Databento minute folder that refuses the sealed years and fingerprints the files it read (`minutes.py`); front-contract, price-at-time and daily-close views that keep the actual contract (`views.py`). |
+| `algua/markets` | The shared data layer (being built): contract specs, research windows and the sealed start in one place (`specs.py`); one reader for every owned Databento minute folder that refuses the sealed years and fingerprints the files it read (`minutes.py`); front-contract, price-at-time and daily-close views that keep the actual contract (`views.py`); the CME quarterly roll calendar and the stitched S&P history, ES before 2019-05-06 then MES (`rolls.py`); daily front-contract sessions and the multi-market daily panel (`daily.py`). |
 | `algua/scoring` | The shared scorer (being built): t over every session, costs on, double-cost, best-days-removed, halves, by-year, random-direction share and the screen verdict (`score.py`). Pure arithmetic. |
 | `algua/studies` | Studies on the shared layer. `reproduce.py` lists the recorded numbers of past tests and `algua study reproduce` checks the shared layer still gives them. |
 | `algua/futures` | Futures research and the attended paper desk experiment: contract conventions (`market.py`), price loading with the sealed cutoff (`prices.py`, `continuation_real.py`), the minute simulator and equal-risk scorer (`vol_search.py`, `screen_v3.py`), the idea ledger (`idea_ledger.py`), the blind exam (`holdout.py`), preregistered one-off tests (`faithful_tests.py`, `orb_reproduction.py`, `gold_research.py`, `overnight_ideas.py`), the cross-market cache (`cross_market.py`), prop-firm replay (`prop_replay.py`) and the offline/IBKR-paper desk modules (`offline_desk.py`, `journal.py`, `ibkr_*.py`). |
@@ -79,9 +79,10 @@ The owner agreed (2026-12-14) to replace the separate scorers (lab, screen v3, o
 scripts) with one data layer and one scorer for any market and holding period. It must reproduce
 the results already recorded in `docs/research/` before anything new is tested on it.
 
-Progress (2026-12-14): `algua/markets`, `algua/scoring` and `algua/studies` exist. The intraday
-momentum table (8 markets) and the ZN auction cycle reproduce exactly
-(`uv run algua study reproduce --raw-dir <root>`). Still to move: the S&P history (ES before
-2019-05-06, then MES, on the CME roll calendar) for the release-day and opening-range tests, the
-daily panel for the trend test, the lab's placebo and deflated-Sharpe checks, and one trial ledger.
-The old loaders stay until each of their results reproduces on the new layer.
+Progress (2026-12-14): `algua/markets`, `algua/scoring` and `algua/studies` exist, and
+`uv run algua study reproduce --raw-dir <root>` reruns the past tests on them. Every recorded
+number checked reproduces exactly (109 numbers): the intraday momentum table (8 markets and the
+portfolio), the ZN auction cycle, the release-day premium in MES, the opening-range breakout in MES
+and NQ, and the daily panel the trend test was scored on (bit-identical). Still to move: the lab's
+placebo, deflated-Sharpe, alpha and plateau checks into `algua/scoring` (then trend reproduces on
+the shared scorer too), and one trial ledger. The old loaders stay until their callers move.

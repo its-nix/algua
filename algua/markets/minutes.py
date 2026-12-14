@@ -23,7 +23,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from algua.markets.specs import CT, SEALED, folders
+from algua.markets.specs import CT, SEALED, folders, pattern
 
 COLUMNS = ["instrument_id", "open", "high", "low", "close", "volume"]
 _CACHE_VERSION = "1"
@@ -56,7 +56,7 @@ def source_files(raw: Path, data: str, through: date) -> list[Path]:
     for folder in folders(data):
         base = raw / folder
         if base.is_dir():
-            found = sorted(base.glob("*.csv"), key=lambda p: (file_start(p), p.name))
+            found = sorted(base.glob(pattern(data)), key=lambda p: (file_start(p), p.name))
             return [p for p in found if file_start(p) < through]
     raise FileNotFoundError(f"no folder for {data} under {raw} (tried {', '.join(folders(data))})")
 

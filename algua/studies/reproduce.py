@@ -10,7 +10,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from algua.studies import auction_cycle, intraday_momentum
+from algua.studies import (
+    auction_cycle,
+    daily_panel,
+    intraday_momentum,
+    opening_range,
+    release_days,
+)
 
 # (path into the study result, recorded value, tolerance: half a unit of the last recorded digit)
 Expected = list[tuple[tuple[str, ...], float, float]]
@@ -48,8 +54,8 @@ def _tolerance(key: str) -> float:
     return 0.005 if "bp" in key else 0.0005  # bp to 2 places, t to 3
 
 
-def _part(part: str, **values: float) -> Expected:
-    return [(("results", part, k), v, _tolerance(k)) for k, v in values.items()]
+def _part(part: str, *prefix: str, **values: float) -> Expected:
+    return [(("results", *prefix, part, k), v, _tolerance(k)) for k, v in values.items()]
 
 
 # docs/research/2026-12-13-faithful-tests-preregistration.md, result of test 2 (stored run).
@@ -61,9 +67,46 @@ AUCTION: Expected = [
            net_bp_per_active_day=3.74, net_return=0.0431, legs=24),
 ]
 
+# Same preregistration, result of test 1 (stored run).
+RELEASE: Expected = [
+    *_part("train", sessions=3281, active_days=400, t=0.577, gross_t=1.163,
+           net_bp_per_active_day=4.9, net_return=0.1298, t_before_2017=-0.142,
+           t_from_2017=0.858, trades=386, gross_bp_fomc=11.91, gross_bp_cpi=0.64,
+           gross_bp_nfp=10.32),
+    *_part("validation", sessions=251, active_days=31, t=0.846, gross_t=0.923,
+           net_bp_per_active_day=15.45, net_return=0.0458, trades=30),
+    (("results", "roll_gaps"), 36, 0.0),
+]
+
+# docs/research/2026-12-13-orb-reproduction-preregistration.md, result (stored run).
+OPENING_RANGE: Expected = [
+    *_part("train", "mes", sessions=3270, active_days=3135, t=-3.675, gross_t=1.784,
+           net_bp_per_active_day=-2.91, net_return=-0.9134, t_before_2017=-4.453,
+           t_from_2017=-1.168),
+    *_part("validation", "mes", sessions=251, t=-1.838, net_return=-0.0855),
+    *_part("train", "nq", sessions=3457, active_days=3404, t=-0.173, gross_t=2.644,
+           net_bp_per_active_day=-0.17, net_return=-0.058, t_before_2017=-1.858,
+           t_from_2017=1.055),
+    *_part("validation", "nq", sessions=258, t=0.622, net_return=0.0497),
+    (("results", "mes", "train", "mean_r"), -0.304, 0.0005),
+    (("results", "mes", "train", "win_rate"), 0.198, 0.0005),
+    (("results", "nq", "train", "mean_r"), -0.082, 0.0005),
+    (("results", "nq", "train", "win_rate"), 0.225, 0.0005),
+    (("results", "mes", "coin_share_reaching_train_t"), 0.005, 0.0005),
+    (("results", "nq", "coin_share_reaching_train_t"), 0.0, 0.0005),
+]
+
+# The panel behind docs/research/2026-12-08-futures-trend-preregistration.md (3,732 sessions,
+# 2010-06-07 to 2024-11-25), hashed from the stored lab copy on 2026-12-14.
+PANEL_HASH = "4f8e1235a204fba93648686ceb1607a4569b2e16bd4eaede7959c1b832f8cb34"
+PANEL: Expected = [(("results", "sessions"), 3732, 0.0)]
+
 STUDIES: dict[str, tuple[Callable[..., dict[str, Any]], Expected]] = {
     "intraday_momentum": (intraday_momentum.run, MOMENTUM),
     "auction_cycle": (auction_cycle.run, AUCTION),
+    "release_days": (release_days.run, RELEASE),
+    "opening_range": (opening_range.run, OPENING_RANGE),
+    "daily_panel": (daily_panel.run, PANEL),
 }
 
 
@@ -90,6 +133,9 @@ def check(raw: Path, cache: Path | None = None, only: list[str] | None = None) -
             continue
         result = run(raw, cache)
         moved = compare(result, expected)
+        if name == "daily_panel" and result["results"]["content_hash"] != PANEL_HASH:
+            moved.append({"value": "results/content_hash", "recorded": PANEL_HASH,
+                          "now": result["results"]["content_hash"]})
         out[name] = {"reproduces": not moved, "checked": len(expected), "moved": moved,
                      "data": result["data"]}
     return {"reproduces": all(v["reproduces"] for v in out.values()), "studies": out}

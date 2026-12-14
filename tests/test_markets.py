@@ -94,3 +94,29 @@ def test_side_cost_is_commission_plus_ticks_over_notional():
     zn = SPECS["ZN"]
     assert zn.side_cost(100.0) == pytest.approx((1.50 / 1000 + 1 / 64) / 100.0)
     assert zn.side_cost(100.0, ticks=0) == pytest.approx(1.50 / 1000 / 100.0)
+
+
+def test_read_ignores_other_exports_in_the_folder(tmp_path):
+    folder = tmp_path / "gold-raw"
+    folder.mkdir()
+    (folder / "GC.v.0_ohlcv-1m_2020-01-01_2021-01-01.csv").write_text(
+        HEADER + "2020-03-02T15:00:00.000000000Z,33,1,5,1600,1600,1600,1600,3,GC.v.0\n")
+    (folder / "MGC.v.0_ohlcv-1m_2020-01-01_2021-01-01.csv").write_text("micro gold")
+    (folder / "GC.v.0_bbo-1m_2020-01-01_2021-01-01.csv").write_text("quotes")
+    m = read(tmp_path, "GC")
+    assert [name for name, _ in m.files] == ["GC.v.0_ohlcv-1m_2020-01-01_2021-01-01.csv"]
+
+
+def test_front_sessions_measure_returns_within_one_contract():
+    from algua.markets.daily import front_sessions
+
+    s = pd.to_datetime(["2020-03-02", "2020-03-03", "2020-03-04"])
+    rows = pd.DataFrame({
+        "session": [s[0], s[1], s[1], s[2]], "instrument_id": [1, 1, 2, 2],
+        "open": [100.0, 101.0, 200.0, 204.0], "high": [101.0, 102.0, 202.0, 210.0],
+        "low": [99.0, 100.0, 199.0, 203.0], "close": [100.0, 102.0, 200.0, 206.0],
+        "volume": [10, 10, 5, 20]})
+    out = front_sessions(rows)
+    assert list(out["roll"]) == [False, False, True]
+    assert out["ret"].tolist() == pytest.approx([0.0, 0.02, 206.0 / 200.0 - 1])
+    assert out["close"].tolist() == pytest.approx([100.0, 102.0, 102.0 * 1.03])
