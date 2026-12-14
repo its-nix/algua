@@ -17,7 +17,7 @@ def _days(n: int, start: date = date(2016, 12, 1)) -> list[date]:
 def test_t_is_over_every_session_with_flat_days_as_zero():
     x = np.array([0.01, 0.0, -0.005, 0.02, 0.0])
     assert t_stat(x) == round(x.mean() / x.std(ddof=1) * sqrt(5), 3)
-    assert t_stat([0.0, 0.0]) == 0.0
+    assert t_stat([0.0, 0.0]) is None and t_stat([0.01]) is None
 
 
 def test_summary_reports_costs_twice_cost_best_days_and_halves():
@@ -52,6 +52,8 @@ def test_daily_rejects_unordered_or_ragged_input():
 def test_coin_share_and_verdict():
     assert coin_share(2.0, [1.0, 2.0, 3.0, -1.0]) == 0.5
     assert coin_share(2.0, []) is None
+    assert coin_share(2.0, [None, 3.0]) == 0.5 and coin_share(None, [1.0]) is None
+    assert verdict(None, 0.01) == "fail"
     assert verdict(2.8, 0.01) == "clears_screen"
     assert verdict(2.0, 0.01) == "near_miss"
     assert verdict(2.8, -0.01) == "fail"

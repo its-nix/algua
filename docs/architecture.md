@@ -79,10 +79,10 @@ scripts) with one data layer and one scorer for any market and holding period. I
 the results already recorded in `docs/research/` before anything new is tested on it.
 
 Progress (2026-12-14): `algua/markets`, `algua/scoring` and `algua/studies` exist, and
-`uv run algua study reproduce --raw-dir <root>` reruns the past tests on them. Every recorded
-number checked reproduces exactly (109 numbers): the intraday momentum table (8 markets and the
-portfolio), the ZN auction cycle, the release-day premium in MES, the opening-range breakout in MES
-and NQ, and the daily panel the trend test was scored on (bit-identical); see
-`docs/research/2026-12-14-shared-layer-reproduction.md`. Still to move: the lab's
-placebo, deflated-Sharpe, alpha and plateau checks into `algua/scoring` (then trend reproduces on
-the shared scorer too), and one trial ledger. The old loaders stay until their callers move.
+`uv run algua study reproduce --raw-dir <root>` reruns the past tests on them. Every recorded number
+checked reproduces exactly (109 numbers and a panel hash): the intraday momentum table (8 markets
+and the portfolio), the ZN auction cycle, the release-day premium in MES, the opening-range breakout
+in MES and NQ, and the daily panel the trend test was scored on (bit-identical); see
+`docs/research/2026-12-14-shared-layer-reproduction.md`. Still to move: the lab's placebo,
+deflated-Sharpe, alpha and plateau checks into `algua/scoring` (then trend reproduces on the shared
+scorer too), and one trial ledger. The old loaders stay until their callers move.

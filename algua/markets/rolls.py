@@ -57,7 +57,10 @@ def label(frame: pd.DataFrame) -> dict[int, date]:
     out: dict[int, date] = {}
     for iid, dates in days.groupby(frame["instrument_id"]):
         middle = median(d.toordinal() for d in dates.unique())
-        out[int(iid)] = next(e for e in live if middle < roll_date(e).toordinal())
+        expiry = next((e for e in live if middle < roll_date(e).toordinal()), None)
+        if expiry is None:
+            raise ValueError(f"contract {iid} trades outside every live quarterly expiry")
+        out[int(iid)] = expiry
     if len(set(out.values())) != len(out):
         raise ValueError("two contracts map to one expiry")
     return out

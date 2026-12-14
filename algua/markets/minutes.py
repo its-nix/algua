@@ -27,7 +27,7 @@ import pandas as pd
 from algua.markets.specs import CT, SEALED, folders, pattern
 
 COLUMNS = ["instrument_id", "open", "high", "low", "close", "volume"]
-_CACHE_VERSION = "1"
+_PARSER = "1"  # bump when _parse changes; COLUMNS is part of the cache key too
 
 
 @dataclass(frozen=True)
@@ -57,6 +57,8 @@ def source_files(raw: Path, data: str, through: date) -> list[Path]:
     """The files of the first folder that holds ``data`` exports, those starting before ``through``.
 
     No matching export in any folder is an error, so a misnamed folder can never read as "no data".
+    A file's name gives its start as a UTC date; a file starting on ``through`` itself is skipped,
+    which can drop a few pre-cutoff hours (data lost, never leaked).
     """
     for folder in folders(data):
         found = sorted((raw / folder).glob(pattern(data)), key=lambda p: (file_start(p), p.name))
@@ -82,6 +84,21 @@ def _parse(path: Path, end: pd.Timestamp) -> pd.DataFrame:
     return bars[bars["ts"] < end].reset_index(drop=True)
 
 
+def _cache_tag() -> str:
+    return hashlib.sha256(f"{_PARSER} {','.join(COLUMNS)}".encode()).hexdigest()[:12]
+
+
+def _cached(path: Path) -> pd.DataFrame | None:
+    """A cached parse, or None when absent or unreadable (it is then rebuilt from the file)."""
+    if not path.exists():
+        return None
+    try:
+        frame = pd.read_parquet(path)
+    except Exception:  # noqa: BLE001 - a damaged cache is rebuilt, never trusted
+        return None
+    return frame if list(frame.columns) == ["ts", *COLUMNS] else None
+
+
 def _write(path: Path, frame: pd.DataFrame) -> None:
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     frame.to_parquet(tmp, index=False)
@@ -97,10 +114,9 @@ def read(raw: Path, data: str, through: date = SEALED, cache: Path | None = None
     for path in source_files(raw, data, through):
         sha = _sha(path)
         files.append((path.name, sha))
-        cached = cache / f"{sha[:24]}-{through}-v{_CACHE_VERSION}.parquet" if cache else None
-        if cached and cached.exists():
-            frame = pd.read_parquet(cached)
-        else:
+        cached = cache / f"{sha[:24]}-{through}-{_cache_tag()}.parquet" if cache else None
+        frame = _cached(cached) if cached else None
+        if frame is None:
             frame = _parse(path, end)
             if cached:
                 cached.parent.mkdir(parents=True, exist_ok=True)
