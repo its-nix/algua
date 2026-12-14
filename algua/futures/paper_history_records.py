@@ -16,7 +16,7 @@ from typing import Literal
 
 from algua.futures.account import AccountMark
 from algua.futures.offline_desk import EntryBlocked
-from algua.registry.live_gate import SignatureError, verify_signature
+from algua.primitives.ssh_signature import SignatureError, verify_signature
 
 
 @dataclass(frozen=True)
