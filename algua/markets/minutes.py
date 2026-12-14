@@ -11,11 +11,12 @@ Guards (AGENTS.md rules 1-3):
 - It cannot change silently. Each file is identified by its SHA-256, and the returned
   ``fingerprint`` hashes the list of files read. Studies record it next to their results.
 
-Files are parsed once per content hash and cutoff and cached as parquet under ``cache``.
+Every file is hashed on every read. Files are parsed once per content hash and cutoff and cached
+as parquet under ``cache``, so a changed file can never be served from a stale cache.
 """
 
 import hashlib
-import json
+import os
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from pathlib import Path
@@ -53,25 +54,24 @@ def file_start(path: Path) -> date:
 
 
 def source_files(raw: Path, data: str, through: date) -> list[Path]:
+    """The files of the first folder that holds ``data`` exports, those starting before ``through``.
+
+    No matching export in any folder is an error, so a misnamed folder can never read as "no data".
+    """
     for folder in folders(data):
-        base = raw / folder
-        if base.is_dir():
-            found = sorted(base.glob(pattern(data)), key=lambda p: (file_start(p), p.name))
+        found = sorted((raw / folder).glob(pattern(data)), key=lambda p: (file_start(p), p.name))
+        if found:
             return [p for p in found if file_start(p) < through]
-    raise FileNotFoundError(f"no folder for {data} under {raw} (tried {', '.join(folders(data))})")
+    tried = ", ".join(f"{f}/{pattern(data)}" for f in folders(data))
+    raise FileNotFoundError(f"no {data} exports under {raw} (tried {tried})")
 
 
-def _sha(path: Path, known: dict[str, list]) -> str:
-    st = path.stat()
-    key = str(path.resolve())
-    hit = known.get(key)
-    if hit and hit[0] == st.st_size and hit[1] == st.st_mtime_ns:
-        return str(hit[2])
+def _sha(path: Path) -> str:
+    """The file's SHA-256, computed on every read: the fingerprint never trusts file metadata."""
     digest = hashlib.sha256()
     with path.open("rb") as fh:
         for block in iter(lambda: fh.read(1 << 20), b""):
             digest.update(block)
-    known[key] = [st.st_size, st.st_mtime_ns, digest.hexdigest()]
     return digest.hexdigest()
 
 
@@ -83,7 +83,7 @@ def _parse(path: Path, end: pd.Timestamp) -> pd.DataFrame:
 
 
 def _write(path: Path, frame: pd.DataFrame) -> None:
-    tmp = path.with_suffix(".tmp")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     frame.to_parquet(tmp, index=False)
     tmp.replace(path)
 
@@ -93,12 +93,9 @@ def read(raw: Path, data: str, through: date = SEALED, cache: Path | None = None
     if through > SEALED:
         raise ValueError(f"research reads stop at the sealed start {SEALED}")
     end = cutoff(through)
-    paths = source_files(raw, data, through)
-    hashes_path = cache / "hashes.json" if cache else None
-    known = json.loads(hashes_path.read_text()) if hashes_path and hashes_path.exists() else {}
     frames, files = [], []
-    for path in paths:
-        sha = _sha(path, known)
+    for path in source_files(raw, data, through):
+        sha = _sha(path)
         files.append((path.name, sha))
         cached = cache / f"{sha[:24]}-{through}-v{_CACHE_VERSION}.parquet" if cache else None
         if cached and cached.exists():
@@ -109,11 +106,6 @@ def read(raw: Path, data: str, through: date = SEALED, cache: Path | None = None
                 cached.parent.mkdir(parents=True, exist_ok=True)
                 _write(cached, frame)
         frames.append(frame[frame["ts"] < end])
-    if hashes_path:
-        hashes_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = hashes_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(known, sort_keys=True))
-        tmp.replace(hashes_path)
     frame = (pd.concat(frames, ignore_index=True) if frames
              else pd.DataFrame(columns=["ts", *COLUMNS]))
     frame = frame.sort_values(["ts", "instrument_id"], kind="stable").reset_index(drop=True)

@@ -8,7 +8,6 @@ $1.50 plus one tick per side; a roll while held pays both sides.
 Protocol: ``docs/research/2026-12-13-faithful-tests-preregistration.md``.
 """
 
-from csv import DictReader
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -16,22 +15,13 @@ from typing import Any
 import numpy as np
 
 from algua.markets import views
+from algua.markets.events import event_dates
 from algua.markets.minutes import read
 from algua.markets.specs import CT, RESEARCH, SPECS, Window
 from algua.scoring.score import Daily, bp, score, verdict
 
-EVENTS = Path(__file__).resolve().parents[1] / "futures" / "event_dates.csv"
 CASH = (8 * 60 + 30, 15 * 60)
 LEG = 5  # ZN trading days on each side of an auction
-
-
-def event_dates(kinds: tuple[str, ...]) -> dict[date, set[str]]:
-    out: dict[date, set[str]] = {}
-    with EVENTS.open() as fh:
-        for row in DictReader(fh):
-            if row["event"] in kinds:
-                out.setdefault(date.fromisoformat(row["date"]), set()).add(row["event"])
-    return out
 
 
 def positions(days: list[date], auctions: list[date]) -> np.ndarray:

@@ -69,7 +69,10 @@ def market(raw: Path, root: str, through: date = SEALED, cache: Path | None = No
     es, mes = read(raw, "ES", through, cache), read(raw, "MES", through, cache)
     start = pd.Timestamp(MES_START)
     a, b = contract_sessions(es), contract_sessions(mes)
-    rows = pd.concat([a[a["session"] < start], b[b["session"] >= start]], ignore_index=True)
+    a, b = a[a["session"] < start], b[b["session"] >= start]
+    if set(a["instrument_id"]) & set(b["instrument_id"]):
+        raise ValueError("ES and MES share an instrument id; the roll at the switch would be lost")
+    rows = pd.concat([a, b], ignore_index=True)
     return front_sessions(rows), {"ES": es.fingerprint, "MES": mes.fingerprint}
 
 

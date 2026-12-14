@@ -8,7 +8,10 @@ is after it.
 
 The S&P history is the full-size ES (``ES.v.0``) before MES first traded on 2019-05-06, then the
 MES contract files. ES trades the same index at the same tick, so research may use its minutes in
-place of MES; they are never execution prices.
+place of MES; they are never execution prices. ``sp500`` switches on the Chicago calendar day, as
+the minute-session tests did; ``daily.market`` switches on the session label (the Sunday-evening
+start of the 2019-05-06 session is MES there), as the lab panel did. Each matches the test it
+reproduces; one switch rule is the target once those tests have moved.
 """
 
 from datetime import date, timedelta
@@ -47,9 +50,9 @@ def front_expiry(day: date) -> date:
 
 def label(frame: pd.DataFrame) -> dict[int, date]:
     """Expiry of each contract, from the median UTC date it traded (one contract per expiry)."""
-    days = frame["ts"].dt.date
     if frame.empty:
         return {}
+    days = frame["ts"].dt.date
     live = expiries(days.min(), days.max())
     out: dict[int, date] = {}
     for iid, dates in days.groupby(frame["instrument_id"]):

@@ -112,6 +112,8 @@ STUDIES: dict[str, tuple[Callable[..., dict[str, Any]], Expected]] = {
 
 def _get(result: dict[str, Any], path: tuple[str, ...]) -> Any:
     for key in path:
+        if not isinstance(result, dict) or key not in result:
+            return None
         result = result[key]
     return result
 
@@ -121,12 +123,15 @@ def compare(result: dict[str, Any], expected: Expected) -> list[dict[str, Any]]:
     moved = []
     for path, want, tol in expected:
         got = _get(result, path)
-        if got is None or abs(float(got) - want) > tol:
+        if got is None or abs(float(got) - want) > tol + 1e-9:
             moved.append({"value": "/".join(path), "recorded": want, "now": got})
     return moved
 
 
 def check(raw: Path, cache: Path | None = None, only: list[str] | None = None) -> dict[str, Any]:
+    unknown = sorted(set(only or ()) - set(STUDIES))
+    if unknown:
+        raise ValueError(f"unknown study {', '.join(unknown)}; known: {', '.join(STUDIES)}")
     out: dict[str, Any] = {}
     for name, (run, expected) in STUDIES.items():
         if only and name not in only:

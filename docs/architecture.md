@@ -50,14 +50,13 @@ The lab follows the same shape with `algua lab run` (score every unseen variant)
 | 3 Sealed exam | `markets/minutes.read` refuses a cutoff after `markets/specs.SEALED` and never opens a later file; `continuation_real.load_sessions` and `lab/data.py` stop at the sealed start; only `holdout.py`, run as the judge user, reads past it. |
 | 4 Every attempt counts | The futures ledger (`idea_ledger.py`) and the lab ledger (`runner.py`) record every variant. |
 | 5 Identity | Ledger rows key on the idea file's content hash and settings. |
+| 7 Honesty checks (partly) | `scoring/score.summary` reports net t, gross t, double-cost t, best-days-removed t and the halves for every shared-layer result; the lab's placebo, deflated Sharpe, alpha and plateau checks have not moved there yet. |
 | 8 Owner signature | `primitives/ssh_signature.py`; `approvers/allowed_signers` is the trust anchor. |
 | 12 Agent write wall | `run_agent.sh` (bwrap) plus the driver's new-file-only import. |
 | Layering | `lint-imports` contracts in `pyproject.toml`. |
 
-| 7 Honesty checks | `scoring/score.summary` reports net t, gross t, double-cost t, best-days-removed t and the halves for every result. |
-
-Rules 6, 9, 10, 11 and 13 are design rules for the shared scorer and the desk that are not yet
-built (see "Next" below).
+Rules 6, 9, 10, 11 and 13, and the rest of rule 7, are design rules for the shared scorer and the
+desk that are not yet built (see "Next" below).
 
 ## Operations
 
@@ -83,6 +82,7 @@ Progress (2026-12-14): `algua/markets`, `algua/scoring` and `algua/studies` exis
 `uv run algua study reproduce --raw-dir <root>` reruns the past tests on them. Every recorded
 number checked reproduces exactly (109 numbers): the intraday momentum table (8 markets and the
 portfolio), the ZN auction cycle, the release-day premium in MES, the opening-range breakout in MES
-and NQ, and the daily panel the trend test was scored on (bit-identical). Still to move: the lab's
+and NQ, and the daily panel the trend test was scored on (bit-identical); see
+`docs/research/2026-12-14-shared-layer-reproduction.md`. Still to move: the lab's
 placebo, deflated-Sharpe, alpha and plateau checks into `algua/scoring` (then trend reproduces on
 the shared scorer too), and one trial ledger. The old loaders stay until their callers move.

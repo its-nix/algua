@@ -20,9 +20,9 @@ import numpy as np
 import pandas as pd
 
 from algua.markets import rolls, views
+from algua.markets.events import event_dates
 from algua.markets.specs import RESEARCH, SPECS, Window
 from algua.scoring.score import Daily, bp, summary, verdict
-from algua.studies.auction_cycle import event_dates
 
 RELEASES = ("fomc", "cpi", "nfp")
 OPEN, CLOSE = (8 * 60 + 30, 8 * 60 + 35), (14 * 60 + 55, 15 * 60)

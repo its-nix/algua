@@ -13,10 +13,8 @@ loaders cut at the sealed start.
 """
 
 from bisect import bisect_left
-from csv import DictReader
 from datetime import UTC, date, datetime, time
 from math import sqrt
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -29,23 +27,14 @@ from algua.futures.continuation import CT
 from algua.futures.continuation_real import LONG_SPLIT, in_era, proxy_contract, snapshot_era
 from algua.futures.history_crosswalk import _contracts
 from algua.futures.price_partitions import PartitionDates
+from algua.markets.events import event_dates
 
-EVENTS = Path(__file__).with_name("event_dates.csv")
 RELEASES = ("fomc", "cpi", "nfp")
 ZN_POINT, ZN_SIDE = 1000.0, 1.50 + 15.625
 LEG = 5  # ZN trading days on each side of an auction
 ROLL_TOL = 1 / 256  # a quarter of ZN's 1/64 tick
 BAR, NEAR = 2.70, 1.5
 HALF = date(2017, 1, 1)
-
-
-def event_dates(kinds: tuple[str, ...]) -> dict[date, set[str]]:
-    out: dict[date, set[str]] = {}
-    with EVENTS.open() as fh:
-        for row in DictReader(fh):
-            if row["event"] in kinds:
-                out.setdefault(date.fromisoformat(row["date"]), set()).add(row["event"])
-    return out
 
 
 def _t(x) -> float:

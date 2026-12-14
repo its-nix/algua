@@ -144,4 +144,3 @@ def run(raw: Path, cache: Path | None = None, window: Window = RESEARCH) -> dict
             "results": {"mes": report(mes, SPECS["MES"], window),
                         "nq": report(nq, SPECS["MNQ"], window)},
             "data": {**mes_prints, **nq_prints}}
-

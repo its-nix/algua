@@ -37,7 +37,11 @@ def first(bars: pd.DataFrame, lo: int, hi: int, field: str = "open") -> pd.Serie
 
 
 def previous(prices: pd.Series) -> pd.Series:
-    """Each (day, contract) price's value on that contract's previous day with a price."""
+    """Each (day, contract) price's value on that contract's previous day with a price.
+
+    That day may be weeks back for a contract that stopped and restarted trading; callers that
+    need yesterday's price must check the date.
+    """
     return prices.groupby(level="instrument_id").shift(1)
 
 
