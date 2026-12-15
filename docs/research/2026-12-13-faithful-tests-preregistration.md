@@ -9,7 +9,7 @@ or dead on our data.
 **What had been seen before writing this:** the three papers (summarized below, from the primary
 sources) and the event dates. No result of either rule on our data. The earlier hand tests of MES
 multi-day trend, overnight drift and reversal
-([overnight_ideas](https://github.com/its-nix/algua/blob/c2f067f4/algua/futures/overnight_ideas.py)) were close to close or close to open,
+(`git show c2f067f4:algua/futures/overnight_ideas.py`) were close to close or close to open,
 never conditioned on these dates.
 
 ## Event dates

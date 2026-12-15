@@ -10,6 +10,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from algua.studies import (
     auction_cycle,
     daily_panel,
@@ -191,7 +193,8 @@ def compare(result: dict[str, Any], expected: Expected) -> list[dict[str, Any]]:
     for path, want, tol in expected:
         got = _get(result, path)
         try:
-            near = (isinstance(got, bool) == isinstance(want, bool)  # True is not the number 1
+            flags = [isinstance(x, (bool, np.bool_)) for x in (got, want)]
+            near = (flags[0] == flags[1]  # True is not the number 1
                     and abs(float(got) - want) <= tol + 1e-9)  # NaN never matches
         except (TypeError, ValueError):
             near = False

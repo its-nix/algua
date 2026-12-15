@@ -162,11 +162,15 @@ def test_the_sp_daily_series_switches_to_mes_on_the_session_label(tmp_path):
 def test_a_cutoff_before_mes_listed_reads_es_alone(tmp_path):
     _csv(tmp_path / "markets-raw/ES/ES.v.0_ohlcv-1m_2015-01-01_2016-01-01.csv",
          [_bar(_ct(date(2015, 2, d), 10), 10, 2000.0 + d) for d in (2, 3, 4)])
+    # 18:00 CT on 05-05 opens the 05-06 session, which belongs to MES.
+    _csv(tmp_path / "markets-raw/ES/ES.v.0_ohlcv-1m_2019-01-01_2019-05-06.csv",
+         [_bar(_ct(date(2019, 5, 3), 10), 11, 2900.0), _bar(_ct(date(2019, 5, 5), 18), 11, 2901.0)])
     through = date(2019, 5, 6)  # there is no MES folder at all
     out, prints = daily.market(tmp_path, "ES", through)
-    assert len(out) == 3 and set(prints) == {"ES"}
+    assert str(out.index[-1].date()) == "2019-05-03"
+    assert len(out) == 4 and set(prints) == {"ES"}
     bars, prints = rolls.sp500(tmp_path, through)
-    assert len(bars) == 3 and set(prints) == {"ES"}
+    assert len(bars) == 5 and set(prints) == {"ES"}
 
 
 def test_a_panel_needs_a_market(tmp_path):

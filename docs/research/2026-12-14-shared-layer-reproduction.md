@@ -129,14 +129,30 @@ replace them still give every recorded number.
 
 | Deleted | Stored numbers | Changed | Where it lives now |
 |---|---|---|---|
-| `faithful_tests.py` | recorded in its write-up | 0 | `studies/auction_cycle.py`, `studies/release_days.py` |
-| `orb_reproduction.py` | recorded in its write-up | 0 | `studies/opening_range.py` |
+| `faithful_tests.py` | 38, in its write-up | 0 | `studies/auction_cycle.py`, `studies/release_days.py` |
+| `orb_reproduction.py` | 28, in its write-up | 0 | `studies/opening_range.py` |
 | `lab/futures_data.py` | `futures_1d` file, 3,732 × 48 | 0 (identical) | `markets/daily.panel` |
 | `continuation_real.run` (H4 recipe on real MES) | 112 | 0 | rejected; git history |
 | `intraday_ideas.evaluate_ideas` (3 ideas) | 141 | 0 | rejected; git history |
 | `intraday_search.evaluate_search` (3 ideas) | 165 | 0 | rejected; git history |
 | `overnight_ideas.py` (multi-day MES) | 1,202 | 0 | rejected; git history |
 | `gold_research.py` (gold, amendment 1) | 75 | 0 | rejected; git history |
+
+The rule descriptions, parameters and citations of the rejected ideas are in those modules'
+docstrings: `git show c2f067f4:algua/futures/intraday_search.py` (and `intraday_ideas.py`,
+`overnight_ideas.py`, `gold_research.py`).
+
+Tests that guard the moved behaviour:
+
+| Behaviour | Test |
+|---|---|
+| Sealed files never opened, sealed rows dropped | `test_markets.py`: `test_read_stops_at_the_cutoff_and_never_opens_later_files`, `test_read_refuses_a_cutoff_after_the_sealed_start`; `test_markets_synthetic.py`: `test_the_session_ending_on_the_sealed_date_is_dropped` |
+| The idea engine's own loaders stop at the sealed start | `futures/test_continuation_real.py`: `test_the_idea_engines_loaders_never_read_past_the_sealed_start` |
+| Evening bars belong to the next session | `test_markets_synthetic.py`: `test_a_session_runs_from_17_00_to_16_00_chicago_in_both_seasons` |
+| Returns stay inside one contract; rolls and roll gaps flagged | `test_markets.py`: `test_front_sessions_measure_returns_within_one_contract`; `test_markets_synthetic.py`: `test_roll_with_no_incoming_close_leaves_a_gap_day` |
+| Volume front and missing minutes in NQ | `test_markets_synthetic.py`: `test_nq_sessions_keep_the_volume_front_and_need_the_opening_minutes` |
+| Opening range, auction cycle and release-day rules and costs | `test_rolls_and_studies.py` |
+| Decision rule and coin runs | `test_scoring.py`: `test_coin_share_and_verdict` |
 
 To rerun a test from git history, check out `c2f067f4` and use `algua futures backtest-<name>`. These
 trials stay counted: they are in the 88 prior trials or the `studies` rows of `algua/trials/ledger.csv`.

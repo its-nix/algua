@@ -10,7 +10,7 @@ import pytest
 
 from algua.markets import rolls
 from algua.markets.events import event_dates
-from algua.markets.specs import SPECS
+from algua.markets.specs import SPECS, Window
 from algua.studies import auction_cycle, opening_range, release_days
 from algua.studies.reproduce import compare
 
@@ -120,3 +120,16 @@ def test_the_event_file_has_the_checked_counts():
 def test_true_never_reproduces_the_number_one():
     assert compare({"t": True}, [(("t",), 1.0, 0.0)]) and compare({"t": 1.0}, [(("t",), True, 0.0)])
     assert compare({"t": True}, [(("t",), True, 0.0)]) == []
+    assert compare({"t": np.bool_(True)}, [(("t",), True, 0.0)]) == []
+
+
+def test_the_opening_range_report_covers_both_windows():
+    rng = np.random.default_rng(1)
+    sessions = {
+        date(2018, 1, 1) + timedelta(days=k): _orb(
+            (100, 101, 99, 100.5 + rng.choice([-1, 1])), rng.normal(0, 0.5, 60).cumsum() + 100)
+        for k in range(400)}
+    window = Window(date(2018, 1, 1), date(2018, 10, 1), date(2019, 6, 1))
+    out = opening_range.report(sessions, SPECS["MNQ"], window, coins=5)
+    assert out["train"]["sessions"] == 273 and out["validation"]["sessions"] == 127
+    assert 0 <= out["coin_share_reaching_train_t"] <= 1
