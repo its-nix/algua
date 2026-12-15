@@ -18,6 +18,8 @@ from urllib.request import urlopen
 
 import pandas as pd
 
+from algua.markets import daily
+
 TRAIN_END = pd.Timestamp("2022-12-01", tz="UTC")
 SEALED_START = pd.Timestamp("2024-12-01", tz="UTC")
 
@@ -33,6 +35,7 @@ CRYPTO_UNIVERSE = (
     "BTC ETH BNB XRP ADA DOGE LTC BCH LINK DOT XLM EOS TRX ETC ATOM VET THETA FIL UNI AAVE "
     "SOL AVAX SUSHI MATIC LUNA XTZ ALGO NEO"
 ).split()
+FUTURES = ("ES", "GC", "CL", "NG", "6E", "6J", "ZN", "HG")  # ES is the stitched S&P
 # FRED series -> publication lag in calendar days before a value may be used.
 FRED_SERIES = {
     "VIXCLS": 1, "DGS3MO": 1, "DGS2": 1, "DGS10": 1, "DGS30": 1, "T10Y2Y": 1, "T10Y3M": 1,
@@ -201,10 +204,9 @@ def refresh_crypto() -> dict:
 
 def refresh_futures() -> dict:
     """Build ``futures_1d`` from owned Databento minute files (no network; research rows only)."""
-    from algua.lab.futures_data import build
-
     root = Path(os.environ.get("ALGUA_FUTURES_RAW_DIR", Path.home() / "algua-data"))
-    frames = build(root)
+    panel, _ = daily.panel(root, FUTURES)
+    frames = {f: panel[f] for f in (*_OHLCV, "roll")}
     _store(False).mkdir(parents=True, exist_ok=True)
     wide = pd.concat({k: v.astype(float) for k, v in frames.items()}, axis=1)
     wide.columns = [f"{field}|{market}" for field, market in wide.columns]

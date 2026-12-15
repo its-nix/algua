@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 
 from algua.data.mes_history import import_mes_history
 from algua.data.store import DataStore
-from algua.futures.continuation_real import evaluate_real, load_sessions
+from algua.futures.continuation_real import load_sessions
 
 CT = ZoneInfo("America/Chicago")
 
@@ -51,27 +51,3 @@ def test_loads_complete_cash_sessions_and_counts_incomplete(tmp_path):
     bars = sessions[TRAIN[0]]
     assert len(bars) == 390 and bars[0].contract.symbol == "MESZ2023"
     assert bars[-1].end.astimezone(CT).time() == time(15)
-
-
-def test_scores_both_partitions_with_neighbours(tmp_path):
-    sessions, _ = load_sessions(_store(tmp_path))
-    rows = evaluate_real(sessions)
-    assert len(rows) == 2
-    for row in rows:
-        for part in ("train", "validation"):
-            report = row["partitions"][part]
-            assert report["sessions"] == 2
-            assert report["trades"] > 0
-            assert len(report["neighbours_net_usd"]) >= 6
-
-
-def test_intraday_ideas_score_every_idea_on_both_partitions(tmp_path):
-    from algua.futures.continuation_real import SPLIT
-    from algua.futures.intraday_ideas import IDEAS, evaluate_ideas
-
-    sessions, _ = load_sessions(_store(tmp_path))
-    result = evaluate_ideas(sessions, SPLIT)
-    assert set(result["ideas"]) == set(IDEAS)
-    assert result["variants_scored"] == sum(1 + 2 * len(p) for _, p, _ in IDEAS.values())
-    breakout = result["ideas"]["opening_range_breakout"]["partitions"]["train"]
-    assert breakout["sessions"] == 2 and breakout["trades"] > 0  # steady drift breaks the range

@@ -3,7 +3,8 @@
 **Bottom line:** Algua has run **15,381 trials** across all its research systems, not the 244 or
 309 the lab used for its multiple-testing bar. One count now covers every system
 (`algua/trials`, `uv run algua trials count`), and the lab's deflated Sharpe uses it. No current
-verdict changes: the lab had no survivors before the change and has none after it.
+verdict changes: the lab has no strategy waiting for an exam. Its one survivor so far,
+`port_slow_independent`, failed the sealed screen on 2026-12-07.
 
 Owner decision 2026-12-14 (system review, step 3): one data layer, one scorer and one trial ledger
 for any market and holding period. Rule 4: every attempt counts, and the pass bar accounts for the

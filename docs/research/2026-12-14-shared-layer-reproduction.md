@@ -119,3 +119,24 @@ same fingerprints means the code changed; a different fingerprint means the data
 | `daily_panel` | ZN | `cd3e8f081b035f14` |
 | `daily_panel` | HG | `389126c7302928c2` |
 | `trend` | the same 9 files as `daily_panel` | as above |
+
+## Old code retired (2026-12-15)
+
+The one-off tests and loaders that the shared layer replaced are deleted. Just before that, at commit
+`c2f067f4`, every one that had a stored result on the operator Mac was run again on train and
+validation data. No number changed. The 2026-12-13 tests were checked the other way: the shared studies that
+replace them still give every recorded number.
+
+| Deleted | Stored numbers | Changed | Where it lives now |
+|---|---|---|---|
+| `faithful_tests.py` | recorded in its write-up | 0 | `studies/auction_cycle.py`, `studies/release_days.py` |
+| `orb_reproduction.py` | recorded in its write-up | 0 | `studies/opening_range.py` |
+| `lab/futures_data.py` | `futures_1d` file, 3,732 × 48 | 0 (identical) | `markets/daily.panel` |
+| `continuation_real.run` (H4 recipe on real MES) | 112 | 0 | rejected; git history |
+| `intraday_ideas.evaluate_ideas` (3 ideas) | 141 | 0 | rejected; git history |
+| `intraday_search.evaluate_search` (3 ideas) | 165 | 0 | rejected; git history |
+| `overnight_ideas.py` (multi-day MES) | 1,202 | 0 | rejected; git history |
+| `gold_research.py` (gold, amendment 1) | 75 | 0 | rejected; git history |
+
+To rerun a test from git history, check out `c2f067f4` and use `algua futures backtest-<name>`. These
+trials stay counted: they are in the 88 prior trials or the `studies` rows of `algua/trials/ledger.csv`.

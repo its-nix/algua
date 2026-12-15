@@ -73,7 +73,10 @@ def market(raw: Path, root: str, through: date = SEALED, cache: Path | None = No
     if root != "ES":
         minutes = read(raw, root, through, cache)
         return front_sessions(contract_sessions(minutes)), {root: minutes.fingerprint}
-    es, mes = read(raw, "ES", through, cache), read(raw, "MES", through, cache)
+    es = read(raw, "ES", through, cache)
+    if through <= MES_START:  # no MES session exists yet
+        return front_sessions(contract_sessions(es)), {"ES": es.fingerprint}
+    mes = read(raw, "MES", through, cache)
     start = pd.Timestamp(MES_START)
     a, b = contract_sessions(es), contract_sessions(mes)
     a, b = a[a["session"] < start], b[b["session"] >= start]
@@ -86,6 +89,8 @@ def market(raw: Path, root: str, through: date = SEALED, cache: Path | None = No
 def panel(raw: Path, roots: tuple[str, ...], through: date = SEALED, cache: Path | None = None
           ) -> tuple[dict[str, pd.DataFrame], dict[str, str]]:
     """Wide frames (one column per market) on the union of sessions, indexed at UTC midnight."""
+    if not roots:
+        raise ValueError("name at least one market")
     daily, prints = {}, {}
     for root in roots:
         daily[root], p = market(raw, root, through, cache)

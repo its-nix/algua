@@ -159,3 +159,39 @@ def test_code_hash_covers_imported_sleeves(tmp_path, monkeypatch):
                         lambda m, _o=inspect.getsource: "edited" if m is fake else _o(m))
     monkeypatch.setattr(combo, "cal_halloween", fake)
     assert runner._code_hash(combo) != before
+
+
+def test_position_held_into_a_roll_pays_a_round_trip():
+    idx = pd.date_range("2024-01-01", periods=12, freq="D", tz="UTC")
+    close = pd.DataFrame({"ES": [100.0 + i for i in range(12)]}, index=idx)
+    roll = pd.DataFrame({"ES": [i == 8 for i in range(12)]}, index=idx)
+    panel = Panel("futures_1d", open=close, high=close, low=close, close=close,
+                  volume=close * 0 + 1, extra={"roll": roll})
+    w = ev.clean_weights(panel, pd.DataFrame({"ES": 1.0}, index=idx))
+    net = ev.net_returns(panel, w, "close_to_close")
+    gross = (close["ES"].shift(-1) / close["ES"] - 1).dropna() * w["ES"]
+    diff = (gross - net).dropna().round(10)
+    assert diff.iloc[7] == pytest.approx(2 * 3e-4)  # held from day 7's close through the roll
+    assert (diff.drop(diff.index[[4, 7]]) == 0).all()  # 4: entry after the liquidity warm-up
+
+
+def test_the_futures_panel_is_stored_from_the_shared_reader(tmp_path, monkeypatch):
+    raw = tmp_path / "raw"
+    for root in (*data.FUTURES, "MES"):
+        mes = root == "MES"
+        folder = raw / "markets-raw" / root
+        folder.mkdir(parents=True)
+        day, name = ("2019-05-06", "MESM9_2019-05-05_2019-06-13") if mes else (
+            "2019-05-03", f"{root}.v.0_ohlcv-1m_2019-01-01_2020-01-01")
+        (folder / f"{name}.csv").write_text(
+            "ts_event,instrument_id,open,high,low,close,volume\n"
+            f"{day}T15:00:00.000000000Z,{2 if mes else 1},10,12,9,11,5\n")
+    monkeypatch.setenv("ALGUA_FUTURES_RAW_DIR", str(raw))
+    monkeypatch.setenv("ALGUA_LAB_DIR", str(tmp_path / "lab"))
+    data._load_full.cache_clear()
+    out = data.refresh_futures()
+    assert out["markets"] == list(data.FUTURES) and out["futures_sessions"] == 2
+    panel = data.load("futures_1d")
+    data._load_full.cache_clear()
+    assert panel.close["GC"].tolist() == [11.0, 11.0]  # carried over the missing session
+    assert panel.extra["roll"]["ES"].tolist() == [False, True]  # ES hands over to MES

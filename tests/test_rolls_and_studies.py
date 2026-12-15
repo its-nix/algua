@@ -9,8 +9,10 @@ import pandas as pd
 import pytest
 
 from algua.markets import rolls
+from algua.markets.events import event_dates
 from algua.markets.specs import SPECS
-from algua.studies import opening_range, release_days
+from algua.studies import auction_cycle, opening_range, release_days
+from algua.studies.reproduce import compare
 
 REFERENCE = Path(__file__).resolve().parents[1] / "docs" / "contracts"
 
@@ -54,3 +56,67 @@ def test_opening_range_stop_wins_a_minute_that_touches_both():
     bars = np.array([candle] * 5 + [both] + [flat], float)
     tr = opening_range.trade(bars)
     assert tr is not None and tr.side == 1 and tr.stopped and tr.exit == 99.5
+
+
+def _orb(first, path, n=30):
+    """First five minutes from ``first`` (open, high, low, close), then flat bars along ``path``."""
+    o, h, low, c = first
+    prices = [*path, *[path[-1]] * (n - len(path))]
+    return np.array([[o, h, low, o], *[[o, h, low, c]] * (opening_range.FIRST - 1),
+                     *[[p] * 4 for p in prices]], float)
+
+
+def test_opening_range_side_target_stop_and_close_exits():
+    Trade = opening_range.Trade
+    green, red = (100, 102, 99, 101), (100, 101, 97, 98)
+    assert opening_range.trade(_orb(green, [101, 105, 131])) == Trade(1, 101, 121, 2, False)  # 10R
+    assert opening_range.trade(_orb(red, [98, 99, 102])) == Trade(-1, 98, 101, 3, True)
+    assert opening_range.trade(_orb(green, [101, 103, 104])) == Trade(1, 101, 104, 2, False)
+    assert opening_range.trade(_orb((100, 102, 99, 100), [100])) is None  # a flat candle
+    assert opening_range.trade(_orb(green, [98])) is None  # opens beyond the stop
+    coin = opening_range.trade(_orb(green, [101, 100]), side=-1)
+    assert coin is not None and (coin.side, coin.risk) == (-1, 1.0)  # the stop moves to the high
+
+
+def test_a_stopped_opening_range_trade_pays_two_sides_and_one_extra_tick():
+    spec = SPECS["MNQ"]
+    d, r = opening_range.daily([date(2020, 1, 2)], [_orb((100, 102, 99, 101), [101, 99])], spec)
+    cost = 2 * (spec.fee / spec.point_usd + spec.tick) + spec.tick
+    assert d.gross[0] == pytest.approx(-2 / 101) and d.net[0] == pytest.approx((-2 - cost) / 101)
+    assert r[0] == pytest.approx((-2 - cost) / 2)
+
+
+def _auction(close, prev=None, inst=None):
+    days = pd.bdate_range("2020-01-02", periods=len(close)).date
+    prev = [close[0], *close[:-1]] if prev is None else prev
+    frame = pd.DataFrame({"instrument_id": inst or [1] * len(close), "close": close,
+                          "prev_close": prev}, index=days)
+    d, pos = auction_cycle.daily(frame, [days[10], date(2020, 1, 4)])  # a Saturday is ignored
+    return d, pos
+
+
+def test_the_auction_cycle_is_short_before_long_after_and_pays_four_sides():
+    d, pos = _auction([100.0] * 30)
+    assert pos[6:16].tolist() == [-1] * 5 + [1] * 5 and np.abs(pos).sum() == 10
+    side = SPECS["ZN"].side_cost(100.0)
+    assert d.net.sum() == pytest.approx(-4 * side) and d.gross.sum() == 0  # in, flip (2), out
+
+
+def test_a_roll_inside_the_auction_cycle_pays_two_more_sides_within_one_contract():
+    close = [100.0] * 30
+    prev = list(close)
+    prev[12] = 99.0  # the incoming contract's own previous close, inside the long leg
+    d, _ = _auction(close, prev, [1] * 12 + [2] * 18)
+    assert d.gross.sum() == pytest.approx(100 / 99 - 1)
+    assert d.net.sum() == pytest.approx(100 / 99 - 1 - 6 * SPECS["ZN"].side_cost(100.0))
+
+
+def test_the_event_file_has_the_checked_counts():
+    releases = event_dates(release_days.RELEASES)
+    assert len(releases) == 528 and sum("fomc" in k for k in releases.values()) == 134
+    assert all(x.weekday() < 5 for x in releases) and len(event_dates(("auction_10y",))) == 203
+
+
+def test_true_never_reproduces_the_number_one():
+    assert compare({"t": True}, [(("t",), 1.0, 0.0)]) and compare({"t": 1.0}, [(("t",), True, 0.0)])
+    assert compare({"t": True}, [(("t",), True, 0.0)]) == []

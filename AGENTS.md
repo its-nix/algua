@@ -68,7 +68,7 @@ Every command prints JSON on stdout and exits non-zero on failure.
 uv run algua version | doctor
 uv run algua data inspect | verify             # immutable snapshots
 uv run algua data import-mes-history ...       # import a local Databento MES file
-uv run algua futures --help                    # idea ledger, screen, faithful tests, desk smoke
+uv run algua futures --help                    # idea ledger, screen, desk smoke
 uv run algua futures holdout-summary           # aggregate exam counts (never the records)
 uv run algua lab run | report | judge          # cross-asset research lab
 uv run algua trials count                      # the single trial ledger (exits 1 if stale)

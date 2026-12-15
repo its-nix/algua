@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from algua.futures.intraday_ideas import Candidate, _replay, _session
+from algua.futures.intraday_ideas import Candidate, _replay
 from algua.futures.market import (
     MES_TICK_SIZE,
     MarketSession,
@@ -17,6 +17,7 @@ from algua.futures.market import (
 )
 from algua.futures.proposal import Proposal
 from algua.futures.simulator import TIME_EXIT_VERSION, VERSION, simulate
+from algua.futures.vol_search import _episodes
 
 SESSION = fixture_schedule().on(date(2025, 1, 9))
 MINUTE = timedelta(minutes=1)
@@ -117,8 +118,4 @@ def test_harness_passes_exit_index_to_the_simulator():
 @pytest.mark.parametrize("exit_index", [10, 11, 390])
 def test_harness_skips_an_exit_that_cannot_follow_the_entry(exit_index):
     bars = cash_session(date(2023, 11, 21), {11: 4499.75})
-
-    def rule(_bars, _prior, _p):
-        return [Candidate(10, 1, 8, 40, exit_index=exit_index)]
-
-    assert _session("row", bars, bars, None, rule, {})["attempts"] == []
+    assert list(_episodes([Candidate(10, 1, 8, 40, exit_index=exit_index)], bars, 40.0, ())) == []

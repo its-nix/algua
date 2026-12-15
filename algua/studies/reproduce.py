@@ -191,7 +191,8 @@ def compare(result: dict[str, Any], expected: Expected) -> list[dict[str, Any]]:
     for path, want, tol in expected:
         got = _get(result, path)
         try:
-            near = abs(float(got) - want) <= tol + 1e-9  # NaN never matches
+            near = (isinstance(got, bool) == isinstance(want, bool)  # True is not the number 1
+                    and abs(float(got) - want) <= tol + 1e-9)  # NaN never matches
         except (TypeError, ValueError):
             near = False
         if not near:
