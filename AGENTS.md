@@ -30,7 +30,10 @@ that needs to weaken one is the owner's decision: stop and ask.
    are read only by the blind judge (`algua/futures/holdout.py`, `algua-futures-judge.timer`). Research code never
    reads it, and a candidate gets one exam.
 4. **Every attempt counts.** Every idea and variant goes into a trial ledger and the pass bar
-   accounts for the number of attempts (`algua/futures/idea_ledger.py`, `algua/lab/runner.py`).
+   accounts for the number of attempts. One count covers every system (`algua/trials/ledger.py`,
+   `uv run algua trials count`); the machine ledgers feed it (`algua/futures/idea_ledger.py`,
+   `algua/lab/runner.py`), and a hand-run study adds its row to `algua/trials/ledger.csv` with its
+   write-up.
 5. **Identity is code plus settings.** A changed rule or setting is a new trial; old results are
    never overwritten.
 6. **Only passing evidence promotes.** No agent or person moves a strategy forward by hand.
@@ -68,6 +71,7 @@ uv run algua data import-mes-history ...       # import a local Databento MES fi
 uv run algua futures --help                    # idea ledger, screen, faithful tests, desk smoke
 uv run algua futures holdout-summary           # aggregate exam counts (never the records)
 uv run algua lab run | report | judge          # cross-asset research lab
+uv run algua trials count                      # the single trial ledger (exits 1 if stale)
 uv run algua study reproduce --raw-dir <root>  # past results on the shared data layer and scorer
 ```
 

@@ -1,9 +1,10 @@
-"""Discover hypothesis files, score every unseen variant, keep one global trial ledger.
+"""Discover hypothesis files, score every unseen variant, record each in the lab ledger.
 
 A hypothesis is a module in ``algua/lab/hypotheses/`` with ``META`` (id, family, dataset,
 mechanism, source, params, optional mode) and ``weights(panel, **params) -> DataFrame``.
-Every scored variant (base and each neighbour) is one trial; the deflated Sharpe uses the
-global trial count. A changed file is a new variant and is counted again.
+Every scored variant (base and each neighbour) is one trial. The deflated Sharpe and every
+verdict use the single ledger's count (``algua.trials``, all research systems), not this
+ledger's own. A changed file is a new variant and is counted again.
 """
 
 import hashlib
@@ -19,6 +20,7 @@ from typing import Any
 
 from algua.lab import evaluate as ev
 from algua.lab.data import SEALED_START, lab_dir, load
+from algua.trials import ledger as trial_ledger
 
 PACKAGE = "algua.lab.hypotheses"
 REQUIRED = ("id", "family", "dataset", "mechanism", "source", "params")
@@ -38,6 +40,40 @@ def _db() -> sqlite3.Connection:
         "created text, outcome text)"
     )
     return con
+
+
+def live_variants() -> list[str] | None:
+    """This machine's lab ledger variant ids, read-only; ``None`` when there is none here."""
+    path = lab_dir() / "ledger.db"
+    if not path.exists():
+        return None
+    con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=60)
+    try:
+        return [r[0] for r in con.execute("select variant from trials")]
+    except sqlite3.OperationalError as exc:
+        if "no such table" in str(exc):
+            raise ValueError(f"{path} is not a lab ledger: {exc}") from exc
+        raise
+    finally:
+        con.close()
+
+
+def trial_basis(con: sqlite3.Connection) -> dict[str, Any]:
+    """The single ledger's count (``algua.trials``) with every variant this ledger holds and the
+    futures idea ledger on this machine, if any; says which machine ledgers it read."""
+    from algua.futures.idea_ledger import ledger_dir, live_count
+
+    futures = live_count()
+    live = {"futures_ideas": futures[0]} if futures else {}
+    out = trial_ledger.count(live, [r[0] for r in con.execute("select variant from trials")])
+    out.pop("lab_unrecorded")
+    out["futures_ledger"] = str(futures[1]) if futures else f"absent ({ledger_dir()})"
+    return out
+
+
+def global_trials(con: sqlite3.Connection) -> int:
+    """``trial_basis(con)["total"]``: the count the deflated Sharpe and every verdict use."""
+    return int(trial_basis(con)["total"])
 
 
 def discover() -> dict[str, Any]:
@@ -141,14 +177,16 @@ def run_campaign(only: list[str] | None = None, workers: int = 4, force: bool = 
     ]
     # Count every variant this run will add before scoring any of them.
     planned = sum(1 + len(ev.neighbours(modules[h].META["params"])) for h in todo)
-    trials = con.execute("select count(*) from trials").fetchone()[0] + planned
+    basis = trial_basis(con)
+    trials = int(basis["total"]) + planned
     rows = []
     with ProcessPoolExecutor(max(1, workers)) as pool:
         for row in pool.map(evaluate_one, todo, [trials] * len(todo)):
             _record(con, row)
             rows.append(_summary(row))
     return {"scored": len(rows), "skipped_unchanged": len(modules) - len(todo),
-            "total_trials": con.execute("select count(*) from trials").fetchone()[0],
+            "trials_at_scoring": trials, "trial_basis_before_scoring": basis,
+            "lab_trials": con.execute("select count(*) from trials").fetchone()[0],
             "results": sorted(rows, key=lambda r: -(r["train_alpha_t"] or -99))}
 
 
@@ -169,12 +207,13 @@ def report(top: int = 30) -> dict:
         "where is_base=1 order by created"
     ).fetchall()
     latest: dict[str, tuple] = {r[0]: r for r in rows}
-    total = con.execute("select count(*) from trials").fetchone()[0]
+    basis = trial_basis(con)
+    total = int(basis["total"])
     summaries = []
     for hid, family, dataset, verdict, failed, result in latest.values():
         res = json.loads(result or "{}")
         failures = json.loads(failed or "[]")
-        if "checks" in res:  # re-judge with the current global trial count
+        if "checks" in res:  # re-judge at the current single-ledger count
             verdict, failures = ev.decide(res, total)
             res["deflated_sharpe"] = ev.dsr_from(res["dsr_inputs"], total)
         summaries.append(_summary({"hypothesis": hid, "meta": {"family": family,
@@ -187,7 +226,9 @@ def report(top: int = 30) -> dict:
         families[s["family"]] = families.get(s["family"], 0) + 1
     return {
         "hypotheses": len(summaries),
-        "total_trials": con.execute("select count(*) from trials").fetchone()[0],
+        "total_trials": total,
+        "lab_trials": con.execute("select count(*) from trials").fetchone()[0],
+        "trial_basis": basis,
         "families": families,
         "datasets": sorted({s["dataset"] for s in summaries}),
         # A judged hypothesis is spent: it never returns to the survivor list.
@@ -205,7 +246,8 @@ def judge(hid: str) -> dict:
     meta = module.META
     variant = _variant(_code_hash(module), meta["params"])
     row = con.execute("select result from trials where variant=?", (variant,)).fetchone()
-    total = con.execute("select count(*) from trials").fetchone()[0]
+    basis = trial_basis(con)
+    total = int(basis["total"])
     res = json.loads(row[0] or "{}") if row else {}
     if "checks" not in res or ev.decide(res, total)[0] != "survivor":
         raise ValueError("only an unchanged survivor variant may be judged")
@@ -225,5 +267,5 @@ def judge(hid: str) -> dict:
     con.execute("insert into judged values (?,?,?,?)",
                 (hid, variant, datetime.now(UTC).isoformat(timespec="seconds"), outcome))
     con.commit()
-    return {"hypothesis": hid, "sealed_outcome": outcome}
+    return {"hypothesis": hid, "sealed_outcome": outcome, "trial_basis": basis}
 

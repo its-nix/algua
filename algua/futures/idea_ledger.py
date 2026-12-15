@@ -102,11 +102,31 @@ def _variant(code: str, params: dict) -> str:
 
 
 def trial_count(con: sqlite3.Connection) -> int:
-    """Every variant and setting ever scored. Context for readers: no check uses it."""
+    """Every variant and setting ever scored. No check here uses it; ``algua.trials`` counts it in
+    the single ledger."""
     old = con.execute("select count(*) from (" + " union ".join(
         f"select variant from {t}" for t in OLD_TRIALS) + ")").fetchone()[0]
     new = con.execute(f"select coalesce(sum(settings), 0) from {TRIALS}").fetchone()[0]
     return PRIOR_TRIALS + old + new
+
+
+def live_count() -> tuple[int, Path] | None:
+    """This machine's ledger count, read-only; ``None`` when there is no ledger here (none is
+    created). An old or empty file without the trial tables is an error, not zero."""
+    path = ledger_dir() / "ledger.db"
+    if not path.exists():
+        return None
+    con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=BUSY_TIMEOUT_S)
+    try:
+        return trial_count(con), path
+    except sqlite3.OperationalError as exc:
+        if "no such table" in str(exc):
+            raise ValueError(f"{path} lacks the idea ledger's tables ({exc}); open it once with "
+                             "`algua futures idea-report` to add them, or point "
+                             "ALGUA_FUTURES_IDEA_DIR at the real ledger") from exc
+        raise  # busy or locked: retryable
+    finally:
+        con.close()
 
 
 def run(store, only: list[str] | None = None) -> dict[str, Any]:

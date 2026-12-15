@@ -27,10 +27,11 @@ operator's Mac verifies, judges and steers it.
      the sealed store masked.
   5. The driver writes `docs/research/lab-cycles/<stamp>.md`, updates `loop/cycles.jsonl` and
      `loop/survivors.json`, and commits locally.
-- **One ledger.** `/home/algua/algua-data/lab/ledger.db` on the VPS is the only trial count. Every
-  cycle scores every new or changed hypothesis file, including ones merged from upstream, so a
-  manual campaign is pushed to the research branch and the VPS scores it. A local Mac ledger is
-  never used for decisions.
+- **One ledger.** `/home/algua/algua-data/lab/ledger.db` on the VPS is the lab's record of what it
+  scored. Every cycle scores every new or changed hypothesis file, including ones merged from
+  upstream, so a manual campaign is pushed to the research branch and the VPS scores it. The bar
+  uses the single trial count across all systems (`algua/trials`, since 2026-12-15), which also
+  holds the Mac ledger's variants.
 - **What it never does.** It never runs `algua lab judge` and never pushes. The VPS has no GitHub
   credentials.
 
@@ -40,7 +41,12 @@ operator's Mac verifies, judges and steers it.
    push.
 2. For every flagged survivor, a different provider reviews the code for look-ahead and leakage,
    then independently reimplements it and must reproduce its train numbers. Only then run
-   `algua lab judge` (once, on the VPS).
+   `algua lab judge` (once, on the VPS), with
+   `ALGUA_FUTURES_IDEA_DIR=/home/algua/algua-data/futures-ideas` set and
+   `algua trials count --require futures_ideas --require lab` passing first, so the bar counts
+   every trial. A new survivor's own variants make it `ledger_stale` at first: copy the listed
+   `lab_unrecorded` ids into `algua/trials/lab_variants.txt` with a new lab row, merge, and wait
+   for the VPS checkout to update before judging.
 3. Improve the harness when it is the bottleneck (data, modes, lab bugs), with tests, then push.
    The VPS picks the change up on its next cycle.
 4. Update the scoreboard and priorities below. Re-rank the focus list in `lab-cycle.sh` when the
