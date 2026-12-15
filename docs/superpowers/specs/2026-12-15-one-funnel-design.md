@@ -1,7 +1,7 @@
 # One funnel: from idea to passed exam
 
-**Status: draft 2, for the owner's approval (2026-12-15).** Draft 1 was too heavy; this is the
-smallest version that stays honest. It replaces the idea loop of the [December
+**Status: approved by the owner on 2026-12-15,** including ideas in Google Drive and the rewording of
+`AGENTS.md` rules 12 and 13. It replaces the idea loop of the [December
 funnel](2026-12-08-self-improving-futures-funnel.md).
 
 ## Why
