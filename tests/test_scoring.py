@@ -56,6 +56,8 @@ def test_coin_share_and_verdict():
     assert verdict(None, 0.01) == "fail"
     assert verdict(2.8, 0.01) == "clears_screen"
     assert verdict(2.0, 0.01) == "near_miss"
+    assert [verdict(t, 0.01) for t in (2.70, 2.69, 1.5, 1.49)] == [
+        "clears_screen", "near_miss", "near_miss", "fail"]
     assert verdict(2.8, -0.01) == "fail"
 
 

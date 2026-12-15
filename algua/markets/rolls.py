@@ -76,10 +76,12 @@ def sp500(raw: Path, through: date = SEALED, cache: Path | None = None
     """S&P minute bars localized to Chicago with each row's contract ``expiry``.
 
     ES rows cover local days before ``MES_START`` and MES rows the days from it. Returns the bars
-    and the fingerprints of both sources.
+    and the fingerprints of the sources read.
     """
     parts, prints = [], {}
     for data, keep in (("ES", lambda d: d < MES_START), ("MES", lambda d: d >= MES_START)):
+        if data == "MES" and through <= MES_START:  # no MES session exists yet
+            continue
         minutes: Minutes = read(raw, data, through, cache)
         prints[data] = minutes.fingerprint
         bars = views.localize(minutes, CT)

@@ -13,9 +13,9 @@ dashboard, leap/forage ideation) was deleted on 2026-12-14; the git history keep
 | `algua/scoring` | The shared scorer. `score.py`: t over every session, costs on, double-cost, best-days-removed, halves, by-year, random-direction share and the screen verdict. `checks.py`: Sharpe, Newey–West alpha, deflated Sharpe, the circular-shift placebo, nearby settings, the look-ahead check and the lab's eight-check gate (the lab now calls these). `weights.py`: daily portfolio weights to returns with bps costs and roll round trips. Pure arithmetic. |
 | `algua/trials` | The single trial ledger: `ledger.csv` (snapshots of the machine ledgers and one row per hand-run study) and `lab_variants.txt` (the union of the two lab ledgers). `ledger.count` is the one trial count; the lab's deflated Sharpe uses it. Reads files only. |
 | `algua/studies` | Studies on the shared layer. `reproduce.py` lists the recorded numbers of past tests and `algua study reproduce` checks the shared layer still gives them. |
-| `algua/futures` | Futures research and the attended paper desk experiment: contract conventions (`market.py`), price loading with the sealed cutoff (`prices.py`, `continuation_real.py`), the minute simulator and equal-risk scorer (`vol_search.py`, `screen_v3.py`), the idea ledger (`idea_ledger.py`), the blind exam (`holdout.py`), preregistered one-off tests (`faithful_tests.py`, `orb_reproduction.py`, `gold_research.py`, `overnight_ideas.py`), the cross-market cache (`cross_market.py`), prop-firm replay (`prop_replay.py`) and the offline/IBKR-paper desk modules (`offline_desk.py`, `journal.py`, `ibkr_*.py`). |
+| `algua/futures` | Futures research and the attended paper desk experiment: contract conventions (`market.py`), price loading with the sealed cutoff (`prices.py`; `continuation_real.py` for the idea engine and the judge), the minute simulator and equal-risk scorer (`vol_search.py`, `screen_v3.py`), the idea ledger (`idea_ledger.py`), the blind exam (`holdout.py`), what an idea file reads and returns (`intraday_search.py`, `intraday_ideas.py`), the cross-market cache (`cross_market.py`), prop-firm replay (`prop_replay.py`) and the offline/IBKR-paper desk modules (`offline_desk.py`, `journal.py`, `ibkr_*.py`). |
 | `algua/futures/ideas` | One file per intraday idea, written by the research worker. |
-| `algua/lab` | The cross-asset lab: a free data lake (ETFs, crypto perpetuals, FRED macro, daily futures from the owned minute files), the scorer with controls and the deflated Sharpe (`evaluate.py`), and the lab's own trial ledger (`runner.py`), whose verdicts use the single count in `algua/trials`. |
+| `algua/lab` | The cross-asset lab: a free data lake (ETFs, crypto perpetuals, FRED macro, daily futures from the shared reader), the scorer with controls and the deflated Sharpe (`evaluate.py`), and the lab's own trial ledger (`runner.py`), whose verdicts use the single count in `algua/trials`. |
 | `algua/lab/hypotheses` | One file per lab hypothesis. |
 | `algua/data` | Immutable, content-hashed snapshots (`store/`, `manifest.py`, `verify.py`), the bar schema (`schema.py`) and the Databento MES/ES-proxy importers (`mes_history.py`, `es_proxy_history.py`). |
 | `algua/provenance` | Snapshot identity and the dependency hash. |
@@ -87,4 +87,11 @@ in MES and NQ, and the daily panel the trend test was scored on (bit-identical);
 `docs/research/2026-12-14-shared-layer-reproduction.md`. Since 2026-12-15 the lab's checks live in
 `algua/scoring/checks.py` and the trend test itself reproduces on the shared scorer (64 more
 numbers, 197 in all, plus 6 new trend train numbers). One trial ledger now counts every
-system (`algua/trials`; 15,381 trials). The old loaders stay until their callers move.
+system (`algua/trials`; 15,381 trials). The one-off tests and loaders the shared layer replaced were
+deleted on 2026-12-15 (`docs/research/2026-12-14-shared-layer-reproduction.md`, "Old code retired").
+
+One separate path remains on purpose: the idea engine and the blind judge read S&P sessions from the
+fingerprinted MES store (`continuation_real.py`, `overnight_context.py`, `cross_market.py`). Both use
+the same code (rule 10), the judge runs on its own sealed store that `algua/markets` refuses to read,
+and the research server holds no raw MES files. It moves when the idea engine trades several
+markets, together with the judge.

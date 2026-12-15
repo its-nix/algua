@@ -24,7 +24,7 @@ therefore likely even if trend is real, and a fail alone does not show that it i
 
 - Owned Databento GLBX.MDP3 OHLCV-1m: `ES/GC/CL/NG/6E/6J/ZN/HG.v.0`. For the S&P, ES until MES
   lists on 2019-05-06, then the MES contract files. Built by `algua lab refresh --dataset futures`
-  into the lab research store (`algua/lab/futures_data.py` states the method).
+  into the lab research store (`algua/markets/daily.py` states the method).
 - One session runs 17:00 → 16:00 Chicago time. Returns stay inside one contract. On a roll day
   without the new contract's previous close, the overnight gap is lost.
 - The futures sealed window (from 2024-11-26) is never opened or written. Lab train runs to
