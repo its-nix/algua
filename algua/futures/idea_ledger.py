@@ -110,6 +110,21 @@ def trial_count(con: sqlite3.Connection) -> int:
     return PRIOR_TRIALS + old + new
 
 
+def live_count() -> tuple[int, Path] | None:
+    """This machine's ledger count, read-only; ``None`` when there is no ledger here (none is
+    created). An old or empty file without the trial tables is an error, not zero."""
+    path = ledger_dir() / "ledger.db"
+    if not path.exists():
+        return None
+    con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        return trial_count(con), path
+    except sqlite3.OperationalError as exc:
+        raise ValueError(f"{path} is not a futures idea ledger: {exc}") from exc
+    finally:
+        con.close()
+
+
 def run(store, only: list[str] | None = None) -> dict[str, Any]:
     from algua.futures.continuation_real import load_sessions
 

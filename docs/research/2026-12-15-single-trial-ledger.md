@@ -34,11 +34,18 @@ The 9 gold variants of 2026-12-06 are already inside the futures ledger's 88 han
   a snapshot of each machine ledger and one row per hand-run study. Rows are only added.
   `lab_variants.txt` holds the union of the two lab ledgers' variant ids, so a trial on either
   machine counts once.
-- `ledger.count` adds them up and also takes what the machine ledgers hold now. If a machine ledger
-  is ahead of the file, the higher number counts and `algua trials count` exits 1 with
-  `ledger_stale` until a snapshot row is added. The count can only rise.
+- `ledger.count` adds them up and also takes what the machine ledgers on this machine hold now. If
+  one is ahead of the file, the higher number counts and `algua trials count` exits 1 with
+  `ledger_stale` until the file catches up: a new futures snapshot row, or for the lab the listed
+  `lab_unrecorded` ids added to `lab_variants.txt` with a new lab row. A snapshot lower than the
+  one before it is refused, so the count can only rise.
 - The lab's campaign, report and sealed judge use this count for the deflated Sharpe and every
-  verdict, instead of the lab's own count.
+  verdict, instead of the lab's own count. That includes the futures idea ledger when it is on the
+  same machine.
+- On the VPS the futures ledger is found only with the worker's setting:
+  `ALGUA_FUTURES_IDEA_DIR=/home/algua/algua-data/futures-ideas algua trials count --require
+  futures_ideas`. Without `--require`, a ledger not found is listed under
+  `machine_ledgers_absent`, and the file's snapshot counts.
 - A new hand-run study adds its row in the same change as its write-up. A reproduction of a
   recorded result adds none.
 

@@ -43,9 +43,14 @@ def _db() -> sqlite3.Connection:
 
 
 def global_trials(con: sqlite3.Connection) -> int:
-    """The single ledger's count (``algua.trials``), with every variant this ledger holds. The
-    deflated Sharpe and every verdict use it, never the lab's own count."""
-    return trial_ledger.total(live_lab=(r[0] for r in con.execute("select variant from trials")))
+    """The single ledger's count (``algua.trials``), with every variant this ledger holds and the
+    futures idea ledger on this machine, if any. The deflated Sharpe and every verdict use it,
+    never the lab's own count."""
+    from algua.futures.idea_ledger import live_count
+
+    futures = live_count()
+    live = {"futures_ideas": futures[0]} if futures else {}
+    return trial_ledger.total(live, (r[0] for r in con.execute("select variant from trials")))
 
 
 def discover() -> dict[str, Any]:

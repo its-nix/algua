@@ -1,6 +1,6 @@
 date,kind,source,id,trials,evidence
-2026-12-08,snapshot,lab,lab-ledgers,323,"Union of the variant ids in the Mac (244) and VPS (309) lab ledgers, 230 in both; the ids are in lab_variants.txt"
-2026-12-11,snapshot,futures_ideas,idea-ledger,15045,"VPS futures-ideas/ledger.db read 2026-12-15 (last write 2026-12-11): 88 hand-scored before it, 7412 fixed-tick variants and 7545 equal-risk settings"
+2026-12-15,snapshot,lab,lab-ledgers,323,"Read 2026-12-15: union of the variant ids in the Mac (244) and VPS (309) lab ledgers, 230 in both; the ids are in lab_variants.txt"
+2026-12-15,snapshot,futures_ideas,idea-ledger,15045,"Read 2026-12-15 from VPS futures-ideas/ledger.db (last write 2026-12-11): 88 hand-scored before it, 7412 fixed-tick variants and 7545 equal-risk settings"
 2026-12-13,study,studies,faithful-release-days,1,"docs/research/2026-12-13-faithful-tests-preregistration.md, test 1"
 2026-12-13,study,studies,faithful-zn-auction,1,"docs/research/2026-12-13-faithful-tests-preregistration.md, test 2"
 2026-12-13,study,studies,orb-mes,1,"docs/research/2026-12-13-orb-reproduction-preregistration.md, MES"

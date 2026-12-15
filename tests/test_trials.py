@@ -32,45 +32,97 @@ def test_the_recorded_ledger_parses_and_adds_up():
 
 
 def test_the_latest_snapshot_counts_and_studies_add(tmp_path):
-    csv, lab = _files(tmp_path, "2026-12-01,snapshot,ideas,x,10,old\n"
-                                "2026-12-05,snapshot,ideas,x,25,new\n"
+    csv, lab = _files(tmp_path, "2026-12-01,snapshot,futures_ideas,x,10,old\n"
+                                "2026-12-05,snapshot,futures_ideas,x,25,new\n"
                                 "2026-12-06,study,studies,t1,3,doc\n"
                                 "2026-12-07,study,studies,t2,1,doc\n")
     out = ledger.count(path=csv, lab_path=lab)
-    assert out["by_source"] == {"ideas": 25, "lab": 2, "studies": 4} and out["total"] == 31
+    assert out["by_source"] == {"futures_ideas": 25, "lab": 2, "studies": 4}
+    assert out["total"] == 31
 
 
 def test_a_machine_ledger_ahead_of_the_file_counts_and_is_flagged(tmp_path):
-    csv, lab = _files(tmp_path, "2026-12-05,snapshot,ideas,x,25,new\n")
-    behind = ledger.count({"ideas": 20}, ["a"], path=csv, lab_path=lab)
+    csv, lab = _files(tmp_path, "2026-12-05,snapshot,futures_ideas,x,25,new\n")
+    behind = ledger.count({"futures_ideas": 20}, ["a"], path=csv, lab_path=lab)
     assert behind["total"] == 27 and behind["stale"] == []  # the count never falls
-    ahead = ledger.count({"ideas": 30}, ["a", "c"], path=csv, lab_path=lab)
-    assert ahead["by_source"] == {"ideas": 30, "lab": 3, "studies": 0}
-    assert ahead["stale"] == ["ideas", "lab"]
+    ahead = ledger.count({"futures_ideas": 30}, ["a", "c"], path=csv, lab_path=lab)
+    assert ahead["by_source"] == {"futures_ideas": 30, "lab": 3, "studies": 0}
+    assert ahead["stale"] == ["futures_ideas", "lab"] and ahead["lab_unrecorded"] == ["c"]
 
 
 @pytest.mark.parametrize("body, message", [
-    ("2026-12-05,guess,ideas,x,2,doc\n", "kind"),
+    ("2026-12-05,guess,futures_ideas,x,2,doc\n", "kind"),
+    ("2026-12-05,snapshot,studies,x,2,doc\n", "source must be"),
+    ("2026-12-05,study,futures_ideas,x,2,doc\n", "source must be"),
+    ("2026-12-05,snapshot,futures_ideas,x,30,doc\n2026-12-06,snapshot,futures_ideas,x,29,doc\n",
+     "no lower"),
+    ("2026-12-06,snapshot,futures_ideas,x,30,doc\n2026-12-05,snapshot,futures_ideas,x,31,doc\n",
+     "later"),
     ("2026-12-05,study,studies,t,0,doc\n", "at least one trial"),
     ("2026-12-05,study,studies,t,1, \n", "evidence"),
     ("2026-12-05,study,studies,t,1,doc\n2026-12-06,study,studies,t,1,doc\n", "counted once"),
     ("2026-12-05,snapshot,lab,l,3,doc\n", "lab snapshot says 3"),
+    ("2026-12-05,study,studies,t,1,doc\n", None),
 ])
 def test_a_malformed_ledger_is_refused(tmp_path, body, message):
     csv, lab = _files(tmp_path, body)
+    if message is None:  # the well-formed control
+        assert ledger.count(path=csv, lab_path=lab)["total"] == 3
+        return
     with pytest.raises(ValueError, match=message):
         ledger.count(path=csv, lab_path=lab)
 
 
-def test_the_lab_judges_at_the_single_ledger_count(tmp_path):
+def _ideas_db(path: Path, settings: int) -> None:
+    from algua.futures import idea_ledger
+
+    path.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path / "ledger.db")
+    for table in idea_ledger.OLD_TRIALS:
+        con.execute(f"create table {table} (variant text)")
+    con.execute(f"create table {idea_ledger.TRIALS} (variant text, settings int)")
+    con.execute(f"insert into {idea_ledger.TRIALS} values ('v', ?)", (settings,))
+    con.commit()
+
+
+def test_the_lab_judges_at_the_single_ledger_count(tmp_path, monkeypatch):
     from algua.lab import runner
 
+    monkeypatch.setenv("ALGUA_FUTURES_IDEA_DIR", str(tmp_path / "ideas"))
     con = sqlite3.connect(tmp_path / "lab.db")
     con.execute("create table trials (variant text)")
     base = ledger.total()
     known = sorted(ledger.lab_variants())[0]
     con.executemany("insert into trials values (?)", [(known,), ("new-variant",)])
     assert runner.global_trials(con) == base + 1
+    # a futures ledger here that is ahead of the file raises the lab's bar too
+    _ideas_db(tmp_path / "ideas", 20_000)
+    ahead = 20_000 + 88 - ledger.count()["by_source"]["futures_ideas"]
+    assert runner.global_trials(con) == base + 1 + ahead
+
+
+def test_report_and_judge_use_the_single_count(tmp_path, monkeypatch):
+    from algua.lab import runner
+
+    monkeypatch.setenv("ALGUA_LAB_DIR", str(tmp_path / "lab"))
+    monkeypatch.setattr(runner, "global_trials", lambda con: 123_456)
+    out = runner.report()
+    assert out["total_trials"] == 123_456 and out["lab_trials"] == 0
+    seen = {}
+
+    def decide(res, total):
+        seen["total"] = total
+        return "rejected", ["x"]
+
+    con = runner._db()
+    con.execute("insert into trials (variant, result) values (?, ?)",
+                (runner._variant(runner._code_hash(m := next(iter(runner.discover().values()))),
+                                 m.META["params"]), json.dumps({"checks": {}})))
+    con.commit()
+    monkeypatch.setattr(runner.ev, "decide", decide)
+    with pytest.raises(ValueError, match="only an unchanged survivor"):
+        runner.judge(m.META["id"])
+    assert seen["total"] == 123_456
 
 
 def _lab_db(path: Path, variants: list[str]) -> None:
@@ -86,8 +138,12 @@ def test_count_command_reads_machine_ledgers_without_creating_them(tmp_path, mon
     monkeypatch.setenv("ALGUA_FUTURES_IDEA_DIR", str(tmp_path / "ideas"))
     run = CliRunner().invoke(app, ["trials", "count"])
     assert run.exit_code == 0, run.output
-    assert json.loads(run.output)["machine_ledgers_read"] == {}
+    out = json.loads(run.output)
+    assert out["machine_ledgers_read"] == {}
+    assert set(out["machine_ledgers_absent"]) == {"futures_ideas", "lab"}
     assert not (tmp_path / "ideas").exists() and not (tmp_path / "lab").exists()
+    run = CliRunner().invoke(app, ["trials", "count", "--require", "futures_ideas"])
+    assert run.exit_code == 1 and json.loads(run.output)["code"] == "ledger_not_read"
 
     _lab_db(tmp_path / "lab", [sorted(ledger.lab_variants())[0], "unrecorded"])
     run = CliRunner().invoke(app, ["trials", "count"])
