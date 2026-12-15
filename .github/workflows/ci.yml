@@ -1,7 +1,8 @@
 name: CI
 
 # Pull requests and pushes to main run the default suite; the VPS deploys a main commit only
-# after this job passed on it. Manual runs include slow tests.
+# after this job passed on it. Manual runs include slow tests. When a pull request run already
+# passed on exactly the same files, the push run points to it instead of testing them again.
 on:
   pull_request:
   push:
@@ -10,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # find the pull request run that tested the same files
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
@@ -23,18 +25,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Look for a pull request run that passed on these files
+        id: tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/tested-tree.sh ci.yml
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        if: steps.tested.outputs.run == ''
         with:
           enable-cache: true
       - name: Install dependencies
+        if: steps.tested.outputs.run == ''
         run: uv sync --locked
       - name: Default tests
-        if: github.event_name != 'workflow_dispatch'
+        if: steps.tested.outputs.run == '' && github.event_name != 'workflow_dispatch'
         run: uv run pytest -q --durations=20
       - name: Full manual test suite
-        if: github.event_name == 'workflow_dispatch'
+        if: steps.tested.outputs.run == '' && github.event_name == 'workflow_dispatch'
         run: uv run pytest -q -m "" --durations=20
       - name: Test optional paper CLI with the pinned decoder
+        if: steps.tested.outputs.run == ''
         run: |
           scripts/ibkr_probe/paper-env.sh sh -e <<'PAPER'
           python - <<'PY'
@@ -49,8 +59,21 @@ jobs:
           python -m pytest -q -n 0 tests/futures/test_ibkr_paper.py tests/futures/test_market.py
           PAPER
       - name: Ruff
+        if: steps.tested.outputs.run == ''
         run: uv run ruff check .
       - name: Mypy
+        if: steps.tested.outputs.run == ''
         run: uv run mypy algua scripts
       - name: Import boundaries
+        if: steps.tested.outputs.run == ''
         run: uv run lint-imports
+      - name: Record the tested files
+        if: github.event_name == 'pull_request'
+        run: echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$RUNNER_TEMP/tested-tree.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: tested-tree-${{ steps.tested.outputs.tree }}
+          path: ${{ runner.temp }}/tested-tree.txt
+          retention-days: 14
+          overwrite: true
