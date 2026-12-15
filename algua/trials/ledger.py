@@ -46,8 +46,13 @@ def rows(path: Path = LEDGER) -> list[Row]:
         reader = csv.DictReader(f)
         if reader.fieldnames != FIELDS:
             raise ValueError(f"{path.name}: columns must be {FIELDS}")
-        out = [Row(date.fromisoformat(r["date"]), r["kind"], r["source"], r["id"],
-                   int(r["trials"]), r["evidence"]) for r in reader]
+        out = []
+        for line, raw in enumerate(reader, start=2):
+            try:
+                out.append(Row(date.fromisoformat(raw["date"]), raw["kind"], raw["source"],
+                               raw["id"], int(raw["trials"]), raw["evidence"]))
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"{path.name} line {line}: {exc}") from exc
     seen: set[tuple[str, str]] = set()
     for r in out:
         if r.kind not in KINDS:

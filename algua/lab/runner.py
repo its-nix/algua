@@ -42,15 +42,38 @@ def _db() -> sqlite3.Connection:
     return con
 
 
-def global_trials(con: sqlite3.Connection) -> int:
-    """The single ledger's count (``algua.trials``), with every variant this ledger holds and the
-    futures idea ledger on this machine, if any. The deflated Sharpe and every verdict use it,
-    never the lab's own count."""
-    from algua.futures.idea_ledger import live_count
+def live_variants() -> list[str] | None:
+    """This machine's lab ledger variant ids, read-only; ``None`` when there is none here."""
+    path = lab_dir() / "ledger.db"
+    if not path.exists():
+        return None
+    con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=60)
+    try:
+        return [r[0] for r in con.execute("select variant from trials")]
+    except sqlite3.OperationalError as exc:
+        if "no such table" in str(exc):
+            raise ValueError(f"{path} is not a lab ledger: {exc}") from exc
+        raise
+    finally:
+        con.close()
+
+
+def trial_basis(con: sqlite3.Connection) -> dict[str, Any]:
+    """The single ledger's count (``algua.trials``) with every variant this ledger holds and the
+    futures idea ledger on this machine, if any; says which machine ledgers it read."""
+    from algua.futures.idea_ledger import ledger_dir, live_count
 
     futures = live_count()
     live = {"futures_ideas": futures[0]} if futures else {}
-    return trial_ledger.total(live, (r[0] for r in con.execute("select variant from trials")))
+    out = trial_ledger.count(live, [r[0] for r in con.execute("select variant from trials")])
+    out.pop("lab_unrecorded")
+    out["futures_ledger"] = str(futures[1]) if futures else f"absent ({ledger_dir()})"
+    return out
+
+
+def global_trials(con: sqlite3.Connection) -> int:
+    """The count the deflated Sharpe and every verdict use, never the lab's own."""
+    return int(trial_basis(con)["total"])
 
 
 def discover() -> dict[str, Any]:
@@ -161,7 +184,7 @@ def run_campaign(only: list[str] | None = None, workers: int = 4, force: bool = 
             _record(con, row)
             rows.append(_summary(row))
     return {"scored": len(rows), "skipped_unchanged": len(modules) - len(todo),
-            "total_trials": global_trials(con),
+            "total_trials": global_trials(con), "trial_basis": trial_basis(con),
             "lab_trials": con.execute("select count(*) from trials").fetchone()[0],
             "results": sorted(rows, key=lambda r: -(r["train_alpha_t"] or -99))}
 
@@ -203,6 +226,7 @@ def report(top: int = 30) -> dict:
         "hypotheses": len(summaries),
         "total_trials": total,
         "lab_trials": con.execute("select count(*) from trials").fetchone()[0],
+        "trial_basis": trial_basis(con),
         "families": families,
         "datasets": sorted({s["dataset"] for s in summaries}),
         # A judged hypothesis is spent: it never returns to the survivor list.

@@ -45,7 +45,8 @@ The 9 gold variants of 2026-12-06 are already inside the futures ledger's 88 han
 - On the VPS the futures ledger is found only with the worker's setting:
   `ALGUA_FUTURES_IDEA_DIR=/home/algua/algua-data/futures-ideas algua trials count --require
   futures_ideas`. Without `--require`, a ledger not found is listed under
-  `machine_ledgers_absent`, and the file's snapshot counts.
+  `machine_ledgers_absent`, and the file's snapshot counts. The lab commands need the same setting
+(`docs/research/lab.md`); their `trial_basis` says whether the futures ledger was read.
 - A new hand-run study adds its row in the same change as its write-up. A reproduction of a
   recorded result adds none.
 

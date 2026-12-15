@@ -79,7 +79,11 @@ docker run --rm --network none -v "$PWD":/w -v algua-linux-venv:/venv \
   sh -c 'uv run --frozen --offline algua lab run --only <id> --workers 2'
 ```
 
-`algua lab report` prints the leaderboard.
+`algua lab report` prints the leaderboard. Its `trial_basis` shows the single trial count the bar
+used (`algua/trials`) and whether it read a live futures idea ledger. On the VPS, where that ledger
+lives, add `-v /home/algua/algua-data/futures-ideas:/ideas:ro -e ALGUA_FUTURES_IDEA_DIR=/ideas`
+so a ledger ahead of the repository file raises the bar at once; without it the file's snapshot
+counts.
 
 ## Honesty rules
 

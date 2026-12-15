@@ -27,8 +27,9 @@ def test_the_recorded_ledger_parses_and_adds_up():
     assert out["total"] == sum(out["by_source"].values()) >= 15_381
     studies = [r for r in ledger.rows() if r.kind == "study"]
     assert all(r.evidence.startswith("docs/research/") for r in studies)
+    root = Path(ledger.__file__).resolve().parents[2]
     for r in studies:
-        assert Path(r.evidence.split(",")[0].split(":")[0]).exists(), r.id
+        assert (root / r.evidence.split(",")[0].split(":")[0]).exists(), r.id
 
 
 def test_the_latest_snapshot_counts_and_studies_add(tmp_path):
@@ -63,6 +64,8 @@ def test_a_machine_ledger_ahead_of_the_file_counts_and_is_flagged(tmp_path):
     ("2026-12-05,study,studies,t,1,doc\n2026-12-06,study,studies,t,1,doc\n", "counted once"),
     ("2026-12-05,snapshot,lab,l,3,doc\n", "lab snapshot says 3"),
     ("2026-12-05,study,studies,t,1,doc\n", None),
+    ("2026-12-05,study,studies\n", "line 2"),
+    ("12/05/2026,study,studies,t,1,doc\n", "line 2"),
 ])
 def test_a_malformed_ledger_is_refused(tmp_path, body, message):
     csv, lab = _files(tmp_path, body)
@@ -150,3 +153,50 @@ def test_count_command_reads_machine_ledgers_without_creating_them(tmp_path, mon
     out = json.loads(run.output)
     assert run.exit_code == 1 and out["code"] == "ledger_stale" and out["stale"] == ["lab"]
     assert out["total"] == ledger.total() + 1
+
+
+def test_a_busy_futures_ledger_is_retryable_and_a_wrong_file_is_not(tmp_path, monkeypatch):
+    from algua.futures import idea_ledger
+
+    monkeypatch.setenv("ALGUA_FUTURES_IDEA_DIR", str(tmp_path / "ideas"))
+    monkeypatch.setattr(idea_ledger, "BUSY_TIMEOUT_S", 0.05)
+    _ideas_db(tmp_path / "ideas", 5)
+    assert idea_ledger.live_count()[0] == 5 + 88
+    writer = sqlite3.connect(tmp_path / "ideas" / "ledger.db")
+    writer.execute("begin exclusive")
+    with pytest.raises(sqlite3.OperationalError, match="locked"):
+        idea_ledger.live_count()
+    writer.rollback()
+    writer.close()
+    (tmp_path / "ideas" / "ledger.db").unlink()
+    sqlite3.connect(tmp_path / "ideas" / "ledger.db").execute("create table other (x)")
+    with pytest.raises(ValueError, match="not a futures idea ledger"):
+        idea_ledger.live_count()
+
+
+def test_a_campaign_scores_at_the_single_count_plus_what_it_plans(tmp_path, monkeypatch):
+    from algua.lab import runner
+
+    monkeypatch.setenv("ALGUA_LAB_DIR", str(tmp_path / "lab"))
+    monkeypatch.setattr(runner, "global_trials", lambda con: 50_000)
+    seen = []
+
+    class Pool:
+        def __init__(self, workers):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def map(self, fn, ids, totals):
+            seen.extend(totals)
+            return []
+
+    monkeypatch.setattr(runner, "ProcessPoolExecutor", Pool)
+    hid, module = next(iter(runner.discover().items()))
+    runner.run_campaign(only=[hid])
+    planned = 1 + len(runner.ev.neighbours(module.META["params"]))
+    assert seen == [50_000 + planned]

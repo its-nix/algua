@@ -116,11 +116,13 @@ def live_count() -> tuple[int, Path] | None:
     path = ledger_dir() / "ledger.db"
     if not path.exists():
         return None
-    con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+    con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=BUSY_TIMEOUT_S)
     try:
         return trial_count(con), path
     except sqlite3.OperationalError as exc:
-        raise ValueError(f"{path} is not a futures idea ledger: {exc}") from exc
+        if "no such table" in str(exc):
+            raise ValueError(f"{path} is not a futures idea ledger: {exc}") from exc
+        raise  # busy or locked: retryable
     finally:
         con.close()
 

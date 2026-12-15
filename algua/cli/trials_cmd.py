@@ -1,6 +1,5 @@
 """The single trial ledger's count (``algua.trials.ledger``), checked against machine ledgers."""
 
-import sqlite3
 from typing import Any
 
 import typer
@@ -16,6 +15,7 @@ def _live() -> tuple[dict[str, int], list[str], dict[str, str], dict[str, str]]:
     """What the machine ledgers on this machine hold now (none are created or written)."""
     from algua.futures.idea_ledger import ledger_dir, live_count
     from algua.lab.data import lab_dir
+    from algua.lab.runner import live_variants
 
     live: dict[str, int] = {}
     lab: list[str] = []
@@ -26,18 +26,11 @@ def _live() -> tuple[dict[str, int], list[str], dict[str, str], dict[str, str]]:
         absent["futures_ideas"] = str(ledger_dir() / "ledger.db")
     else:
         live["futures_ideas"], read["futures_ideas"] = futures[0], str(futures[1])
-    path = lab_dir() / "ledger.db"
-    if not path.exists():
-        absent["lab"] = str(path)
+    variants = live_variants()
+    if variants is None:
+        absent["lab"] = str(lab_dir() / "ledger.db")
     else:
-        con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
-        try:
-            lab = [r[0] for r in con.execute("select variant from trials")]
-        except sqlite3.OperationalError as exc:
-            raise ValueError(f"{path} is not a lab ledger: {exc}") from exc
-        finally:
-            con.close()
-        read["lab"] = str(path)
+        lab, read["lab"] = variants, str(lab_dir() / "ledger.db")
     return live, lab, read, absent
 
 
