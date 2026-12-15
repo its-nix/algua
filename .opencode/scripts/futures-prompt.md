@@ -10,7 +10,7 @@ Write **{{N}} new idea files** in `algua/futures/ideas/`, plus one cycle note at
 the worktree root. Then stop.
 
 1. Read `docs/research/futures-ideas.md`, the contract. Look at `algua/futures/intraday_search.py`
-   and `algua/futures/intraday_ideas.py` to see how existing rules read bars and context.
+   (`Context`) and `algua/futures/intraday_ideas.py` (`Candidate`) to see what a rule reads and returns.
 2. Study the ledger summary below and the existing idea files in `algua/futures/ideas/`. Do not
    resubmit a rejected mechanism unless you have a genuinely different reason it should work, and say what is
    different.

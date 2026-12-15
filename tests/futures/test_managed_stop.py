@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import pytest
 
-from algua.futures.intraday_ideas import Candidate, _replay, _session, exit_problem
+from algua.futures.intraday_ideas import Candidate, _replay, exit_problem
 from algua.futures.market import MES_TICK_SIZE, MinuteBar, fixture_schedule
 from algua.futures.proposal import Proposal
 from algua.futures.simulator import (
@@ -15,6 +15,7 @@ from algua.futures.simulator import (
     VERSION,
     simulate,
 )
+from algua.futures.vol_search import _episodes
 from tests.futures.test_time_exit import cash_session
 
 SESSION = fixture_schedule().on(date(2025, 1, 9))
@@ -118,4 +119,4 @@ def test_harness_skips_an_invalid_managed_stop(kwargs):
     bars = cash_session(date(2023, 11, 21), {11: 4499.75})
     candidate = Candidate(10, 1, 8, 40, **kwargs)
     assert exit_problem(candidate, len(bars))
-    assert _session("row", bars, bars, None, lambda *_: [candidate], {})["attempts"] == []
+    assert list(_episodes([candidate], bars, 40.0, ())) == []
