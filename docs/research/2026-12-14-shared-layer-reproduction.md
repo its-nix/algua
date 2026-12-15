@@ -1,8 +1,8 @@
 # Past tests reproduced on the shared data layer and scorer (2026-12-14)
 
 **Bottom line:** the new data layer (`algua/markets`) and scorer (`algua/scoring`) give exactly the
-recorded results of every past test they were pointed at: 133 recorded numbers and the panel's
-content hash, none moved. "Exactly" means at the precision each number was recorded (a t to 3
+recorded results of every past test they were pointed at: 197 recorded numbers and the panel's
+content hash, none moved (133 on 2026-12-14; the trend test's 64 on 2026-12-15). "Exactly" means at the precision each number was recorded (a t to 3
 places, basis points to 2, counts exactly); the panel is identical bit for bit. New
 tests can now be built on them instead of on one-off loaders.
 
@@ -22,11 +22,34 @@ the reader), so nothing new was learned and no trial was added to any ledger.
 | Release-day premium in MES | same, test 1 | 20 | 0 |
 | Opening-range breakout, MES and NQ (incl. 200 random-direction runs each) | [2026-12-13 ORB](2026-12-13-orb-reproduction-preregistration.md) | 28 | 0 |
 | The 8-market daily panel the trend test was scored on | [2026-12-08 trend](2026-12-08-futures-trend-preregistration.md) | 25 and the content hash | 0 (bit-identical) |
+| The trend test itself, both rules, on the shared scorer (added 2026-12-15) | same | 64 | 0 |
 
-That is 108 study numbers, 25 panel numbers (sessions, and each market's close sum, roll count and volume) and
+That is 172 study numbers, 25 panel numbers (sessions, and each market's close sum, roll count and volume) and
 the panel's content hash. Each number is
 compared at the precision it was recorded (a t to 3 places, basis points to 2, counts
 exactly); the list lives in `algua/studies/reproduce.py`.
+
+## Trend on the shared scorer (2026-12-15)
+
+The lab's honesty checks now live in `algua/scoring/checks.py` (Sharpe, Newey–West alpha, deflated
+Sharpe, the circular-shift placebo, nearby settings, the look-ahead check and the eight-check gate),
+with portfolio weights turned into returns and costs by `algua/scoring/weights.py`. The lab calls the
+same functions, so there is one copy. `algua/studies/trend.py` reruns both preregistered rules on the
+shared panel. Every number in the lab ledger's stored result matched: train and validation Sharpe,
+alpha and alpha t, return, volatility, drawdown, positive years, the double-cost Sharpe, turnover,
+exposure, all 12 neighbour Sharpes, both placebo p-values (same seeds), both deflated Sharpes and
+all 16 gate checks. Both rules stay rejected.
+
+The shared summary adds two train checks the lab did not report. Both point the same way as the
+original write-up ("the profit came from two years"):
+
+| | `fut_tsmom_12m` | `fut_trend_1_3_12` |
+|---|---|---|
+| Train net t over every session | 1.49 | 0.75 |
+| Train t at 2× costs | 1.01 | −0.15 |
+| Train t with the 10 best sessions removed | 0.81 | −0.14 |
+
+These are train numbers on data already examined, not a new test, so no trial is added.
 
 ## What it took
 
@@ -52,9 +75,10 @@ Two facts the old loaders encoded implicitly had to be made explicit before the 
   date check; new studies that need yesterday's price must check the date.
 - Every run re-reads and re-hashes each market's files (about a minute and a half for all five
   studies); this is deliberate, so a changed file can never be served from a cache.
-- The trend result itself still comes from the lab's scorer. The data under it is proven identical;
-  the lab's placebo, deflated-Sharpe, alpha and plateau checks move into `algua/scoring` next, and
-  the trend numbers will then be checked the same way.
+- The trend reproduction keeps three lab conventions so its numbers match: the lab's own window
+  (train to 2022-12-01, not the shared 2023-11-26), the session decided on the last train day and
+  earned on the first validation day counted in neither window, and the deflated Sharpe at the
+  244 trials the lab ledger held on 2026-12-08 (one shared ledger comes next).
 - Two S&P switch rules remain (calendar day for the minute tests, session label for the daily
   panel), each matching the test it reproduces.
 - The reproduction needs the owned Databento files, which never enter the repo, so CI runs only the
@@ -90,3 +114,4 @@ same fingerprints means the code changed; a different fingerprint means the data
 | `daily_panel` | 6J | `071253d6aa90ee71` |
 | `daily_panel` | ZN | `cd3e8f081b035f14` |
 | `daily_panel` | HG | `389126c7302928c2` |
+| `trend` | the same 9 files as `daily_panel` | as above |

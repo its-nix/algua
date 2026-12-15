@@ -1,8 +1,8 @@
 """The daily panel the 2026-12-08 trend test was scored on, rebuilt on the shared layer.
 
 The trend result (``docs/research/2026-12-08-futures-trend-preregistration.md``) came from the
-lab's scorer on this panel. Until that scorer moves to ``algua.scoring``, the reproduction is
-that the panel's content hash is unchanged: same input, same lab scorer, same result.
+lab's scorer on this panel. This study proves the input is unchanged (content hash, sums, rolls,
+volume); ``algua.studies.trend`` proves the result is.
 """
 
 import hashlib

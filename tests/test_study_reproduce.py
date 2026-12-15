@@ -22,7 +22,7 @@ def test_compare_lists_only_numbers_outside_their_recorded_precision():
 
 def test_every_study_records_what_it_checks():
     assert set(STUDIES) == {"intraday_momentum", "auction_cycle", "release_days",
-                            "opening_range", "daily_panel"}
+                            "opening_range", "daily_panel", "trend"}
     assert all(expected for _, expected in STUDIES.values())
 
 

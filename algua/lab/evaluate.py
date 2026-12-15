@@ -6,19 +6,17 @@ close t -> open t+1 and ``intraday`` open t+1 -> close t+1; both pay a full roun
 Gross exposure is capped at 1 per bar so results are comparable across hypotheses.
 """
 
-from math import e, floor, sqrt
-from statistics import median
+from math import sqrt
 from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy.stats import kurtosis, norm, skew
 
 from algua.lab.data import TRAIN_END, Panel
+from algua.scoring import checks as shared
 
 MODES = ("close_to_close", "overnight", "intraday")
-EULER = 0.5772156649
-PLACEBOS = 100
+PLACEBOS = shared.PLACEBOS
 
 
 def forward_returns(panel: Panel, mode: str) -> pd.DataFrame:
@@ -70,29 +68,12 @@ def net_returns(panel: Panel, w: pd.DataFrame, mode: str, cost_mult: float = 1.0
     return net[live]
 
 
-def _sharpe(r: pd.Series) -> float:
-    sd = r.std()
-    return float(r.mean() / sd) if sd and sd > 0 else 0.0
-
-
-def _hac_alpha(y: np.ndarray, x: np.ndarray) -> tuple[float, float]:
-    """OLS y = a + b x with Newey-West standard errors; returns (alpha per bar, alpha t)."""
-    n = len(y)
-    if n < 30:
-        return 0.0, 0.0
-    X = np.column_stack([np.ones(n), x])
-    xtx_inv = np.linalg.pinv(X.T @ X)
-    beta = xtx_inv @ X.T @ y
-    u = y - X @ beta
-    lags = floor(4 * (n / 100) ** (2 / 9))
-    xu = X * u[:, None]
-    s = xu.T @ xu
-    for lag in range(1, lags + 1):
-        g = xu[lag:].T @ xu[:-lag]
-        s += (1 - lag / (lags + 1)) * (g + g.T)
-    cov = xtx_inv @ s @ xtx_inv
-    se = sqrt(max(cov[0, 0], 1e-30))
-    return float(beta[0]), float(beta[0] / se)
+# The statistics live in the shared scorer (algua/scoring/checks.py); the lab keeps its names.
+_sharpe = shared.sharpe
+_hac_alpha = shared.hac_alpha
+dsr_inputs = shared.dsr_inputs
+dsr_from = shared.deflated_sharpe
+neighbours = shared.neighbours
 
 
 def segment_metrics(net: pd.Series, bench: pd.Series, per_year: int) -> dict[str, Any]:
@@ -126,26 +107,6 @@ def validation_mask(index: pd.Index) -> np.ndarray:
     return np.asarray(index >= TRAIN_END)
 
 
-def dsr_inputs(r: pd.Series) -> dict[str, float]:
-    if len(r) < 30 or r.std() == 0:
-        return {"n": len(r), "sr": 0.0, "skew": 0.0, "kurt": 3.0}
-    return {"n": len(r), "sr": _sharpe(r), "skew": float(skew(r)),
-            "kurt": float(kurtosis(r, fisher=False))}
-
-
-def dsr_from(inputs: dict[str, float], trials: int) -> float:
-    """Bailey & Lopez de Prado probability that the per-bar Sharpe beats the max of null trials."""
-    n, sr = int(inputs["n"]), inputs["sr"]
-    if n < 30 or sr == 0:
-        return 0.0
-    sr0 = 0.0
-    if trials > 1:
-        z1, z2 = norm.ppf(1 - 1 / trials), norm.ppf(1 - 1 / (trials * e))
-        sr0 = sqrt(1 / n) * ((1 - EULER) * z1 + EULER * z2)
-    denom = sqrt(max(1 - inputs["skew"] * sr + (inputs["kurt"] - 1) / 4 * sr**2, 1e-12))
-    return round(float(norm.cdf((sr - sr0) * sqrt(n - 1) / denom)), 4)
-
-
 def deflated_sharpe(r: pd.Series, trials: int) -> float:
     return dsr_from(dsr_inputs(r), trials)
 
@@ -160,47 +121,19 @@ def train_gross_sharpe(panel: Panel, w: pd.DataFrame, mode: str) -> float:
 
 def placebo_p(panel: Panel, w: pd.DataFrame, mode: str, observed: float, seed: int) -> float:
     """Share of circular time shifts of the same weights that do at least as well on train."""
-    rng = np.random.default_rng(seed)
     train = train_mask(w.index)
-    wt = w[train]
-    n = len(wt)
-    if n < 50:
-        return 1.0
     fwd = forward_returns(panel, mode)[train].fillna(0.0).to_numpy()
-    arr = wt.to_numpy()
-    better = 0
-    for _ in range(PLACEBOS):
-        shifted = np.roll(arr, int(rng.integers(n // 10, n - n // 10)), axis=0)
-        r = (shifted * fwd).sum(axis=1)
-        sd = r.std(ddof=1)
-        better += int(sd > 0 and r.mean() / sd >= observed - 1e-9)
-    return round((1 + better) / (1 + PLACEBOS), 4)
+    return shared.placebo_p(w[train].to_numpy(), fwd, observed, seed, PLACEBOS)
 
 
 def causal(panel: Panel, fn, params: dict, full: pd.DataFrame) -> bool:
     """Weights must not change when future bars are removed (look-ahead detector)."""
     index = panel.close.index
-    for cut in (index[len(index) // 2], index[int(len(index) * 0.8)]):
-        part = clean_weights(panel.until(cut), fn(panel.until(cut), **params))
-        a = full.loc[part.index].to_numpy()
-        if not np.allclose(a, part.to_numpy(), atol=1e-9, equal_nan=True):
-            return False
-    return True
 
+    def until(cut: pd.Timestamp) -> pd.DataFrame:
+        return clean_weights(panel.until(cut), fn(panel.until(cut), **params))
 
-def neighbours(params: dict) -> list[dict]:
-    out = []
-    for key, value in params.items():
-        if isinstance(value, bool) or not isinstance(value, int | float):
-            continue
-        for pct in (0.8, 1.2):
-            moved = value * pct
-            if isinstance(value, int):
-                moved = int(round(moved))
-                if moved == value:
-                    moved = value + (1 if pct > 1 else -1)
-            out.append({**params, key: moved})
-    return out
+    return shared.causal(until, full, (index[len(index) // 2], index[int(len(index) * 0.8)]))
 
 
 def score(panel: Panel, w: pd.DataFrame, mode: str) -> dict[str, Any]:
@@ -222,19 +155,8 @@ def score(panel: Panel, w: pd.DataFrame, mode: str) -> dict[str, Any]:
 
 def checks(base: dict, neighbour_sharpes: list[float], placebo: float, dsr: float,
            is_causal: bool) -> dict[str, bool]:
-    t, v = base["train"], base["validation"]
-    return {
-        "causal": is_causal,
-        "active": bool(t.get("active")),
-        "train_net_positive_at_2x_cost": base["train_sharpe_2x_cost"] > 0,
-        "train_alpha_t_ge_2": t.get("alpha_t", 0) >= 2,
-        "beats_placebo_p_le_0.05": placebo <= 0.05,
-        "plateau": bool(neighbour_sharpes)
-        and sum(s > 0 for s in neighbour_sharpes) >= 0.8 * len(neighbour_sharpes)
-        and median(neighbour_sharpes) >= 0.5 * t.get("sharpe", 0),
-        DSR_CHECK: dsr >= 0.95,
-        "validation_positive": v.get("sharpe", 0) > 0 and v.get("alpha_ann", 0) > 0,
-    }
+    return shared.gate(base["train"], base["validation"], base["train_sharpe_2x_cost"],
+                       neighbour_sharpes, placebo, dsr, is_causal)
 
 
 DSR_CHECK = "deflated_sharpe_ge_0.95"
