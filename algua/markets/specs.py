@@ -76,6 +76,7 @@ class Traded:
     full: str  # the contract whose files and price grid are used
     costed: str  # the micro where one exists: its fee is dearer per unit traded
     main: tuple[int, int]  # minutes after Chicago midnight, half-open; slippage doubles outside
+    level: float  # research restates costs at this price: mean of the last 20 research closes
 
     @property
     def tick(self) -> float:
@@ -85,14 +86,14 @@ class Traded:
 # The funnel's markets (spec 2026-12-15-one-funnel). Nasdaq is absent: no exam-period data is owned.
 # ``SP`` is ES before MES_START and MES from it.
 TRADED = {
-    "SP": Traded("ES", "MES", (510, 900)),
-    "ZN": Traded("ZN", "ZN", (440, 840)),
-    "CL": Traded("CL", "MCL", (480, 810)),
-    "NG": Traded("NG", "MNG", (480, 810)),
-    "GC": Traded("GC", "MGC", (440, 750)),
-    "HG": Traded("HG", "MHG", (430, 720)),
-    "6E": Traded("6E", "M6E", (440, 840)),
-    "6J": Traded("6J", "MJY", (440, 840)),
+    "SP": Traded("ES", "MES", (510, 900), 5900.0),
+    "ZN": Traded("ZN", "ZN", (440, 840), 110.0),
+    "CL": Traded("CL", "MCL", (480, 810), 70.0),
+    "NG": Traded("NG", "MNG", (480, 810), 2.9),
+    "GC": Traded("GC", "MGC", (440, 750), 2700.0),
+    "HG": Traded("HG", "MHG", (430, 720), 4.2),
+    "6E": Traded("6E", "M6E", (440, 840), 1.1),
+    "6J": Traded("6J", "MJY", (440, 840), 0.0065),
 }
 GROUPS = {"metals": ("GC", "HG"), "energy": ("CL", "NG"), "currencies": ("6E", "6J"),
           "all": tuple(TRADED)}
