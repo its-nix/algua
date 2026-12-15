@@ -103,6 +103,6 @@ def test_clean_caps_gross_at_one_and_drops_untradable_markets():
     close = pd.DataFrame({"A": 100.0, "B": 50.0}, index=idx)
     volume = pd.DataFrame({"A": 10.0, "B": 0.0}, index=idx)
     raw = pd.DataFrame({"A": 3.0, "B": 1.0}, index=idx)
-    w = wt.clean(raw, close, volume, min_dollar_volume=100.0)
+    w = wt.clean(raw, close, close * volume, min_dollar_volume=100.0)
     assert (w.iloc[:4] == 0).all().all()  # fewer than 5 sessions of volume history
     assert (w["A"].iloc[4:] == 1.0).all() and (w["B"] == 0).all()

@@ -22,17 +22,19 @@ def forward(close: pd.DataFrame) -> pd.DataFrame:
     return close.shift(-1) / close - 1
 
 
-def tradable(close: pd.DataFrame, volume: pd.DataFrame, min_dollar_volume: float = 0.0
+def tradable(close: pd.DataFrame, traded: pd.DataFrame, min_dollar_volume: float = 0.0
              ) -> pd.DataFrame:
-    """A 20-session median traded value of at least ``min_dollar_volume`` (5 sessions minimum)."""
-    liquid = (close * volume).rolling(20, min_periods=5).median() >= min_dollar_volume
+    """A 20-session median ``traded`` value (USD) of at least ``min_dollar_volume`` (5 sessions
+    minimum), and a price."""
+    liquid = traded.rolling(20, min_periods=5).median() >= min_dollar_volume
     return liquid & close.notna()
 
 
-def clean(weights: pd.DataFrame, close: pd.DataFrame, volume: pd.DataFrame,
+def clean(weights: pd.DataFrame, close: pd.DataFrame, traded: pd.DataFrame,
           min_dollar_volume: float = 0.0) -> pd.DataFrame:
+    """Missing or illiquid weights are zero; gross exposure is capped at 1."""
     w = weights.reindex(index=close.index, columns=close.columns)
-    w = w.astype(float).fillna(0.0).where(tradable(close, volume, min_dollar_volume), 0.0)
+    w = w.astype(float).fillna(0.0).where(tradable(close, traded, min_dollar_volume), 0.0)
     gross = w.abs().sum(axis=1)
     return w.div(gross.where(gross > 1, 1.0), axis=0)
 

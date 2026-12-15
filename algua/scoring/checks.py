@@ -28,10 +28,16 @@ EULER = 0.5772156649
 PLACEBOS = 100
 MIN_BARS = 30
 DSR_BAR = 0.95
+DSR_CHECK = "deflated_sharpe_ge_0.95"
+
+
+def _finite(r: np.ndarray | pd.Series) -> np.ndarray:
+    a = np.asarray(r, float)
+    return a[~np.isnan(a)]  # skip missing values, as pandas does
 
 
 def sharpe(r: np.ndarray | pd.Series) -> float:
-    a = np.asarray(r, float)
+    a = _finite(r)
     sd = a.std(ddof=1) if len(a) > 1 else 0.0
     return float(a.mean() / sd) if sd > 0 else 0.0
 
@@ -77,7 +83,7 @@ def segment(net: pd.Series, bench: pd.Series, per_year: int) -> dict[str, Any]:
 
 
 def dsr_inputs(r: np.ndarray | pd.Series) -> dict[str, float]:
-    a = np.asarray(r, float)
+    a = _finite(r)
     if len(a) < MIN_BARS or a.std() == 0:
         return {"n": len(a), "sr": 0.0, "skew": 0.0, "kurt": 3.0}
     return {"n": len(a), "sr": sharpe(a), "skew": float(skew(a)),
@@ -159,7 +165,7 @@ def gate(train: Mapping[str, Any], validation: Mapping[str, Any], double_cost_sh
         "train_alpha_t_ge_2": train.get("alpha_t", 0) >= 2,
         "beats_placebo_p_le_0.05": placebo <= 0.05,
         "plateau": plateau(neighbour_sharpes, train.get("sharpe", 0)),
-        "deflated_sharpe_ge_0.95": dsr >= DSR_BAR,
+        DSR_CHECK: dsr >= DSR_BAR,
         "validation_positive": validation.get("sharpe", 0) > 0
         and validation.get("alpha_ann", 0) > 0,
     }

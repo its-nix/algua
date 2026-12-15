@@ -57,8 +57,8 @@ RULES = {
 
 
 def _positions(frames: dict[str, pd.DataFrame], rule, params: dict) -> pd.DataFrame:
-    close, volume = frames["close"], frames["volume"]
-    return wt.clean(rule(close, **params), close, volume)
+    close = frames["close"]
+    return wt.clean(rule(close, **params), close, close * frames["volume"])
 
 
 def _scored(frames: dict[str, pd.DataFrame], w: pd.DataFrame) -> dict[str, Any]:

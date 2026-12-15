@@ -85,5 +85,5 @@ and the portfolio), the ZN auction cycle, the release-day premium in MES, the op
 in MES and NQ, and the daily panel the trend test was scored on (bit-identical); see
 `docs/research/2026-12-14-shared-layer-reproduction.md`. Since 2026-12-15 the lab's checks live in
 `algua/scoring/checks.py` and the trend test itself reproduces on the shared scorer (64 more
-numbers, 197 in all). Still to build: one trial ledger. The old loaders stay until their callers
-move.
+numbers, 197 in all, plus 6 new trend train numbers). Still to build: one trial ledger. The old
+loaders stay until their callers move.

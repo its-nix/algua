@@ -14,6 +14,7 @@ import pandas as pd
 
 from algua.lab.data import TRAIN_END, Panel
 from algua.scoring import checks as shared
+from algua.scoring import weights as weights_book
 
 MODES = ("close_to_close", "overnight", "intraday")
 PLACEBOS = shared.PLACEBOS
@@ -37,17 +38,16 @@ def forward_returns(panel: Panel, mode: str) -> pd.DataFrame:
 MIN_DOLLAR_VOLUME = {"etf_1d": 5e6, "crypto_1d": 2e7, "crypto_1h": 1e6, "futures_1d": 0.0}
 
 
+def _traded(panel: Panel) -> pd.DataFrame:
+    return panel.volume if panel.name.startswith("crypto") else panel.close * panel.volume
+
+
 def tradable(panel: Panel) -> pd.DataFrame:
-    dollars = panel.volume if panel.name.startswith("crypto") else panel.close * panel.volume
-    liquid = dollars.rolling(20, min_periods=5).median() >= MIN_DOLLAR_VOLUME[panel.name]
-    return liquid & panel.close.notna()
+    return weights_book.tradable(panel.close, _traded(panel), MIN_DOLLAR_VOLUME[panel.name])
 
 
 def clean_weights(panel: Panel, weights: pd.DataFrame) -> pd.DataFrame:
-    w = weights.reindex(index=panel.close.index, columns=panel.close.columns)
-    w = w.astype(float).fillna(0.0).where(tradable(panel), 0.0)  # missing or illiquid: no trade
-    gross = w.abs().sum(axis=1)
-    return w.div(gross.where(gross > 1, 1.0), axis=0)
+    return weights_book.clean(weights, panel.close, _traded(panel), MIN_DOLLAR_VOLUME[panel.name])
 
 
 def net_returns(panel: Panel, w: pd.DataFrame, mode: str, cost_mult: float = 1.0) -> pd.Series:
@@ -77,24 +77,10 @@ neighbours = shared.neighbours
 
 
 def segment_metrics(net: pd.Series, bench: pd.Series, per_year: int) -> dict[str, Any]:
-    if len(net) < 30 or net.std() == 0:
-        return {"bars": len(net), "sharpe": 0.0, "alpha_t": 0.0, "active": False}
-    b = bench.reindex(net.index).fillna(0.0)
-    alpha, alpha_t = _hac_alpha(net.to_numpy(), b.to_numpy())
-    equity = (1 + net).cumprod()
-    years = net.groupby(net.index.year).sum()
-    return {
-        "bars": len(net),
-        "active": True,
-        "ann_return": round(float(net.mean() * per_year), 4),
-        "ann_vol": round(float(net.std() * sqrt(per_year)), 4),
-        "sharpe": round(_sharpe(net) * sqrt(per_year), 3),
-        "alpha_ann": round(alpha * per_year, 4),
-        "alpha_t": round(alpha_t, 2),
-        "max_drawdown": round(float((equity / equity.cummax() - 1).min()), 4),
-        "positive_years": f"{int((years > 0).sum())}/{len(years)}",
-        "by_year": {str(k): round(float(v), 4) for k, v in years.items()},
-    }
+    m = shared.segment(net, bench, per_year)
+    if m.get("active"):  # the lab stores positive years as "k/n"
+        m["positive_years"] = f"{m['positive_years']}/{m.pop('years')}"
+    return m
 
 
 def train_mask(index: pd.Index) -> np.ndarray:
@@ -122,7 +108,7 @@ def train_gross_sharpe(panel: Panel, w: pd.DataFrame, mode: str) -> float:
 def placebo_p(panel: Panel, w: pd.DataFrame, mode: str, observed: float, seed: int) -> float:
     """Share of circular time shifts of the same weights that do at least as well on train."""
     train = train_mask(w.index)
-    fwd = forward_returns(panel, mode)[train].fillna(0.0).to_numpy()
+    fwd = forward_returns(panel, mode)[train].fillna(0.0).to_numpy()  # unused if under 50 bars
     return shared.placebo_p(w[train].to_numpy(), fwd, observed, seed, PLACEBOS)
 
 
@@ -159,12 +145,12 @@ def checks(base: dict, neighbour_sharpes: list[float], placebo: float, dsr: floa
                        neighbour_sharpes, placebo, dsr, is_causal)
 
 
-DSR_CHECK = "deflated_sharpe_ge_0.95"
+DSR_CHECK = shared.DSR_CHECK
 
 
 def decide(result: dict[str, Any], total_trials: int) -> tuple[str, list[str]]:
     """Verdict with the deflated Sharpe re-evaluated at the CURRENT global trial count."""
     found = dict(result["checks"])
-    found[DSR_CHECK] = dsr_from(result["dsr_inputs"], total_trials) >= 0.95
+    found[DSR_CHECK] = dsr_from(result["dsr_inputs"], total_trials) >= shared.DSR_BAR
     failed = [k for k, ok in found.items() if not ok]
     return ("survivor" if not failed else "rejected"), failed

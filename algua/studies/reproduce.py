@@ -115,10 +115,9 @@ PANEL: Expected = [
 ]
 
 
-
 def _trend(rid: str, train: dict[str, float], validation: dict[str, float],
            extra: dict[str, float], neighbours: list[float], gate: str) -> Expected:
-    """Recorded to 3 places for Sharpes, 2 for alpha t and turnover, 4 for the rest."""
+    """Sharpes and exposure recorded to 3 places, alpha t and turnover to 2, the rest to 4."""
 
     def tol(key: str) -> float:
         if key in ("bars", "positive_years", "years"):
@@ -158,6 +157,11 @@ TREND: Expected = [
             {"train_sharpe_2x_cost": -0.041, "turnover_per_year": 28.06, "mean_gross": 0.62,
              "placebo_p": 0.2475, "deflated_sharpe": 0.0189},
             [0.241, 0.162, 0.182, 0.132, 0.237, 0.093, 0.194, 0.214], "11000100"),
+    # The shared summary's train t values, recorded to 2 places in the reproduction note.
+    *[(("results", rid, "shared", "train", k), v, 0.005)
+      for rid, values in (("fut_tsmom_12m", (1.49, 1.01, 0.81)),
+                          ("fut_trend_1_3_12", (0.75, -0.15, -0.14)))
+      for k, v in zip(("t", "double_cost_t", "best_days_removed_t"), values, strict=True)],
 ]
 
 STUDIES: dict[str, tuple[Callable[..., dict[str, Any]], Expected]] = {
