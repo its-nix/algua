@@ -48,6 +48,9 @@ def rows(path: Path = LEDGER) -> list[Row]:
             raise ValueError(f"{path.name}: columns must be {FIELDS}")
         out = []
         for line, raw in enumerate(reader, start=2):
+            if None in raw or None in raw.values():
+                raise ValueError(f"{path.name} line {line}: needs exactly {len(FIELDS)} columns "
+                                 "(quote evidence that contains a comma)")
             try:
                 out.append(Row(date.fromisoformat(raw["date"]), raw["kind"], raw["source"],
                                raw["id"], int(raw["trials"]), raw["evidence"]))

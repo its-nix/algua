@@ -13,6 +13,13 @@ from algua.trials import ledger
 HEADER = "date,kind,source,id,trials,evidence\n"
 
 
+@pytest.fixture(autouse=True)
+def _no_real_machine_ledgers(tmp_path, monkeypatch):
+    """Point the machine ledgers away from this machine's real ones."""
+    monkeypatch.setenv("ALGUA_FUTURES_IDEA_DIR", str(tmp_path / "ideas"))
+    monkeypatch.setenv("ALGUA_LAB_DIR", str(tmp_path / "lab"))
+
+
 def _files(tmp_path: Path, body: str, ids: tuple[str, ...] = ("a", "b")) -> tuple[Path, Path]:
     csv, lab = tmp_path / "ledger.csv", tmp_path / "lab.txt"
     csv.write_text(HEADER + body)
@@ -23,7 +30,8 @@ def _files(tmp_path: Path, body: str, ids: tuple[str, ...] = ("a", "b")) -> tupl
 def test_the_recorded_ledger_parses_and_adds_up():
     out = ledger.count()
     assert out["stale"] == []
-    assert out["by_source"]["lab"] == len(ledger.lab_variants()) == 323
+    lab_rows = [r for r in ledger.rows() if r.kind == "snapshot" and r.source == "lab"]
+    assert out["by_source"]["lab"] == len(ledger.lab_variants()) == lab_rows[-1].trials >= 323
     assert out["total"] == sum(out["by_source"].values()) >= 15_381
     studies = [r for r in ledger.rows() if r.kind == "study"]
     assert all(r.evidence.startswith("docs/research/") for r in studies)
@@ -66,6 +74,8 @@ def test_a_machine_ledger_ahead_of_the_file_counts_and_is_flagged(tmp_path):
     ("2026-12-05,study,studies,t,1,doc\n", None),
     ("2026-12-05,study,studies\n", "line 2"),
     ("12/05/2026,study,studies,t,1,doc\n", "line 2"),
+    ("2026-12-05,study,studies,t,1\n", "line 2: needs exactly"),
+    ("2026-12-05,study,studies,t,1,doc, with a comma\n", "line 2: needs exactly"),
 ])
 def test_a_malformed_ledger_is_refused(tmp_path, body, message):
     csv, lab = _files(tmp_path, body)
@@ -108,7 +118,7 @@ def test_report_and_judge_use_the_single_count(tmp_path, monkeypatch):
     from algua.lab import runner
 
     monkeypatch.setenv("ALGUA_LAB_DIR", str(tmp_path / "lab"))
-    monkeypatch.setattr(runner, "global_trials", lambda con: 123_456)
+    monkeypatch.setattr(runner, "trial_basis", lambda con: {"total": 123_456})
     out = runner.report()
     assert out["total_trials"] == 123_456 and out["lab_trials"] == 0
     seen = {}
@@ -170,7 +180,7 @@ def test_a_busy_futures_ledger_is_retryable_and_a_wrong_file_is_not(tmp_path, mo
     writer.close()
     (tmp_path / "ideas" / "ledger.db").unlink()
     sqlite3.connect(tmp_path / "ideas" / "ledger.db").execute("create table other (x)")
-    with pytest.raises(ValueError, match="not a futures idea ledger"):
+    with pytest.raises(ValueError, match="lacks the idea ledger.s tables"):
         idea_ledger.live_count()
 
 
@@ -178,7 +188,7 @@ def test_a_campaign_scores_at_the_single_count_plus_what_it_plans(tmp_path, monk
     from algua.lab import runner
 
     monkeypatch.setenv("ALGUA_LAB_DIR", str(tmp_path / "lab"))
-    monkeypatch.setattr(runner, "global_trials", lambda con: 50_000)
+    monkeypatch.setattr(runner, "trial_basis", lambda con: {"total": 50_000})
     seen = []
 
     class Pool:

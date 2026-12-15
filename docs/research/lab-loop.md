@@ -27,10 +27,11 @@ operator's Mac verifies, judges and steers it.
      the sealed store masked.
   5. The driver writes `docs/research/lab-cycles/<stamp>.md`, updates `loop/cycles.jsonl` and
      `loop/survivors.json`, and commits locally.
-- **One ledger.** `/home/algua/algua-data/lab/ledger.db` on the VPS is the only trial count. Every
-  cycle scores every new or changed hypothesis file, including ones merged from upstream, so a
-  manual campaign is pushed to the research branch and the VPS scores it. A local Mac ledger is
-  never used for decisions.
+- **One ledger.** `/home/algua/algua-data/lab/ledger.db` on the VPS is the lab's record of what it
+  scored. Every cycle scores every new or changed hypothesis file, including ones merged from
+  upstream, so a manual campaign is pushed to the research branch and the VPS scores it. The bar
+  uses the single trial count across all systems (`algua/trials`, since 2026-12-15), which also
+  holds the Mac ledger's variants.
 - **What it never does.** It never runs `algua lab judge` and never pushes. The VPS has no GitHub
   credentials.
 

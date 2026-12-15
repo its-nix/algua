@@ -177,14 +177,15 @@ def run_campaign(only: list[str] | None = None, workers: int = 4, force: bool = 
     ]
     # Count every variant this run will add before scoring any of them.
     planned = sum(1 + len(ev.neighbours(modules[h].META["params"])) for h in todo)
-    trials = global_trials(con) + planned
+    basis = trial_basis(con)
+    trials = int(basis["total"]) + planned
     rows = []
     with ProcessPoolExecutor(max(1, workers)) as pool:
         for row in pool.map(evaluate_one, todo, [trials] * len(todo)):
             _record(con, row)
             rows.append(_summary(row))
     return {"scored": len(rows), "skipped_unchanged": len(modules) - len(todo),
-            "total_trials": global_trials(con), "trial_basis": trial_basis(con),
+            "trials_at_scoring": trials, "trial_basis_before_scoring": basis,
             "lab_trials": con.execute("select count(*) from trials").fetchone()[0],
             "results": sorted(rows, key=lambda r: -(r["train_alpha_t"] or -99))}
 
@@ -206,7 +207,8 @@ def report(top: int = 30) -> dict:
         "where is_base=1 order by created"
     ).fetchall()
     latest: dict[str, tuple] = {r[0]: r for r in rows}
-    total = global_trials(con)
+    basis = trial_basis(con)
+    total = int(basis["total"])
     summaries = []
     for hid, family, dataset, verdict, failed, result in latest.values():
         res = json.loads(result or "{}")
@@ -226,7 +228,7 @@ def report(top: int = 30) -> dict:
         "hypotheses": len(summaries),
         "total_trials": total,
         "lab_trials": con.execute("select count(*) from trials").fetchone()[0],
-        "trial_basis": trial_basis(con),
+        "trial_basis": basis,
         "families": families,
         "datasets": sorted({s["dataset"] for s in summaries}),
         # A judged hypothesis is spent: it never returns to the survivor list.
@@ -244,7 +246,8 @@ def judge(hid: str) -> dict:
     meta = module.META
     variant = _variant(_code_hash(module), meta["params"])
     row = con.execute("select result from trials where variant=?", (variant,)).fetchone()
-    total = global_trials(con)
+    basis = trial_basis(con)
+    total = int(basis["total"])
     res = json.loads(row[0] or "{}") if row else {}
     if "checks" not in res or ev.decide(res, total)[0] != "survivor":
         raise ValueError("only an unchanged survivor variant may be judged")
@@ -264,5 +267,5 @@ def judge(hid: str) -> dict:
     con.execute("insert into judged values (?,?,?,?)",
                 (hid, variant, datetime.now(UTC).isoformat(timespec="seconds"), outcome))
     con.commit()
-    return {"hypothesis": hid, "sealed_outcome": outcome}
+    return {"hypothesis": hid, "sealed_outcome": outcome, "trial_basis": basis}
 

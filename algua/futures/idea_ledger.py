@@ -121,7 +121,9 @@ def live_count() -> tuple[int, Path] | None:
         return trial_count(con), path
     except sqlite3.OperationalError as exc:
         if "no such table" in str(exc):
-            raise ValueError(f"{path} is not a futures idea ledger: {exc}") from exc
+            raise ValueError(f"{path} lacks the idea ledger's tables ({exc}); open it once with "
+                             "`algua futures idea-report` to add them, or point "
+                             "ALGUA_FUTURES_IDEA_DIR at the real ledger") from exc
         raise  # busy or locked: retryable
     finally:
         con.close()
