@@ -1,14 +1,27 @@
+---
+type: reference
+validity: provisional
+owner: venture-lead
+created: "2026-11-05"
+updated: "2026-12-15"
+sources:
+  - "https://github.com/its-nix/knowledgebase/blob/main/company/github-drive-directory.md"
+  - "https://github.com/its-nix/algua/blob/main/docs/PRD.md"
+---
 # Algua — GitHub and Drive asset boundary
+
+**PROVISIONAL.** Not yet reviewed as current.
 
 This is a navigation map, **not** a new data provider, trading approval, research authority or synchronization process. Folder links were checked on 2026-11-05.
 
 | Concern | Source of truth |
 | --- | --- |
-| Product vision and scope | [docs/PRD.md](../docs/PRD.md) |
-| Strategy, research methodology and experiment knowledge | [Algua KB](README.md) and tracked research artifacts; never overwrite CLI-generated sections |
-| Trading/risk/execution invariants | [AGENTS.md](../AGENTS.md), contracts and implementation code |
+| Product vision and scope | [docs/PRD.md](https://github.com/its-nix/algua/blob/main/docs/PRD.md) |
+| Research results, including failures | [docs/research/](https://github.com/its-nix/algua/tree/main/docs/research) |
+| Charter, decisions, lessons and reviewed reference notes | [Venture knowledge base](../README.md) |
+| Trading/risk/execution invariants | [AGENTS.md](https://github.com/its-nix/algua/blob/main/AGENTS.md), contracts and implementation code |
 | Shared company knowledge and generalizable lessons | [Nix company KB](https://github.com/its-nix/knowledgebase/blob/main/START-HERE.md) and [cross-platform directory](https://github.com/its-nix/knowledgebase/blob/main/company/github-drive-directory.md) |
-| Non-code commercial files, media and supporting documents | [Nix/Ventures/Algua in Google Drive](https://drive.google.com/drive/folders/1XdI8xY8WiThqTW_ICaCRe4YnNbvjoLks) |
+| Non-code commercial files, media and supporting documents | The access-controlled `Nix/Ventures/Algua` Google Drive folder. Its link is in the cross-platform directory above, not in this public repository |
 
 The Algua Drive folder was **empty** when inspected. This public GitHub repository must not expose credentials, brokerage account data, protected datasets, private agreements or secret-bearing Drive files. The Drive folder is access-controlled; a link is not access permission.
 

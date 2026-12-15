@@ -1,4 +1,19 @@
+---
+type: reference
+validity: provisional
+owner: venture-lead
+created: "2026-06-10"
+updated: "2026-12-15"
+sources:
+  - "https://github.com/its-nix/algua/tree/bdcdd2bed1dd5bb68016756196a716f92c845961"
+---
 # Weight-space risk conventions — sizing and protection in allocation space
+
+**PROVISIONAL.** Written for the US-stock platform deleted on 2026-12-14. "Today", "enforced" and
+every code path, command and skill named below mean that platform, as of [its last commit](https://github.com/its-nix/algua/tree/bdcdd2bed1dd5bb68016756196a716f92c845961).
+Today's rules are in [AGENTS.md](https://github.com/its-nix/algua/blob/main/AGENTS.md), and
+[docs/architecture.md](https://github.com/its-nix/algua/blob/main/docs/architecture.md) says where each is enforced. The futures desk
+does use a fixed stop and target, held at the broker ([PRD](https://github.com/its-nix/algua/blob/main/docs/PRD.md) §6, rule 4).
 
 This note is algua's **risk-design judgment layer** for the authoring agent. It sits *above* the code
 walls that enforce hard capital protection (#135). It is **advisory** — sizing and protection are
@@ -11,7 +26,7 @@ constructs and are NOT used here.** The execution-side stop overlay was consider
 is path-dependent and breaks backtest↔live parity unless fully simulated. Everything below expresses
 protection by *shaping the target weights*, not by bolting an order-level stop on top.
 
-Like its sibling [[research-methodology]], this note lives by three rules:
+Like its sibling [research methodology](research-methodology.md), this note lives by three rules:
 
 1. **It never restates a wall as the enforcement.** Where a control is walled in code, the code is the
    source of truth; this note explains it and points at it.
@@ -75,7 +90,7 @@ w = raw / raw.sum() if raw.sum() > 0 else raw * 0.0   # scores → weights: the 
 Spread *risk*, not dollars, evenly: size inversely to each name's **trailing** realized vol
 (risk-parity-style), so a quiet name and a wild one don't carry the same risk. Compute vol on a
 **trailing window**, never the full sample (full-sample stats leak the future — see
-[[research-methodology]]).
+[research methodology](research-methodology.md)).
 
 ```python
 rets = wide_close.pct_change()         # wide_close: closes UP TO t, no future bar
@@ -168,5 +183,5 @@ construction regardless.
 
 ## Related principles
 
-- [[research-methodology]] — the anti-leakage / generalization sibling: the leakage vectors no wall
+- [research methodology](research-methodology.md) — the anti-leakage / generalization sibling: the leakage vectors no wall
   catches, and how to read results honestly.

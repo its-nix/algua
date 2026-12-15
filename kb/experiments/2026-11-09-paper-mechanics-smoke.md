@@ -1,4 +1,17 @@
+---
+type: observation
+validity: provisional
+owner: venture-lead
+created: "2026-11-14"
+updated: "2026-12-15"
+sources:
+  - "https://github.com/its-nix/algua/commit/ddaacd0d"
+  - "https://github.com/its-nix/algua/pull/826"
+---
 # Paper mechanics smoke: verified round trip, 2026-11-09
+
+**PROVISIONAL.** The raw evidence is private and the source commit `99d555e` is not on GitHub, so this
+record cannot be checked from the repository alone.
 
 Historical record. The `paper mechanics` command was removed in the lean trim (#826). This note
 keeps what its last trial proved, which was previously kept only on the unmerged branch

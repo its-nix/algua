@@ -1,4 +1,18 @@
+---
+type: reference
+validity: provisional
+owner: venture-lead
+created: "2026-06-08"
+updated: "2026-12-15"
+sources:
+  - "https://github.com/its-nix/algua/tree/bdcdd2bed1dd5bb68016756196a716f92c845961"
+---
 # Research methodology — designing for generalization, above the walls
+
+**PROVISIONAL.** Written for the US-stock platform deleted on 2026-12-14. "Today", "enforced" and
+every code path, command and skill named below mean that platform, as of [its last commit](https://github.com/its-nix/algua/tree/bdcdd2bed1dd5bb68016756196a716f92c845961).
+Today's rules are in [AGENTS.md](https://github.com/its-nix/algua/blob/main/AGENTS.md), and
+[docs/architecture.md](https://github.com/its-nix/algua/blob/main/docs/architecture.md) says where each is enforced.
 
 This note is algua's **data-science judgment layer**. It sits *above* the code walls that enforce
 research integrity. It is **advisory** — and it lives by three rules:
@@ -109,5 +123,5 @@ methodologically-aware author avoids them:
 
 ## Related principles
 
-- [[risk-conventions]] — weight-space risk conventions: sizing and protection in allocation space
+- [risk conventions](risk-conventions.md) — weight-space risk conventions: sizing and protection in allocation space
   (inverse-vol sizing, drawdown-based weight decay, conviction sizing) — judgment above the #135 walls.

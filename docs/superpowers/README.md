@@ -1,7 +1,7 @@
 # Design and implementation history
 
 For new work, read the [Vision of Record](../PRD.md), [current architecture](../architecture.md),
-and `CLAUDE.md` first. Read the [September reconciliation](../vision-reconciliation.md) for that
+and `AGENTS.md` first. Read the [September reconciliation](../vision-reconciliation.md) for that
 dated gap assessment and issue migration.
 
 Files in `specs/` and `plans/` preserve decisions, evidence and implementation instructions as of
@@ -9,13 +9,13 @@ their dates. A document marked approved records approval of that design at that 
 not establish that all its features shipped or that its roadmap still governs.
 
 Before reusing a plan, check its product assumptions against the current vision, its described
-state against code/tests, and its operating commands against `CLAUDE.md`. Preserve useful design
+state against code/tests, and its operating commands against `AGENTS.md`. Preserve useful design
 rationale and current integrity contracts. Escalate changes to safety or authority boundaries
 through the existing review process.
 
 Historical LORD++/FDR veto and throttle designs are superseded: FDR does not block current
-promotion. Do not restore those requirements from an old spec or plan. Current binding promotion
-checks are described in `CLAUDE.md` and implemented in the promotion path.
+promotion. Do not restore those requirements from an old spec or plan. The promotion path
+itself was deleted with the stock platform on 2026-12-14; the current rules are in `AGENTS.md`.
 
 The [November 7 strategy-delivery design](specs/2026-11-07-strategy-cicd-design.md) records the
 stock experimental-delivery direction (reconfirmed 2026-11-14). Its original

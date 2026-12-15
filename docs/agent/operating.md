@@ -1,9 +1,9 @@
 # Operating Playbook (detail)
 
-This expands `CLAUDE.md` with the why behind the rules.
+This expands `AGENTS.md` with the why behind the rules.
 
 Product intent comes from [the vision of record](../PRD.md); implementation status is evidenced in
-[architecture](../architecture.md) and source/tests. This playbook, `CLAUDE.md` and `AGENTS.md`
+[architecture](../architecture.md) and source/tests. This playbook and `AGENTS.md`
 define present operating permissions. The [September reconciliation](../vision-reconciliation.md)
 is a dated assessment, not a current gap register. Product targets do not change runtime controls
 or grant merge/deployment permission.

@@ -13,6 +13,8 @@ Read these before changing anything:
 - `docs/research/`: every test already run, including the failures. Check it (and
   `algua/lab/hypotheses`) before proposing a test, so the same idea is not tested twice.
 - `docs/agent/story-delivery.md`: small runnable slices and proportional checks.
+- `kb/README.md`: read it before product work. It holds the venture charter, decisions and lessons.
+  Futures idea cycles skip it and follow their brief.
 
 ## Rules
 
@@ -58,7 +60,14 @@ that needs to weaken one is the owner's decision: stop and ask.
 
 **Data and secrets.** Licensed market data (Databento files) never enters the repo, a prompt or
 chat. API keys stay in the owner's Keychain or the VPS env files, never in the repo. Each data
-purchase needs the owner's OK on the price.
+purchase needs the owner's OK on the price. This repository is public, so private Drive links and
+trade or account records stay out of it too.
+
+**Where knowledge goes.** Test results go to `docs/research/` (rule 13); other venture knowledge
+goes to `kb/`. Nothing in research, scoring or trading reads `kb/`, and no document there can relax
+these rules. Company context (what Nix is, its current bet) lives in the private
+[company knowledgebase](https://github.com/its-nix/knowledgebase/blob/main/START-HERE.md): do not
+copy it here or write project research there.
 
 ## Commands
 
