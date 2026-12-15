@@ -16,6 +16,7 @@ from algua.studies import (
     intraday_momentum,
     opening_range,
     release_days,
+    trend,
 )
 
 # (path into the study result, recorded value, tolerance: half a unit of the last recorded digit)
@@ -113,20 +114,74 @@ PANEL: Expected = [
     *[(("results", "volume", m), v, 0.0) for m, v in _VOLUME.items()],
 ]
 
+
+def _trend(rid: str, train: dict[str, float], validation: dict[str, float],
+           extra: dict[str, float], neighbours: list[float], gate: str) -> Expected:
+    """Sharpes and exposure recorded to 3 places, alpha t and turnover to 2, the rest to 4."""
+
+    def tol(key: str) -> float:
+        if key in ("bars", "positive_years", "years"):
+            return 0.0
+        if key in ("alpha_t", "turnover_per_year"):
+            return 0.005
+        return 0.0005 if key in ("sharpe", "train_sharpe_2x_cost", "mean_gross") else 0.00005
+
+    p = ("results", rid)
+    names = ("causal", "active", "train_net_positive_at_2x_cost", "train_alpha_t_ge_2",
+             "beats_placebo_p_le_0.05", "plateau", "deflated_sharpe_ge_0.95",
+             "validation_positive")
+    return [*[((*p, "train", k), v, tol(k)) for k, v in train.items()],
+            *[((*p, "validation", k), v, tol(k)) for k, v in validation.items()],
+            *[((*p, k), v, tol(k)) for k, v in extra.items()],
+            *[((*p, "neighbour_train_sharpes", str(i)), v, 0.0005)
+              for i, v in enumerate(neighbours)],
+            *[((*p, "checks", k), float(c), 0.0) for k, c in zip(names, gate, strict=True)]]
+
+
+# docs/research/2026-12-08-futures-trend-preregistration.md, from the lab ledger's stored result
+# (both rules scored 2026-12-08T06:50:42Z, 244 trials at scoring). Gate: one digit per check.
+TREND: Expected = [
+    *_trend("fut_tsmom_12m",
+            {"bars": 3218, "sharpe": 0.416, "alpha_t": 1.6, "alpha_ann": 0.0219,
+             "ann_return": 0.0199, "ann_vol": 0.0478, "max_drawdown": -0.1418,
+             "positive_years": 7, "years": 13},
+            {"bars": 512, "sharpe": -0.129, "alpha_t": -0.37, "alpha_ann": -0.0122},
+            {"train_sharpe_2x_cost": 0.282, "turnover_per_year": 12.87, "mean_gross": 0.932,
+             "placebo_p": 0.2277, "deflated_sharpe": 0.0916},
+            [0.536, 0.125, 0.406, 0.427], "11100100"),
+    *_trend("fut_trend_1_3_12",
+            {"bars": 3218, "sharpe": 0.208, "alpha_t": 1.59, "alpha_ann": 0.0171,
+             "ann_return": 0.0084, "ann_vol": 0.0405, "max_drawdown": -0.1134,
+             "positive_years": 8, "years": 13},
+            {"bars": 512, "sharpe": -0.501, "alpha_t": -0.98, "alpha_ann": -0.0223},
+            {"train_sharpe_2x_cost": -0.041, "turnover_per_year": 28.06, "mean_gross": 0.62,
+             "placebo_p": 0.2475, "deflated_sharpe": 0.0189},
+            [0.241, 0.162, 0.182, 0.132, 0.237, 0.093, 0.194, 0.214], "11000100"),
+    # The shared summary's train t values, recorded to 2 places in the reproduction note.
+    *[(("results", rid, "shared", "train", k), v, 0.005)
+      for rid, values in (("fut_tsmom_12m", (1.49, 1.01, 0.81)),
+                          ("fut_trend_1_3_12", (0.75, -0.15, -0.14)))
+      for k, v in zip(("t", "double_cost_t", "best_days_removed_t"), values, strict=True)],
+]
+
 STUDIES: dict[str, tuple[Callable[..., dict[str, Any]], Expected]] = {
     "intraday_momentum": (intraday_momentum.run, MOMENTUM),
     "auction_cycle": (auction_cycle.run, AUCTION),
     "release_days": (release_days.run, RELEASE),
     "opening_range": (opening_range.run, OPENING_RANGE),
     "daily_panel": (daily_panel.run, PANEL),
+    "trend": (trend.run, TREND),
 }
 
 
 def _get(result: dict[str, Any], path: tuple[str, ...]) -> Any:
     for key in path:
-        if not isinstance(result, dict) or key not in result:
+        if isinstance(result, list) and key.isdigit() and int(key) < len(result):
+            result = result[int(key)]
+        elif isinstance(result, dict) and key in result:
+            result = result[key]
+        else:
             return None
-        result = result[key]
     return result
 
 

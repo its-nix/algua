@@ -22,7 +22,7 @@ def test_compare_lists_only_numbers_outside_their_recorded_precision():
 
 def test_every_study_records_what_it_checks():
     assert set(STUDIES) == {"intraday_momentum", "auction_cycle", "release_days",
-                            "opening_range", "daily_panel"}
+                            "opening_range", "daily_panel", "trend"}
     assert all(expected for _, expected in STUDIES.values())
 
 
@@ -31,6 +31,17 @@ def test_every_study_records_what_it_checks():
 def test_past_tests_reproduce_on_the_shared_layer(tmp_path):
     out = check(Path(os.environ["ALGUA_RAW_DIR"]), tmp_path)
     assert out["reproduces"], out
+
+
+def test_compare_reads_list_items_and_reports_a_missing_one():
+    result = {"r": {"near": [0.5, 0.25]}}
+    assert compare(result, [(("r", "near", "1"), 0.25, 0.0)]) == []
+    assert compare(result, [(("r", "near", "2"), 0.25, 0.0)])[0]["now"] is None
+
+
+def test_every_trend_gate_lists_all_eight_checks():
+    gates = [p for p, _, _ in STUDIES["trend"][1] if "checks" in p]
+    assert len(gates) == 16 and len({p[-1] for p in gates}) == 8
 
 
 def test_a_nan_result_never_counts_as_reproduced():

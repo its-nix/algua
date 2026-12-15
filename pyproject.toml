@@ -136,8 +136,11 @@ forbidden_modules = [
 [[tool.importlinter.contracts]]
 name = "the scorer reads no data"
 type = "forbidden"
-source_modules = ["algua.scoring.score"]
-forbidden_modules = ["algua.markets.minutes", "algua.markets.views"]
+source_modules = ["algua.scoring"]
+forbidden_modules = [
+    "algua.markets.minutes", "algua.markets.views", "algua.markets.daily", "algua.markets.rolls",
+    "algua.markets.events",
+]
 
 [[tool.importlinter.contracts]]
 name = "studies never import the cli or the old research packages"
