@@ -46,9 +46,9 @@ target-version = "py312"
 exclude = [
     ".claude/worktrees",
     # Third-party skills, kept as published (each has a SOURCE.md).
-    ".opencode/skills/statistical-power",
-    ".opencode/skills/preregistering-analysis",
-    ".opencode/skills/backtest-expert",
+    ".agents/skills/statistical-power",
+    ".agents/skills/preregistering-analysis",
+    ".agents/skills/backtest-expert",
 ]
 
 [tool.ruff.lint]

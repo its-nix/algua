@@ -2,8 +2,8 @@
 
 > **Historical assessment.** This records the September baseline and subsequent notes, not the
 > current gap register. For implementation status use [architecture](architecture.md) and current
-> source/tests; for product intent use [the PRD](PRD.md); for present permissions use `AGENTS.md`,
-> `CLAUDE.md` and [the operating playbook](agent/operating.md). In particular, the artifact and
+> source/tests; for product intent use [the PRD](PRD.md); for present permissions use `AGENTS.md`
+> and [the operating playbook](agent/operating.md). In particular, the artifact and
 > duplicate-CODEOWNERS findings below describe older source, not today's implementation.
 
 **Purpose:** translate the [Vision of Record](PRD.md) into consistent repository guidance and
@@ -17,7 +17,7 @@ of operating authority. Evidence below was inspected at base commit
 |---|---|
 | [PRD](PRD.md) | Canonical product objectives, constraints and eight-phase development sequence; the owner's supplied 30 sections are preserved verbatim. |
 | [Architecture](architecture.md) | Current packages, extension seams and implementation boundaries. |
-| [AGENTS.md](../AGENTS.md), [CLAUDE.md](../CLAUDE.md), [operating guide](agent/operating.md) | Current review and operating rules; narrower worker permissions remain binding. |
+| [AGENTS.md](../AGENTS.md), [operating guide](agent/operating.md) | Current review and operating rules; narrower worker permissions remain binding. |
 | [Contracts](contracts/bar-schema.md), code, tests and enforced policies | Current interface and safety behavior. A conflict with the vision requires an explicit implementation change through existing review. |
 | [Dated specs and plans](superpowers/README.md) | Design history and scoped technical rationale; old roadmap and product assumptions do not override the current PRD. |
 | [Decision log](.decision-log.md) | Owner decisions and reconciliation audit, including superseded policy. |
