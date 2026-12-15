@@ -57,14 +57,19 @@ def _new(found, grid, adr: float, converted) -> list[tuple[str, int, float]]:
 
 
 def compare(path: Path) -> dict[str, Any]:
+    """One idea. An idea the old engine itself cannot play is an ``error``, not a difference."""
     sessions, ctx, panel, row = (STATE[k] for k in ("sessions", "ctx", "panel", "row"))
     try:
         module = _module(path)
         params = module.META["params"]
         days = [d for d in sorted(sessions) if ctx[d].adr is not None]
         found = {d: module.rule(sessions[d], ctx[d], dict(params)) for d in days}
+        return _compare(path.stem, found, sessions, ctx, panel, row)
     except Exception as exc:  # noqa: BLE001 - the old engine recorded these as errors too
         return {"idea": path.stem, "error": f"{type(exc).__name__}: {exc}"[:200]}
+
+
+def _compare(idea: str, found, sessions, ctx, panel, row) -> dict[str, Any]:
     converted = vol_search.fixed_distances(
         c for d, cs in found.items() if LONG_SPLIT.partition(d) == "train" for c in cs)
     trades, differ, worst, total = 0, 0, 0.0, [0.0, 0.0]
@@ -82,7 +87,7 @@ def compare(path: Path) -> dict[str, Any]:
             differ += 1
             continue
         worst = max([worst, *(abs(a[2] - b[2]) for a, b in zip(old, new, strict=True))])
-    return {"idea": path.stem, "trades": trades, "sessions_differ": differ, "worst_r": worst,
+    return {"idea": idea, "trades": trades, "sessions_differ": differ, "worst_r": worst,
             "total_gap": abs(total[0] - total[1])}
 
 
@@ -105,7 +110,7 @@ def main() -> None:
     files = sorted(p for p in args.ideas.glob("*.py") if p.stem != "__init__")
     with multiprocessing.get_context("fork").Pool(args.jobs) as pool:
         results = list(pool.imap_unordered(compare, files, chunksize=4))
-    errors = Counter(r["error"].split(":")[0] for r in results if "error" in r)
+    errors = Counter(r["error"] for r in results if "error" in r)
     done = [r for r in results if "error" not in r]
     if args.out:
         args.out.write_text(json.dumps(results))
