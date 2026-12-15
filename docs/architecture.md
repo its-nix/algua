@@ -11,6 +11,7 @@ dashboard, leap/forage ideation) was deleted on 2026-12-14; the git history keep
 | --- | --- |
 | `algua/markets` | The shared data layer (being built): contract specs, research windows and the sealed start in one place (`specs.py`); one reader for every owned Databento minute folder that refuses the sealed years and fingerprints the files it read (`minutes.py`); front-contract, price-at-time and daily-close views that keep the actual contract (`views.py`); the CME quarterly roll calendar and the stitched S&P history, ES before 2019-05-06 then MES (`rolls.py`); daily front-contract sessions and the multi-market daily panel (`daily.py`). |
 | `algua/scoring` | The shared scorer. `score.py`: t over every session, costs on, double-cost, best-days-removed, halves, by-year, random-direction share and the screen verdict. `checks.py`: Sharpe, Newey–West alpha, deflated Sharpe, the circular-shift placebo, nearby settings, the look-ahead check and the lab's eight-check gate (the lab now calls these). `weights.py`: daily portfolio weights to returns with bps costs and roll round trips. Pure arithmetic. |
+| `algua/trials` | The single trial ledger: `ledger.csv` (snapshots of the machine ledgers and one row per hand-run study) and `lab_variants.txt` (the union of the two lab ledgers). `ledger.count` is the one trial count; the lab's deflated Sharpe uses it. Reads files only. |
 | `algua/studies` | Studies on the shared layer. `reproduce.py` lists the recorded numbers of past tests and `algua study reproduce` checks the shared layer still gives them. |
 | `algua/futures` | Futures research and the attended paper desk experiment: contract conventions (`market.py`), price loading with the sealed cutoff (`prices.py`, `continuation_real.py`), the minute simulator and equal-risk scorer (`vol_search.py`, `screen_v3.py`), the idea ledger (`idea_ledger.py`), the blind exam (`holdout.py`), preregistered one-off tests (`faithful_tests.py`, `orb_reproduction.py`, `gold_research.py`, `overnight_ideas.py`), the cross-market cache (`cross_market.py`), prop-firm replay (`prop_replay.py`) and the offline/IBKR-paper desk modules (`offline_desk.py`, `journal.py`, `ibkr_*.py`). |
 | `algua/futures/ideas` | One file per intraday idea, written by the research worker. |
@@ -48,7 +49,7 @@ The lab follows the same shape with `algua lab run` (score every unseen variant)
 | 1 No look-ahead | `prices.read_decision_bars` cuts at the last closed minute; `data/serve.py` serves a half-open `[start, end)` window; the simulators fill on the next bar. |
 | 2 Fingerprinted data | `data/store` publishes snapshots atomically under a content hash; `algua data verify` reads every payload back. `markets/minutes.read` hashes every raw file it reads and studies record the fingerprint. |
 | 3 Sealed exam | `markets/minutes.read` refuses a cutoff after `markets/specs.SEALED` and never opens a later file; `continuation_real.load_sessions` and `lab/data.py` stop at the sealed start; only `holdout.py`, run as the judge user, reads past it. |
-| 4 Every attempt counts | The futures ledger (`idea_ledger.py`) and the lab ledger (`runner.py`) record every variant. |
+| 4 Every attempt counts | The futures ledger (`idea_ledger.py`) and the lab ledger (`runner.py`) record every variant; `trials/ledger.py` counts them with every hand-run study, and `algua trials count` fails when a machine ledger is ahead of the file. |
 | 5 Identity | Ledger rows key on the idea file's content hash and settings. |
 | 7 Honesty checks | `scoring/score.summary` reports net t, gross t, double-cost t, best-days-removed t and the halves for every shared-layer result; `scoring/checks.py` holds the placebo, deflated Sharpe, alpha, plateau and look-ahead checks, used by both the lab and `algua/studies`. |
 | 8 Owner signature | `primitives/ssh_signature.py`; `approvers/allowed_signers` is the trust anchor. |
@@ -85,5 +86,5 @@ and the portfolio), the ZN auction cycle, the release-day premium in MES, the op
 in MES and NQ, and the daily panel the trend test was scored on (bit-identical); see
 `docs/research/2026-12-14-shared-layer-reproduction.md`. Since 2026-12-15 the lab's checks live in
 `algua/scoring/checks.py` and the trend test itself reproduces on the shared scorer (64 more
-numbers, 197 in all, plus 6 new trend train numbers). Still to build: one trial ledger. The old
-loaders stay until their callers move.
+numbers, 197 in all, plus 6 new trend train numbers). One trial ledger now counts every
+system (`algua/trials`; 15,381 trials). The old loaders stay until their callers move.

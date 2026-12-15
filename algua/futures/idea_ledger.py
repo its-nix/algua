@@ -102,7 +102,8 @@ def _variant(code: str, params: dict) -> str:
 
 
 def trial_count(con: sqlite3.Connection) -> int:
-    """Every variant and setting ever scored. Context for readers: no check uses it."""
+    """Every variant and setting ever scored. No check here uses it; ``algua.trials`` counts it in
+    the single ledger."""
     old = con.execute("select count(*) from (" + " union ".join(
         f"select variant from {t}" for t in OLD_TRIALS) + ")").fetchone()[0]
     new = con.execute(f"select coalesce(sum(settings), 0) from {TRIALS}").fetchone()[0]

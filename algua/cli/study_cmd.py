@@ -1,7 +1,7 @@
 """The check that past tests reproduce on the shared data layer and scorer.
 
-Only reproductions of already-ledgered tests run here. A new study gets a command once the single
-trial ledger exists, so every new result is counted (AGENTS.md rule 4).
+Only reproductions of already-ledgered tests run here; they add no trial. A new study adds its row
+to ``algua/trials/ledger.csv`` in the same change as its write-up (AGENTS.md rule 4).
 """
 
 from pathlib import Path

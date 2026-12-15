@@ -134,6 +134,15 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "the trial ledger is a leaf (no research package, data, config or cli)"
+type = "forbidden"
+source_modules = ["algua.trials"]
+forbidden_modules = [
+    "algua.cli", "algua.config", "algua.data", "algua.futures", "algua.lab", "algua.markets",
+    "algua.scoring", "algua.studies",
+]
+
+[[tool.importlinter.contracts]]
 name = "the scorer reads no data"
 type = "forbidden"
 source_modules = ["algua.scoring"]
@@ -164,4 +173,5 @@ modules = [
     "algua.cli.lab_cmd",
     "algua.cli.mes_history_cmd",
     "algua.cli.study_cmd",
+    "algua.cli.trials_cmd",
 ]

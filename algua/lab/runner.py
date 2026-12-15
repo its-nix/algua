@@ -1,9 +1,10 @@
-"""Discover hypothesis files, score every unseen variant, keep one global trial ledger.
+"""Discover hypothesis files, score every unseen variant, record each in the lab ledger.
 
 A hypothesis is a module in ``algua/lab/hypotheses/`` with ``META`` (id, family, dataset,
 mechanism, source, params, optional mode) and ``weights(panel, **params) -> DataFrame``.
-Every scored variant (base and each neighbour) is one trial; the deflated Sharpe uses the
-global trial count. A changed file is a new variant and is counted again.
+Every scored variant (base and each neighbour) is one trial. The deflated Sharpe and every
+verdict use the single ledger's count (``algua.trials``, all research systems), not this
+ledger's own. A changed file is a new variant and is counted again.
 """
 
 import hashlib
@@ -19,6 +20,7 @@ from typing import Any
 
 from algua.lab import evaluate as ev
 from algua.lab.data import SEALED_START, lab_dir, load
+from algua.trials import ledger as trial_ledger
 
 PACKAGE = "algua.lab.hypotheses"
 REQUIRED = ("id", "family", "dataset", "mechanism", "source", "params")
@@ -38,6 +40,12 @@ def _db() -> sqlite3.Connection:
         "created text, outcome text)"
     )
     return con
+
+
+def global_trials(con: sqlite3.Connection) -> int:
+    """The single ledger's count (``algua.trials``), with every variant this ledger holds. The
+    deflated Sharpe and every verdict use it, never the lab's own count."""
+    return trial_ledger.total(live_lab=(r[0] for r in con.execute("select variant from trials")))
 
 
 def discover() -> dict[str, Any]:
@@ -141,14 +149,15 @@ def run_campaign(only: list[str] | None = None, workers: int = 4, force: bool = 
     ]
     # Count every variant this run will add before scoring any of them.
     planned = sum(1 + len(ev.neighbours(modules[h].META["params"])) for h in todo)
-    trials = con.execute("select count(*) from trials").fetchone()[0] + planned
+    trials = global_trials(con) + planned
     rows = []
     with ProcessPoolExecutor(max(1, workers)) as pool:
         for row in pool.map(evaluate_one, todo, [trials] * len(todo)):
             _record(con, row)
             rows.append(_summary(row))
     return {"scored": len(rows), "skipped_unchanged": len(modules) - len(todo),
-            "total_trials": con.execute("select count(*) from trials").fetchone()[0],
+            "total_trials": global_trials(con),
+            "lab_trials": con.execute("select count(*) from trials").fetchone()[0],
             "results": sorted(rows, key=lambda r: -(r["train_alpha_t"] or -99))}
 
 
@@ -169,12 +178,12 @@ def report(top: int = 30) -> dict:
         "where is_base=1 order by created"
     ).fetchall()
     latest: dict[str, tuple] = {r[0]: r for r in rows}
-    total = con.execute("select count(*) from trials").fetchone()[0]
+    total = global_trials(con)
     summaries = []
     for hid, family, dataset, verdict, failed, result in latest.values():
         res = json.loads(result or "{}")
         failures = json.loads(failed or "[]")
-        if "checks" in res:  # re-judge with the current global trial count
+        if "checks" in res:  # re-judge at the current single-ledger count
             verdict, failures = ev.decide(res, total)
             res["deflated_sharpe"] = ev.dsr_from(res["dsr_inputs"], total)
         summaries.append(_summary({"hypothesis": hid, "meta": {"family": family,
@@ -187,7 +196,8 @@ def report(top: int = 30) -> dict:
         families[s["family"]] = families.get(s["family"], 0) + 1
     return {
         "hypotheses": len(summaries),
-        "total_trials": con.execute("select count(*) from trials").fetchone()[0],
+        "total_trials": total,
+        "lab_trials": con.execute("select count(*) from trials").fetchone()[0],
         "families": families,
         "datasets": sorted({s["dataset"] for s in summaries}),
         # A judged hypothesis is spent: it never returns to the survivor list.
@@ -205,7 +215,7 @@ def judge(hid: str) -> dict:
     meta = module.META
     variant = _variant(_code_hash(module), meta["params"])
     row = con.execute("select result from trials where variant=?", (variant,)).fetchone()
-    total = con.execute("select count(*) from trials").fetchone()[0]
+    total = global_trials(con)
     res = json.loads(row[0] or "{}") if row else {}
     if "checks" not in res or ev.decide(res, total)[0] != "survivor":
         raise ValueError("only an unchanged survivor variant may be judged")

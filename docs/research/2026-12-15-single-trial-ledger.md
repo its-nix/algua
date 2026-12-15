@@ -1,0 +1,53 @@
+# One trial ledger for every research system (2026-12-15)
+
+**Bottom line:** Algua has run **15,381 trials** across all its research systems, not the 244 or
+309 the lab used for its multiple-testing bar. One count now covers every system
+(`algua/trials`, `uv run algua trials count`), and the lab's deflated Sharpe uses it. No current
+verdict changes: the lab had no survivors before the change and has none after it.
+
+Owner decision 2026-12-14 (system review, step 3): one data layer, one scorer and one trial ledger
+for any market and holding period. Rule 4: every attempt counts, and the pass bar accounts for the
+number of attempts.
+
+## What was found
+
+| Source | Trials | Where it lived |
+|---|---|---|
+| Futures idea ledger: 88 hand-scored before it, 7,412 fixed-tick variants, 7,545 equal-risk settings | 15,045 | VPS `futures-ideas/ledger.db` (last write 2026-12-11) |
+| Lab ledgers, union of variant ids | 323 | Mac ledger (244) and VPS ledger (309); only 230 are in both |
+| Hand-run tests since 2026-12-13 (release days, ZN auction, ORB on MES and NQ, intraday momentum on 8 markets and the portfolio) | 13 | No ledger |
+| **Total** | **15,381** | |
+
+Two gaps:
+
+- **The lab kept two ledgers that drifted apart.** The Mac copy holds the 14 trend trials from
+  2026-12-08. The VPS copy holds 79 trials from a later campaign. Each machine's bar counted only
+  its own copy.
+- **Hand-run tests were never counted.** The five preregistered tests of 2026-12-13 and 2026-12-14
+  were written up in `docs/research`, but no ledger held them.
+
+The 9 gold variants of 2026-12-06 are already inside the futures ledger's 88 hand-scored trials.
+
+## What changed
+
+- `algua/trials/ledger.csv` (in the repository, so every machine and review sees one count) holds
+  a snapshot of each machine ledger and one row per hand-run study. Rows are only added.
+  `lab_variants.txt` holds the union of the two lab ledgers' variant ids, so a trial on either
+  machine counts once.
+- `ledger.count` adds them up and also takes what the machine ledgers hold now. If a machine ledger
+  is ahead of the file, the higher number counts and `algua trials count` exits 1 with
+  `ledger_stale` until a snapshot row is added. The count can only rise.
+- The lab's campaign, report and sealed judge use this count for the deflated Sharpe and every
+  verdict, instead of the lab's own count.
+- A new hand-run study adds its row in the same change as its write-up. A reproduction of a
+  recorded result adds none.
+
+## Limitations
+
+- The futures snapshot is a count, not a list of ids. It is right while the futures ledger stays a
+  single file on the VPS. Its worker timer is disabled today.
+- The futures screen v3 bar (train t ≥ 2.70) is fixed by its calibration and does not read the
+  count. Only the lab's deflated Sharpe does. Whether screen v3's bar should rise with the count
+  is a separate decision.
+- The ledger counts attempts that were recorded. A test run by hand and never written up is not
+  counted. The rule that every result is written up (rule 13) is what closes that gap.
