@@ -162,6 +162,10 @@ def test_count_command_reads_machine_ledgers_without_creating_them(tmp_path, mon
     run = CliRunner().invoke(app, ["trials", "count", "--require", "futures_ideas"])
     assert run.exit_code == 1 and json.loads(run.output)["code"] == "ledger_behind"
     (tmp_path / "ideas" / "ledger.db").unlink()
+    run = CliRunner().invoke(app, ["trials", "count", "--require", "lab"])
+    assert run.exit_code == 1 and json.loads(run.output)["code"] == "ledger_not_read"
+    run = CliRunner().invoke(app, ["trials", "count", "--require", "nope"])
+    assert run.exit_code != 0 and json.loads(run.output)["code"] == "invalid_input"
 
     _lab_db(tmp_path / "lab", [sorted(ledger.lab_variants())[0], "unrecorded"])
     run = CliRunner().invoke(app, ["trials", "count"])
@@ -184,6 +188,10 @@ def test_a_busy_futures_ledger_is_retryable_and_a_wrong_file_is_not(tmp_path, mo
     writer.rollback()
     writer.close()
     (tmp_path / "ideas" / "ledger.db").unlink()
+    run = CliRunner().invoke(app, ["trials", "count", "--require", "lab"])
+    assert run.exit_code == 1 and json.loads(run.output)["code"] == "ledger_not_read"
+    run = CliRunner().invoke(app, ["trials", "count", "--require", "nope"])
+    assert run.exit_code != 0 and json.loads(run.output)["code"] == "invalid_input"
     sqlite3.connect(tmp_path / "ideas" / "ledger.db").execute("create table other (x)")
     with pytest.raises(ValueError, match="lacks the idea ledger.s tables"):
         idea_ledger.live_count()

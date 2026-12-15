@@ -64,7 +64,10 @@ def count(
         raise typer.Exit(code=1)
     if result["behind"]:
         emit({"ok": False, "error": "a machine ledger here holds fewer trials than the ledger "
-              "file: another or a reset copy, whose trials may be uncounted",
+              "file: another or a reset copy, whose trials may be uncounted. If it is scratch, "
+              "point ALGUA_FUTURES_IDEA_DIR elsewhere. If it holds real trials, add them as a "
+              "study row (docs/research/2026-12-15-single-trial-ledger.md) and move the copy "
+              "out of the ledger path",
               "code": "ledger_behind", "retryable": False, **result})
         raise typer.Exit(code=1)
     if result["stale"]:

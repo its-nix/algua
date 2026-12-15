@@ -23,7 +23,8 @@ Two gaps:
 - **The lab kept two ledgers that drifted apart.** The Mac copy holds the 14 trend trials from
   2026-12-08. The VPS copy holds 79 trials from a later campaign. Each machine's bar counted only
   its own copy.
-- **Hand-run tests were never counted.** The five preregistered tests of 2026-12-13 and 2026-12-14
+- **Hand-run tests were never counted.** The four preregistered tests of 2026-12-13 and the intraday
+  momentum cost check of 2026-12-14
   were written up in `docs/research`, but no ledger held them.
 
 The 9 gold variants of 2026-12-06 are already inside the futures ledger's 88 hand-scored trials.
@@ -49,6 +50,22 @@ The 9 gold variants of 2026-12-06 are already inside the futures ledger's 88 han
 (`docs/research/lab.md`); their `trial_basis` says whether the futures ledger was read.
 - A new hand-run study adds its row in the same change as its write-up. A reproduction of a
   recorded result adds none.
+
+## Keeping the count current
+
+- **`ledger_stale` (a machine ledger is ahead).** Futures: append a snapshot row with the new
+  count. Lab: append the listed `lab_unrecorded` ids to `lab_variants.txt` and a lab snapshot row
+  with the new length. Merge, and let the VPS pick it up, before any lab judge.
+- **`ledger_behind` (a machine ledger here holds fewer trials than the file).** It is another or a
+  reset copy. If it is scratch (for example a fresh one holding only the 88 prior trials), point
+  `ALGUA_FUTURES_IDEA_DIR` elsewhere. If it holds real trials, add them as one `study` row
+  (source `studies`, its trial count minus the 88 prior, evidence naming the copy) and move the
+  copy out of the ledger path. The counts are never added automatically, because two copies may
+  share trials.
+- **Before a lab judge** on the VPS, `algua trials count --require futures_ideas --require lab`
+  must pass with `ALGUA_FUTURES_IDEA_DIR` set (`docs/research/lab-loop.md`).
+- **Append-only** is kept by review: a lower snapshot is refused by the code, but deleting a study
+  row or swapping lab ids at the same length is caught only by review and the test floor.
 
 ## Limitations
 

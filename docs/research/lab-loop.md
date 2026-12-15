@@ -44,7 +44,9 @@ operator's Mac verifies, judges and steers it.
    `algua lab judge` (once, on the VPS), with
    `ALGUA_FUTURES_IDEA_DIR=/home/algua/algua-data/futures-ideas` set and
    `algua trials count --require futures_ideas --require lab` passing first, so the bar counts
-   every trial.
+   every trial. A new survivor's own variants make it `ledger_stale` at first: copy the listed
+   `lab_unrecorded` ids into `algua/trials/lab_variants.txt` with a new lab row, merge, and wait
+   for the VPS checkout to update before judging.
 3. Improve the harness when it is the bottleneck (data, modes, lab bugs), with tests, then push.
    The VPS picks the change up on its next cycle.
 4. Update the scoreboard and priorities below. Re-rank the focus list in `lab-cycle.sh` when the
