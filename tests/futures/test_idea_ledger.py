@@ -57,22 +57,6 @@ def _passing(monkeypatch):
     monkeypatch.setattr(v3, "judge", lambda *a: (*judge(*a)[:2], {"active": True}))
 
 
-def test_only_a_candidate_gets_exam_inputs(ledger, monkeypatch, tmp_path):
-    _passing(monkeypatch)
-    f = tmp_path / "demo_break.py"
-    f.write_text("source")
-    with pytest.raises(ValueError, match="never scored"):
-        idea_ledger.exam_inputs(f)
-    monkeypatch.setattr(idea_ledger, "_code_hash", lambda m: idea_ledger._hash("source"))
-    idea_ledger.run(store=None)
-    assert [c["id"] for c in idea_ledger.report()["candidates"]] == ["demo_break"]
-    got = idea_ledger.exam_inputs(f)
-    assert got["converted"] == ["stop", "target"] and got["research"][0] == 60 - v3.ADR_DAYS
-    monkeypatch.setattr(v3, "T_MIN", 99)
-    with pytest.raises(ValueError, match="train_t_at_bar"):
-        idea_ledger.exam_inputs(f)
-
-
 def test_correlations_count_sessions_nobody_traded():
     days = [f"2020-01-{i:02d}" for i in range(1, 21)]
     a = {d: 1.0 if i % 2 else -0.5 for i, d in enumerate(days)}

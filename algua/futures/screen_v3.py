@@ -16,6 +16,7 @@ import numpy as np
 
 from algua.futures.market import MES_TICK_SIZE
 from algua.futures.simulator import STOP_SLIPPAGE_TICKS, TIMED_EXIT_SLIPPAGE_TICKS, Episode
+from algua.scoring.exam import exam  # noqa: F401 - calibration imitates the exam through here
 
 SCREEN = "v3"
 # T*: the kept setting's minimum train t. Changes only by a new preregistered calibration
@@ -126,20 +127,3 @@ def without_best_days(daily: np.ndarray) -> float:
     """Total R without the best ceil(5%) of active sessions. A warning, never a check."""
     active = np.sort(daily[daily != 0])[::-1]
     return float(daily.sum() - active[: ceil(len(active) * 0.05)].sum())
-
-
-EXAM_T = 3.0
-
-
-def exam(research: tuple[int, float, float], sealed: np.ndarray) -> dict[str, float | bool]:
-    """The final exam: positive sealed R, and t >= 3 over research and sealed sessions together.
-
-    ``research`` is (sessions, sum, sum of squares) of the kept setting's daily R.
-    """
-    n, total, squares = research
-    n, total = n + len(sealed), total + float(sealed.sum())
-    squares += float((sealed**2).sum())
-    variance = (squares - total**2 / n) / (n - 1)
-    t = total / n / (variance / n) ** 0.5 if variance > 0 else float("-inf")
-    return {"sealed_positive": bool(sealed.sum() > 0), "combined_t": t,
-            "passed": bool(sealed.sum() > 0 and t >= EXAM_T)}

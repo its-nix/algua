@@ -64,7 +64,7 @@ def _busiest(bars: pd.DataFrame) -> pd.DataFrame:
     return bars[bars["instrument_id"] == bars["session"].map(front)]
 
 
-def _market(raw: Path, key: str, through: date, cache: Path | None, judge: bool
+def _market(raw: Path, key: str, first: date, through: date, cache: Path | None, judge: bool
             ) -> tuple[pd.DataFrame, dict[str, str]]:
     if key != "SP":
         minutes = read(raw, TRADED[key].full, through, cache, judge)
@@ -78,10 +78,11 @@ def _market(raw: Path, key: str, through: date, cache: Path | None, judge: bool
         on = bars["instrument_id"].map(expiry) == bars["session"].map(fronts)
         parts.append(bars[on & (bars["session"] >= MES_START)])
         prints["MES"] = minutes.fingerprint
-    minutes = read(raw, "ES", min(through, MES_START), cache)
-    bars = _busiest(_gridded(minutes.frame, key))
-    parts.insert(0, bars[bars["session"] < MES_START])
-    prints["ES"] = minutes.fingerprint
+    if first < MES_START:
+        minutes = read(raw, "ES", min(through, MES_START), cache)
+        bars = _busiest(_gridded(minutes.frame, key))
+        parts.insert(0, bars[bars["session"] < MES_START])
+        prints["ES"] = minutes.fingerprint
     return pd.concat(parts, ignore_index=True), prints
 
 
@@ -120,7 +121,7 @@ def build(raw: Path, out: Path, through: date = SEALED, first: date = TRAIN_STAR
     present: dict[str, int] = {}
     dropped = 0
     for key in TRADED:  # SP first: it decides the sessions
-        bars, marks = _market(raw, key, through, cache, judge)
+        bars, marks = _market(raw, key, first, through, cache, judge)
         prints |= marks
         if key == "SP":
             inside = bars[(bars["session"] >= first) & (bars["session"] < through)]

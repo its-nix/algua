@@ -1,0 +1,56 @@
+"""The one funnel (spec 2026-12-15-one-funnel-design): its data panel and the blind exam."""
+
+import json
+import os
+from pathlib import Path
+
+import typer
+
+from algua.cli._common import ok
+from algua.cli.app import emit
+from algua.cli.errors import json_errors
+
+funnel_app = typer.Typer(help="The one funnel: idea, test, refine, screen, exam (algua.funnel).")
+
+
+def _panel() -> Path:
+    return Path(os.environ.get("ALGUA_FUNNEL_PANEL")
+                or Path.home() / "algua-data" / "funnel" / "research-panel")
+
+
+def _judge_paths() -> tuple[Path, Path]:
+    inbox = Path(os.environ.get("ALGUA_JUDGE_INBOX")
+                 or Path.home() / "algua-data" / "futures-ideas" / "holdout-inbox")
+    return inbox, Path(os.environ.get("ALGUA_JUDGE_STATE", "/var/lib/algua-judge/state"))
+
+
+@funnel_app.command("build-panel")
+@json_errors
+def build_panel(
+    raw_dir: Path = typer.Option(..., "--raw-dir", help="Root of the owned Databento folders."),
+    for_judge: bool = typer.Option(False, help="Judge user only: the sealed years' panel."),
+) -> None:
+    """Write the eight-market minute panel (ALGUA_FUNNEL_PANEL) from the owned price files."""
+    from algua.funnel import exam, panel
+
+    if for_judge:
+        about = panel.build(raw_dir, _panel(), exam.END, exam.FIRST, judge=True)
+    else:
+        about = panel.build(raw_dir, _panel())
+    emit(ok(about))
+
+
+@funnel_app.command("judge")
+@json_errors
+def judge() -> None:
+    """Judge user only: examine unjudged submissions on the sealed years; prints counts only."""
+    from algua.funnel import exam
+
+    emit(ok(exam.judge(_panel(), *_judge_paths())))
+
+
+@funnel_app.command("exam-summary")
+@json_errors
+def exam_summary() -> None:
+    """Aggregate exam counts (the leak monitor); never per-idea results or numbers."""
+    emit(ok(json.loads((_judge_paths()[1] / "summary.json").read_text())))

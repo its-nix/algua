@@ -14,6 +14,7 @@ from typer.main import get_command
 
 from algua.cli import (  # noqa: F401 - imports register subcommands
     data_cmd,
+    funnel_cmd,
     futures_cmd,
     futures_research_cmd,
     lab_cmd,
@@ -29,6 +30,7 @@ data_cmd.data_app.add_typer(mes_history_cmd.history_app)
 # futures_research_cmd (idea ledger, screen calibration, sources) keeps its `algua futures` paths.
 futures_cmd.futures_app.add_typer(futures_research_cmd.research_app)
 app.add_typer(futures_cmd.futures_app, name="futures")
+app.add_typer(funnel_cmd.funnel_app, name="funnel")
 app.add_typer(lab_cmd.lab_app, name="lab")
 app.add_typer(study_cmd.study_app, name="study")
 app.add_typer(trials_cmd.trials_app, name="trials")

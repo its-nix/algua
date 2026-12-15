@@ -118,21 +118,6 @@ def score(sessions, split, rule: SearchRule, params: Params, ctx: dict[date, Con
                   converted, errors)
 
 
-def sealed_exam(sessions, days: list[date], rule: SearchRule, params: Params,
-                ctx: dict[date, Context], converted: Iterable[str]) -> tuple[np.ndarray, int]:
-    """Judge only: one setting's daily R at actual costs on ``days``, and its filled trades."""
-    daily, fills = np.zeros(len(days)), 0
-    for i, d in enumerate(days):
-        adr = ctx[d].adr
-        if adr is None:
-            raise ValueError(f"{d}: no {v3.ADR_DAYS} prior sessions to size by")
-        for _, r, episode in _episodes(rule(sessions[d], ctx[d], dict(params)), sessions[d], adr,
-                                       converted, restate=False):
-            daily[i] += r
-            fills += episode.entry is not None
-    return daily, fills
-
-
 def verdict(s: Scored, regime: str | None = None) -> dict[str, Any]:
     """Every screen v3 check but the t bar on one scored idea; validation is only reported."""
     on = s.train

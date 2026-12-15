@@ -1,0 +1,117 @@
+"""The blind judge on an invented panel (no licensed data)."""
+
+import json
+from dataclasses import replace
+from datetime import date
+
+import numpy as np
+import pytest
+
+from algua.funnel import exam, panel
+from algua.funnel import score as s
+from algua.funnel.engine import Trade
+
+IDEA = '''
+from algua.funnel.engine import Trade
+
+
+def rule(day, p):
+    return [Trade(1020, 1, p["stop"], p["stop"], m) for m in day.markets]
+'''
+EVIDENCE = {"params": {"stop": 30}, "markets": ["GC", "HG"], "research": [3000, 300.0, 3000.0]}
+
+
+@pytest.fixture
+def sealed(monkeypatch):
+    """An invented panel from September 2023 on: about 320 sessions before the sealed start."""
+    got = panel.synthetic(360, exam.FIRST)
+    assert got.days[-1] > exam.SEALED
+    monkeypatch.setattr(exam.Panel, "load", classmethod(lambda cls, path, end: got))
+    return got
+
+
+def _judge(tmp_path):
+    return exam.judge(tmp_path / "panel", tmp_path / "inbox", tmp_path / "state")
+
+
+def test_one_exam_per_code_and_per_name(tmp_path):
+    inbox = tmp_path / "inbox"
+    assert exam.submit(inbox, "demo", IDEA, EVIDENCE)["submitted"]
+    assert not exam.submit(inbox, "other", IDEA, EVIDENCE)["submitted"]
+    assert not exam.submit(inbox, "demo", IDEA + "# tweak\n", EVIDENCE)["submitted"]
+    with pytest.raises(ValueError, match="evidence"):
+        exam.submit(inbox, "third", "x", {"params": {}})
+
+
+def test_verdict_needs_thirty_days_a_sealed_profit_and_t_three():
+    edge, flat = np.array([1.0, -0.5] * 250), np.array([0.5, -0.5] * 250)
+    strong = [3000, 300.0, 3000.0]  # t 5.5 before the sealed window
+    assert exam.verdict(strong, edge, 29)["verdict"] == "inconclusive"
+    assert exam.verdict(strong, edge, 30)["verdict"] == "pass"
+    assert exam.verdict(strong, flat, 30)["verdict"] == "fail"
+    assert exam.verdict([3000, 10.0, 3000.0], edge, 30)["verdict"] == "fail"
+
+
+def test_thirty_trades_must_be_on_separate_days(tmp_path, sealed, monkeypatch):
+    seen = []
+    monkeypatch.setattr(exam, "verdict", lambda r, x, n: seen.append(n) or {"verdict": "fail"})
+    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
+    _judge(tmp_path)
+    got = s.Scorer(sealed).score(exam.load_rule(IDEA, "demo").rule, {"stop": 30}, ("GC", "HG"),
+                                 exam.SEALED, exam.END, restate=False)
+    days = {got.days[col] for col, _, fill in got.fills if fill.entry_minute is not None}
+    assert seen == [len(days)] and got.trades.sum() > len(days)
+
+
+def test_judge_scores_once_and_publishes_counts_only(tmp_path, sealed):
+    state = tmp_path / "state"
+    state.mkdir()
+    old = {"id": "before", "sha": "a" * 64, "judge": "holdout-v2", "verdict": "fail"}
+    (state / "verdicts.jsonl").write_text(json.dumps(old) + "\n")
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    (inbox / ("b" * 64 + ".json")).write_text(json.dumps({"id": "old_style", "sha": "b" * 64}))
+    exam.submit(inbox, "demo", IDEA, EVIDENCE)
+    first = _judge(tmp_path)
+    assert first["judged"] == 2 and first["fail"] >= 1 and first["error"] == 0
+    assert _judge(tmp_path) == first  # nothing is judged twice, old submissions are left alone
+    assert set(json.loads((state / "summary.json").read_text())) == {
+        "judge", "judged", "pass", "fail", "inconclusive", "error"}
+    (state / "verdicts.jsonl").chmod(0o600)
+    assert (state / "owner.json").stat().st_mode & 0o077 == 0
+    assert [r["id"] for r in json.loads((state / "owner.json").read_text())] == ["before", "demo"]
+
+
+def test_judge_uses_actual_costs(sealed):
+    cheap = replace(sealed, bars={k: np.array(b) // 4 for k, b in sealed.bars.items()})
+    scorer = s.Scorer(cheap)
+
+    def rule(day, p):
+        return [Trade(1020, 1, 30, 30, m) for m in day.markets]
+
+    window = (exam.SEALED, exam.END)
+    actual = scorer.score(rule, {}, ("SP",), *window, restate=False)
+    research = scorer.score(rule, {}, ("SP",), *window)
+    filled = actual.trades[0] > 0
+    assert filled.any() and (actual.daily[0, filled] < research.daily[0, filled]).all()
+
+
+def test_copper_ending_early_leaves_the_group_running(tmp_path, sealed, monkeypatch):
+    contract = sealed.contract["HG"].copy()
+    contract[[i for i, d in enumerate(sealed.days) if d >= exam.SEALED]] = 0
+    short = replace(sealed, contract=sealed.contract | {"HG": contract})
+    monkeypatch.setattr(exam.Panel, "load", classmethod(lambda cls, path, end: short))
+    seen = []
+    real = exam.verdict
+    monkeypatch.setattr(exam, "verdict", lambda r, x, n: seen.append((x, n)) or real(r, x, n))
+    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
+    assert _judge(tmp_path)["error"] == 0
+    assert seen[0][1] > 0 and np.abs(seen[0][0]).sum() > 0
+
+
+def test_a_panel_without_the_sealed_years_is_refused(tmp_path, monkeypatch):
+    got = panel.synthetic(60, date(2023, 9, 1))
+    monkeypatch.setattr(exam.Panel, "load", classmethod(lambda cls, path, end: got))
+    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
+    with pytest.raises(ValueError, match="sealed years"):
+        _judge(tmp_path)

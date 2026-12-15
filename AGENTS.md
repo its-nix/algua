@@ -29,7 +29,7 @@ that needs to weaken one is the owner's decision: stop and ask.
 2. **Data that cannot change silently.** Data snapshots are immutable and content-hashed
    (`algua/data/store`, `uv run algua data verify`), and results record the snapshot they used.
 3. **A sealed exam, used once.** The sealed years (futures from 2024-11-26, lab from 2024-12-01)
-   are read only by the blind judge (`algua/futures/holdout.py`, `algua-futures-judge.timer`). Research code never
+   are read only by the blind judge (`algua/funnel/exam.py`, `algua-futures-judge.timer`). Research code never
    reads it, and a candidate gets one exam.
 4. **Every attempt counts.** Every idea and variant goes into a trial ledger and the pass bar
    accounts for the number of attempts. One count covers every system (`algua/trials/ledger.py`,
@@ -78,7 +78,7 @@ uv run algua version | doctor
 uv run algua data inspect | verify             # immutable snapshots
 uv run algua data import-mes-history ...       # import a local Databento MES file
 uv run algua futures --help                    # idea ledger, screen, desk smoke
-uv run algua futures holdout-summary           # aggregate exam counts (never the records)
+uv run algua funnel exam-summary               # aggregate exam counts (never the records)
 uv run algua lab run | report | judge          # cross-asset research lab
 uv run algua trials count                      # the single trial ledger (exits 1 if stale)
 uv run algua study reproduce --raw-dir <root>  # past results on the shared data layer and scorer

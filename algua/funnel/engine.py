@@ -3,8 +3,9 @@
 The fill rules are those of ``algua.futures.simulator``, on integer arrays and for any market of
 the panel: the entry is a limit at the decision minute's close and fills from the next minute only
 when price trades through it; a minute that touches both stop and target counts as the stop; a
-target fills only when traded through. The last decision minute is 14:43, an unfilled entry is cancelled at 14:50 and
-an open position leaves at 14:55. Nothing happens in a minute without a trade.
+target fills only when traded through. The last decision minute is 14:43, an unfilled entry is
+cancelled at 14:50 and an open position leaves at 14:55. Nothing happens in a minute without a
+trade.
 
 Costs are those of the contract in ``TRADED[market].costed``: its fee on each side, and its tick as
 slippage on a stop or a timed exit, twice that outside the market's main hours.
