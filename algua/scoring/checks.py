@@ -11,8 +11,12 @@
 - ``causal``: positions must not change when later data is removed (a look-ahead detector).
 - ``gate``: the lab's eight-check pass rule for a portfolio result.
 
-The lab's undefined-statistic convention (0.0 when a series is too short or flat) is kept here so
-its recorded results reproduce. Pure arithmetic: no data access, no ledger writes.
+The lab's undefined-statistic convention (0.0 when a series is too short or flat, kurtosis 3) is
+kept here so its recorded results reproduce; do not change it to None without rescoring. One
+deliberate change: missing values are skipped. The lab's ``sharpe`` did that through pandas, but
+its ``dsr_inputs`` counted them in ``n`` and got a NaN skew. No lab caller passes them (net returns
+are cut to live rows), so no stored result changes. Pure arithmetic: no data access, no ledger
+writes.
 """
 
 from collections.abc import Callable, Mapping, Sequence
@@ -91,7 +95,8 @@ def dsr_inputs(r: np.ndarray | pd.Series) -> dict[str, float]:
 
 
 def deflated_sharpe(inputs: Mapping[str, float], trials: int) -> float:
-    """Probability that the per-bar Sharpe beats the expected best of ``trials`` null trials."""
+    """Probability that the per-bar Sharpe beats the expected best of ``trials`` null trials.
+    0.0 when undefined (the lab convention, kept for reproduction)."""
     n, sr = int(inputs["n"]), inputs["sr"]
     if n < MIN_BARS or sr == 0:
         return 0.0

@@ -79,3 +79,22 @@ def test_missing_values_are_skipped_as_pandas_skips_them():
     r = pd.Series([0.01, np.nan, -0.005, 0.02, 0.003] * 10)
     assert checks.sharpe(r) == pytest.approx(r.mean() / r.std())
     assert checks.dsr_inputs(r)["n"] == 40
+
+
+def test_both_causal_checks_reject_a_rule_that_reads_the_next_session():
+    panel, frames = _futures_panel()
+
+    def peek(close: pd.DataFrame) -> pd.DataFrame:
+        return np.sign(close.shift(-1) / close - 1)
+
+    lab_w = ev.clean_weights(panel, peek(panel.close))
+    assert not ev.causal(panel, lambda p: peek(p.close), {}, lab_w)
+    index = frames["close"].index
+    w = trend._positions(frames, peek, {})
+
+    def until(cut: pd.Timestamp) -> pd.DataFrame:
+        return trend._positions({k: v[v.index < cut] for k, v in frames.items()}, peek, {})
+
+    assert not checks.causal(until, w, (index[400], index[640]))
+    pd.testing.assert_frame_equal(panel.until(index[400]).close,
+                                  frames["close"][frames["close"].index < index[400]])

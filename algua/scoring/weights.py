@@ -52,7 +52,8 @@ class Book:
         return self.gross - self.cost * cost_mult
 
     def train(self, validation_start: date) -> pd.Series:
-        """Rows whose return is earned before validation starts (no boundary bleed)."""
+        """Rows whose return is earned before validation starts (no boundary bleed). Keyed on the
+        earned session, so it equals the lab's ``train_mask`` (next session < start)."""
         return self.earned.dt.date < validation_start
 
     def validation(self, validation_start: date) -> pd.Series:
@@ -80,7 +81,8 @@ def book(w: pd.DataFrame, close: pd.DataFrame, cost_bps: float,
 
 
 def placebo(w: pd.DataFrame, close: pd.DataFrame, rows: pd.Series, seed: int) -> float:
-    """``checks.placebo_p`` on the ``rows`` (train) of the gross book."""
+    """``checks.placebo_p`` on the ``rows`` (``Book.train``) of the gross book. Every train row
+    is live, so these are the lab's ``train_mask`` rows of ``w``."""
     keep = rows.reindex(w.index, fill_value=False).to_numpy()
     positions = w[keep].to_numpy()
     fwd = forward(close)[keep].fillna(0.0).to_numpy()

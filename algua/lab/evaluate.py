@@ -17,7 +17,7 @@ from algua.scoring import checks as shared
 from algua.scoring import weights as weights_book
 
 MODES = ("close_to_close", "overnight", "intraday")
-PLACEBOS = shared.PLACEBOS
+PLACEBOS = shared.PLACEBOS  # kept for callers of the old name
 
 
 def forward_returns(panel: Panel, mode: str) -> pd.DataFrame:
