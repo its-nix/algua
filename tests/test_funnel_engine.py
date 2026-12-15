@@ -75,7 +75,7 @@ def test_nothing_happens_on_an_untraded_minute():
 
 
 def test_night_exits_pay_two_ticks():
-    night, day = e.Fill("stop", 0, 1, 100, p.index(3), 90), e.Fill("stop", 0, 1, 100, p.index(9), 90)
+    night, day = (e.Fill("stop", 0, 1, 100, p.index(hour), 90) for hour in (3, 9))
     assert e.cost_ticks("SP", night) - e.cost_ticks("SP", day) == pytest.approx(1.0)
     assert e.cost_ticks("SP", day) == pytest.approx(2 * 0.48 + 1)
     # The micro euro moves in steps of two full-size ticks.

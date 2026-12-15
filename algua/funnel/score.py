@@ -1,0 +1,195 @@
+"""Score one rule on the panel: what a rule sees, and its daily result per market in R.
+
+A rule is a pure function ``rule(day, params) -> list[Trade]``. ``Day`` hands it whole sessions, so
+it could read past its own decision minute; ``score`` catches that by overwriting everything after
+the decision and asking again (rule 1, no look-ahead). Sizes are the rule's own, normally shares of
+``day.adr``. Every result is in R, the trade's own planned stop, and a group's result is the sum
+over its markets, so each market carries equal risk.
+"""
+
+import hashlib
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
+from datetime import date
+
+import numpy as np
+
+from algua.funnel.engine import Fill, Trade, gross_r, net_r, replay
+from algua.funnel.panel import FIELDS, MINUTES, Panel
+
+ADR_DAYS = 20  # sessions averaged into ``Day.adr``
+HISTORY = 250  # earlier sessions' daily rows a rule may read
+PRIOR = 60  # earlier sessions' minute bars a rule may read
+CHECK_EVERY, CHECK_FIRST = 50, 20  # look-ahead check: every 50th scored day, and the first trades
+PEER_SEED = 20261215
+
+
+class LookAhead(ValueError):
+    """The rule used data from after its own decision minute."""
+
+
+@dataclass(frozen=True, eq=False)
+class Daily:
+    """One market's own sessions: which panel rows it trades on, and one row for each."""
+
+    at: np.ndarray  # panel rows where the market is present
+    rows: np.ndarray  # open, high, low, close, volume, contract (ticks)
+    adr: np.ndarray  # mean range of the ADR_DAYS sessions before each row; nan without them
+
+
+def summarize(panel: Panel, key: str) -> Daily:
+    at = np.flatnonzero(panel.contract[key] > 0)
+    rows = np.zeros((len(at), len(FIELDS) + 1), dtype=np.int64)
+    for n, i in enumerate(at):
+        bars = np.asarray(panel.bars[key][i])
+        traded = bars[bars[:, 4] > 0]
+        rows[n] = (traded[0, 0], traded[:, 1].max(), traded[:, 2].min(), traded[-1, 3],
+                   traded[:, 4].sum(), panel.contract[key][i])
+    total = np.concatenate([[0.0], np.cumsum(rows[:, 1] - rows[:, 2])])
+    adr = np.full(len(at) + 1, np.nan)
+    adr[ADR_DAYS:] = (total[ADR_DAYS:] - total[:-ADR_DAYS]) / ADR_DAYS
+    return Daily(at, rows, adr)
+
+
+@dataclass(frozen=True, eq=False)
+class Day:
+    """What a rule sees on one session. ``bars[m][i]`` is minute ``i`` of market ``m``.
+
+    Read ``bars`` only up to the decision minute. ``markets`` are the idea's own markets that trade
+    today and can be sized; ``bars`` and ``adr`` hold every market of the panel that is present.
+    """
+
+    date: date
+    markets: tuple[str, ...]
+    bars: dict[str, np.ndarray]  # (MINUTES, 5): open, high, low, close in ticks, volume
+    adr: dict[str, float]  # mean range of the 20 sessions before today, in ticks
+    history: dict[str, np.ndarray]  # up to 250 earlier sessions: open, high, low, close, volume, id
+    _panel: Panel
+    _before: dict[str, np.ndarray]
+
+    def prior(self, market: str, back: int = 1) -> np.ndarray | None:
+        """The market's minute bars ``back`` sessions ago (1 to 60), or None without them."""
+        if not 1 <= back <= PRIOR:
+            raise ValueError(f"prior sessions reach back 1 to {PRIOR}")
+        rows = self._before[market]
+        return self._panel.bars[market][rows[-back]] if len(rows) >= back else None
+
+
+Rule = Callable[[Day, dict[str, int]], list[Trade]]
+
+
+@dataclass(frozen=True, eq=False)
+class Score:
+    """Per market (rows, in ``markets`` order) and scored session (columns)."""
+
+    markets: tuple[str, ...]
+    days: tuple[date, ...]
+    daily: np.ndarray  # net R
+    gross: np.ndarray  # R before costs
+    control: np.ndarray  # net R of the same trades on another session: matched random entries
+    trades: np.ndarray  # filled trades
+    fills: tuple[tuple[int, Trade, Fill], ...]  # (column of ``days``, trade, what happened)
+
+    def total(self) -> np.ndarray:
+        """The idea's daily result: equal risk in every market."""
+        return self.daily.sum(axis=0)
+
+
+class Scorer:
+    """A panel with its daily summaries, reused across rules."""
+
+    def __init__(self, panel: Panel) -> None:
+        self.panel = panel
+        self.daily = {k: summarize(panel, k) for k in panel.bars}
+
+    def day(self, i: int, markets: Sequence[str]) -> Day:
+        bars, adr, history, before = {}, {}, {}, {}
+        for key, d in self.daily.items():
+            n = int(np.searchsorted(d.at, i))
+            before[key] = d.at[:n]
+            history[key] = d.rows[max(0, n - HISTORY) : n]
+            if n < len(d.at) and d.at[n] == i:
+                bars[key] = self.panel.bars[key][i]
+                if not np.isnan(d.adr[n]):
+                    adr[key] = float(d.adr[n])
+        live = tuple(m for m in markets if m in adr)
+        return Day(self.panel.days[i], live, bars, adr, history, self.panel, before)
+
+    def score(self, rule: Rule, params: dict[str, int], markets: Sequence[str], first: date,
+              last: date, restate: bool = True) -> Score:
+        """Every session in ``[first, last)``. Exam scoring passes ``restate=False``."""
+        rows = [i for i, d in enumerate(self.panel.days) if first <= d < last]
+        shape = (len(markets), len(rows))
+        daily, gross, control = np.zeros(shape), np.zeros(shape), np.zeros(shape)
+        trades = np.zeros(shape, dtype=int)
+        where = {m: k for k, m in enumerate(markets)}
+        peers = {m: self._peers(m, rows) for m in markets}
+        fills: list[tuple[int, Trade, Fill]] = []
+        checked = 0
+        for col, i in enumerate(rows):
+            day = self.day(i, markets)
+            if not day.markets:
+                continue
+            found = rule(day, dict(params))
+            if found and (checked < CHECK_FIRST or col % CHECK_EVERY == 0):
+                checked += 1
+                _check(rule, params, day, found, i)
+            free = dict.fromkeys(markets, 0)
+            for trade in sorted(found, key=lambda t: t.index):
+                m = trade.market
+                if m not in day.markets:
+                    raise ValueError(f"{day.date}: traded {m}, which is not one of today's markets")
+                if trade.index + 1 < free[m]:
+                    continue  # one position per market at a time
+                fill = replay(day.bars[m], trade)
+                free[m] = fill.over
+                fills.append((col, trade, fill))
+                daily[where[m], col] += net_r(trade, fill, restate)
+                gross[where[m], col] += gross_r(trade, fill)
+                trades[where[m], col] += fill.entry_minute is not None
+                control[where[m], col] += self._random(trade, day.adr[m], *peers[m][i], restate)
+        return Score(tuple(markets), tuple(self.panel.days[i] for i in rows), daily, gross, control,
+                     trades, tuple(fills))
+
+    def _peers(self, market: str, rows: list[int]) -> dict[int, tuple[int, float]]:
+        """Each scored session's partner: the next one in a fixed shuffle, and its ADR."""
+        d = self.daily[market]
+        at = {int(i): float(a) for i, a in zip(d.at, d.adr[:-1], strict=True) if not np.isnan(a)}
+        here = sorted((i for i in rows if i in at), key=lambda i: hashlib.sha256(
+            f"{PEER_SEED} {self.panel.days[i]}".encode()).digest())
+        return {i: (j, at[j]) for i, j in zip(here, here[1:] + here[:1], strict=True)}
+
+    def _random(self, trade: Trade, adr: float, peer: int, peer_adr: float, restate: bool
+                ) -> float:
+        """The trade's clock minute, side and sizes (rescaled) on the partner session."""
+        bars = self.panel.bars[trade.market][peer]
+        if not bars[trade.index, 4]:
+            return 0.0
+
+        def resize(ticks: int) -> int:
+            return max(round(ticks * peer_adr / adr), 1)
+
+        there = replace(
+            trade, stop=resize(trade.stop), target=resize(trade.target),
+            trail=None if trade.trail is None else resize(trade.trail),
+            breakeven=None if trade.breakeven is None else resize(trade.breakeven))
+        return net_r(there, replay(bars, there), restate)
+
+
+def _check(rule: Rule, params: dict[str, int], day: Day, found: list[Trade], seed: int) -> None:
+    """Every trade must come back when all that follows its decision minute is invented."""
+    for trade in found:
+        rng = np.random.default_rng([seed, trade.index])
+        bars = {}
+        for key, real in day.bars.items():
+            fake = np.array(real)
+            n = MINUTES - trade.index - 1
+            step = max(round(day.adr.get(key, 100.0) / 10), 1)
+            path = np.maximum(fake[trade.index, 3] + rng.integers(-step, step + 1, n).cumsum(), 1)
+            fake[trade.index + 1 :] = np.stack(
+                [path, path + step, np.maximum(path - step, 1), path, rng.integers(1, 1000, n)],
+                axis=1)
+            bars[key] = fake
+        if trade not in rule(replace(day, bars=bars), dict(params)):
+            raise LookAhead(f"{day.date}: the {trade.market} trade at minute {trade.index} changes "
+                            "with data from after its decision")
