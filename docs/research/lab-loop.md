@@ -41,7 +41,10 @@ operator's Mac verifies, judges and steers it.
    push.
 2. For every flagged survivor, a different provider reviews the code for look-ahead and leakage,
    then independently reimplements it and must reproduce its train numbers. Only then run
-   `algua lab judge` (once, on the VPS).
+   `algua lab judge` (once, on the VPS), with
+   `ALGUA_FUTURES_IDEA_DIR=/home/algua/algua-data/futures-ideas` set and
+   `algua trials count --require futures_ideas --require lab` passing first, so the bar counts
+   every trial.
 3. Improve the harness when it is the bottleneck (data, modes, lab bugs), with tests, then push.
    The VPS picks the change up on its next cycle.
 4. Update the scoreboard and priorities below. Re-rank the focus list in `lab-cycle.sh` when the

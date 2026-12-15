@@ -57,6 +57,7 @@ def test_a_machine_ledger_ahead_of_the_file_counts_and_is_flagged(tmp_path):
     ahead = ledger.count({"futures_ideas": 30}, ["a", "c"], path=csv, lab_path=lab)
     assert ahead["by_source"] == {"futures_ideas": 30, "lab": 3, "studies": 0}
     assert ahead["stale"] == ["futures_ideas", "lab"] and ahead["lab_unrecorded"] == ["c"]
+    assert behind["behind"] == ["futures_ideas"] and ahead["behind"] == []
 
 
 @pytest.mark.parametrize("body, message", [
@@ -104,14 +105,14 @@ def test_the_lab_judges_at_the_single_ledger_count(tmp_path, monkeypatch):
     monkeypatch.setenv("ALGUA_FUTURES_IDEA_DIR", str(tmp_path / "ideas"))
     con = sqlite3.connect(tmp_path / "lab.db")
     con.execute("create table trials (variant text)")
-    base = ledger.total()
+    base = ledger.count()["total"]
     known = sorted(ledger.lab_variants())[0]
     con.executemany("insert into trials values (?)", [(known,), ("new-variant",)])
     assert runner.global_trials(con) == base + 1
     # a futures ledger here that is ahead of the file raises the lab's bar too
-    _ideas_db(tmp_path / "ideas", 20_000)
-    ahead = 20_000 + 88 - ledger.count()["by_source"]["futures_ideas"]
-    assert runner.global_trials(con) == base + 1 + ahead
+    recorded = ledger.count()["by_source"]["futures_ideas"]
+    _ideas_db(tmp_path / "ideas", recorded)  # recorded + 88 prior: 88 ahead
+    assert runner.global_trials(con) == base + 1 + 88
 
 
 def test_report_and_judge_use_the_single_count(tmp_path, monkeypatch):
@@ -157,12 +158,16 @@ def test_count_command_reads_machine_ledgers_without_creating_them(tmp_path, mon
     assert not (tmp_path / "ideas").exists() and not (tmp_path / "lab").exists()
     run = CliRunner().invoke(app, ["trials", "count", "--require", "futures_ideas"])
     assert run.exit_code == 1 and json.loads(run.output)["code"] == "ledger_not_read"
+    _ideas_db(tmp_path / "ideas", 200)  # a second, smaller copy (e.g. a Mac idea-run)
+    run = CliRunner().invoke(app, ["trials", "count", "--require", "futures_ideas"])
+    assert run.exit_code == 1 and json.loads(run.output)["code"] == "ledger_behind"
+    (tmp_path / "ideas" / "ledger.db").unlink()
 
     _lab_db(tmp_path / "lab", [sorted(ledger.lab_variants())[0], "unrecorded"])
     run = CliRunner().invoke(app, ["trials", "count"])
     out = json.loads(run.output)
     assert run.exit_code == 1 and out["code"] == "ledger_stale" and out["stale"] == ["lab"]
-    assert out["total"] == ledger.total() + 1
+    assert out["total"] == ledger.count()["total"] + 1
 
 
 def test_a_busy_futures_ledger_is_retryable_and_a_wrong_file_is_not(tmp_path, monkeypatch):

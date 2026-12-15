@@ -41,11 +41,12 @@ def count(
         None, "--require", help="A machine ledger that must be read here: futures_ideas or lab "
         "(repeatable). On the VPS set ALGUA_FUTURES_IDEA_DIR as the worker unit does."),
 ) -> None:
-    """The global trial count every pass bar uses.
+    """The single trial count across every research system (the lab's deflated Sharpe uses it).
 
-    Exits non-zero with code ``ledger_stale`` when a machine ledger here holds trials the
-    repository file does not record yet (the higher count is still reported), and with
-    ``ledger_not_read`` when a ``--require``d ledger is not on this machine.
+    Exits non-zero with code ``ledger_not_read`` when a ``--require``d ledger is not on this
+    machine, ``ledger_behind`` when one holds fewer trials than the file records (another or a
+    reset copy), and ``ledger_stale`` when one holds trials the file does not record yet (the
+    higher count is still reported).
     """
     from algua.trials.ledger import SOURCES
     from algua.trials.ledger import count as ledger_count
@@ -60,6 +61,11 @@ def count(
     if missing:
         emit({"ok": False, "error": f"required ledger not found: {', '.join(missing)}",
               "code": "ledger_not_read", "retryable": False, **result})
+        raise typer.Exit(code=1)
+    if result["behind"]:
+        emit({"ok": False, "error": "a machine ledger here holds fewer trials than the ledger "
+              "file: another or a reset copy, whose trials may be uncounted",
+              "code": "ledger_behind", "retryable": False, **result})
         raise typer.Exit(code=1)
     if result["stale"]:
         emit({"ok": False, "error": "a machine ledger holds trials the ledger file does not "

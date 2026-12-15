@@ -13,7 +13,9 @@ count. Rows are added, never edited or removed. Each row is one of two kinds:
 file is stale: the higher number counts, and the source is listed in ``stale`` until the file
 catches up (futures: a new snapshot row; lab: the ``lab_unrecorded`` ids added to
 ``lab_variants.txt`` and a new lab row with the new length). A snapshot lower than the one before
-it is refused, so the count can only rise. Reads files only; no data, no network.
+it is refused, so the count can only rise. A live count below the snapshot is listed in
+``behind``: it is another or a reset copy (the counts may overlap, so they are not added), and
+its trials may be missing until someone reconciles it. Reads files only; no data, no network.
 """
 
 import csv
@@ -47,7 +49,8 @@ def rows(path: Path = LEDGER) -> list[Row]:
         if reader.fieldnames != FIELDS:
             raise ValueError(f"{path.name}: columns must be {FIELDS}")
         out = []
-        for line, raw in enumerate(reader, start=2):
+        for raw in reader:
+            line = reader.line_num
             if None in raw or None in raw.values():
                 raise ValueError(f"{path.name} line {line}: needs exactly {len(FIELDS)} columns "
                                  "(quote evidence that contains a comma)")
@@ -89,11 +92,13 @@ def count(live: Mapping[str, int] | None = None, live_lab: Iterable[str] = (),
                              f"one before it ({last.trials} on {last.day})")
         snapshots[r.source] = r
     by_source = {s: r.trials for s, r in snapshots.items() if s != LAB}
-    stale = []
+    stale, behind = [], []
     for source, n in (live or {}).items():
         if n > by_source.get(source, 0):
             by_source[source] = n
             stale.append(source)
+        elif n < by_source.get(source, 0):
+            behind.append(source)  # another or a reset copy: its trials may be uncounted
     known = lab_variants(lab_path)
     if LAB in snapshots and snapshots[LAB].trials != len(known):
         raise ValueError(f"the lab snapshot says {snapshots[LAB].trials} trials but "
@@ -105,8 +110,4 @@ def count(live: Mapping[str, int] | None = None, live_lab: Iterable[str] = (),
     by_source[LAB] = len(lab)
     by_source[STUDIES] = studies
     return {"total": sum(by_source.values()), "by_source": by_source, "stale": sorted(stale),
-            "lab_unrecorded": unrecorded}
-
-
-def total(live: Mapping[str, int] | None = None, live_lab: Iterable[str] = ()) -> int:
-    return int(count(live, live_lab)["total"])
+            "behind": sorted(behind), "lab_unrecorded": unrecorded}

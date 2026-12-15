@@ -72,7 +72,7 @@ def trial_basis(con: sqlite3.Connection) -> dict[str, Any]:
 
 
 def global_trials(con: sqlite3.Connection) -> int:
-    """The count the deflated Sharpe and every verdict use, never the lab's own."""
+    """``trial_basis(con)["total"]``: the count the deflated Sharpe and every verdict use."""
     return int(trial_basis(con)["total"])
 
 
