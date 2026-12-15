@@ -175,7 +175,14 @@ def test_position_held_into_a_roll_pays_a_round_trip():
     assert (diff.drop(diff.index[[4, 7]]) == 0).all()  # 4: entry after the liquidity warm-up
 
 
-def test_the_futures_panel_is_stored_from_the_shared_reader(tmp_path, monkeypatch):
+@pytest.fixture
+def fresh_lab_cache():
+    data._load_full.cache_clear()
+    yield
+    data._load_full.cache_clear()
+
+
+def test_the_futures_panel_is_stored_from_the_shared_reader(tmp_path, monkeypatch, fresh_lab_cache):
     raw = tmp_path / "raw"
     for root in (*data.FUTURES, "MES"):
         mes = root == "MES"
@@ -188,10 +195,9 @@ def test_the_futures_panel_is_stored_from_the_shared_reader(tmp_path, monkeypatc
             f"{day}T15:00:00.000000000Z,{2 if mes else 1},10,12,9,11,5\n")
     monkeypatch.setenv("ALGUA_FUTURES_RAW_DIR", str(raw))
     monkeypatch.setenv("ALGUA_LAB_DIR", str(tmp_path / "lab"))
-    data._load_full.cache_clear()
     out = data.refresh_futures()
+    assert set(out["data"]) == {*data.FUTURES, "MES"}  # a fingerprint per source
     assert out["markets"] == list(data.FUTURES) and out["futures_sessions"] == 2
     panel = data.load("futures_1d")
-    data._load_full.cache_clear()
     assert panel.close["GC"].tolist() == [11.0, 11.0]  # carried over the missing session
     assert panel.extra["roll"]["ES"].tolist() == [False, True]  # ES hands over to MES

@@ -205,7 +205,7 @@ def refresh_crypto() -> dict:
 def refresh_futures() -> dict:
     """Build ``futures_1d`` from owned Databento minute files (no network; research rows only)."""
     root = Path(os.environ.get("ALGUA_FUTURES_RAW_DIR", Path.home() / "algua-data"))
-    panel, _ = daily.panel(root, FUTURES)
+    panel, prints = daily.panel(root, FUTURES)
     frames = {f: panel[f] for f in (*_OHLCV, "roll")}
     _store(False).mkdir(parents=True, exist_ok=True)
     wide = pd.concat({k: v.astype(float) for k, v in frames.items()}, axis=1)
@@ -213,7 +213,8 @@ def refresh_futures() -> dict:
     wide.to_parquet(_store(False) / "futures_1d.parquet")
     close = frames["close"]
     return {"futures_sessions": len(close), "markets": list(close.columns),
-            "first": str(close.index[0].date()), "last": str(close.index[-1].date())}
+            "first": str(close.index[0].date()), "last": str(close.index[-1].date()),
+            "data": prints}
 
 
 # ---------------------------------------------------------------- load (local only)

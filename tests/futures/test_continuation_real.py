@@ -73,5 +73,5 @@ def test_the_idea_engines_loaders_never_read_past_the_sealed_start(tmp_path):
         assert sorted(sessions) == days[:2]
         assert all(b.end <= sealed for bars in sessions.values() for b in bars)
         night = load_overnight(store, sessions, split)
-        assert set(night) <= set(days[:2])
-        assert all(b.start < sealed for n in night.values() for b in n.bars)
+        assert set(night) == set(days[:2])
+        assert all(n.bars and all(b.start < sealed for b in n.bars) for n in night.values())

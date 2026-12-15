@@ -154,5 +154,6 @@ Tests that guard the moved behaviour:
 | Opening range, auction cycle and release-day rules and costs | `test_rolls_and_studies.py` |
 | Decision rule and coin runs | `test_scoring.py`: `test_coin_share_and_verdict` |
 
-To rerun a test from git history, check out `c2f067f4` and use `algua futures backtest-<name>`. These
+To rerun a test from git history, check out `c2f067f4` and use `algua futures backtest-<name>` (`backtest-orb`
+and `backtest-gold` also need `--raw-dir`). These
 trials stay counted: they are in the 88 prior trials or the `studies` rows of `algua/trials/ledger.csv`.
