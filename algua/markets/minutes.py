@@ -7,7 +7,8 @@ Guards (AGENTS.md rules 1-3):
 
 - It cannot read the sealed years. ``through`` may not be later than ``SEALED``; files that start
   on or after ``through`` are never opened, and rows at or after 00:00 Chicago time on ``through``
-  are dropped before anything is cached or returned.
+  are dropped before anything is cached or returned. The blind judge, running as its own
+  operating-system user, is the one exception.
 - It cannot change silently. Each file is identified by its SHA-256, and the returned
   ``fingerprint`` hashes the list of files read. Studies record it next to their results.
 
@@ -15,6 +16,7 @@ Every file is hashed on every read. Files are parsed once per content hash and c
 as parquet under ``cache``, so a changed file can never be served from a stale cache.
 """
 
+import getpass
 import hashlib
 import os
 from dataclasses import dataclass
@@ -27,6 +29,7 @@ import pandas as pd
 from algua.markets.specs import CT, SEALED, folders, pattern
 
 COLUMNS = ["instrument_id", "open", "high", "low", "close", "volume"]
+JUDGE_USER = "algua-judge"
 _PARSER = "1"  # bump when _parse changes; COLUMNS is part of the cache key too
 
 
@@ -108,9 +111,13 @@ def _write(path: Path, frame: pd.DataFrame) -> None:
     tmp.replace(path)
 
 
-def read(raw: Path, data: str, through: date = SEALED, cache: Path | None = None) -> Minutes:
-    """Every bar of ``data`` before 00:00 CT on ``through`` (at most the sealed start)."""
-    if through > SEALED:
+def read(raw: Path, data: str, through: date = SEALED, cache: Path | None = None,
+         judge: bool = False) -> Minutes:
+    """Every bar of ``data`` before 00:00 CT on ``through`` (at most the sealed start).
+
+    Only the blind judge passes ``judge``, and only its own operating-system user may (rule 3).
+    """
+    if through > SEALED and not (judge and getpass.getuser() == JUDGE_USER):
         raise ValueError(f"research reads stop at the sealed start {SEALED}")
     end = cutoff(through)
     frames, files = [], []

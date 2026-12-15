@@ -60,7 +60,42 @@ SPECS = {s.root: s for s in (
     Spec("HG", "HG", 25000.0, 0.0005, 1.50),
     Spec("6E", "6E", 125000.0, 0.00005, 1.50),
     Spec("6J", "6J", 12_500_000.0, 0.0000005, 1.50),
+    Spec("MCL", "CL", 100.0, 0.01, 0.60),
+    Spec("MNG", "NG", 1000.0, 0.001, 0.60),
+    Spec("MGC", "GC", 10.0, 0.10, 0.60),
+    Spec("MHG", "HG", 2500.0, 0.0005, 0.60),
+    Spec("M6E", "6E", 12500.0, 0.0001, 0.60),
+    Spec("MJY", "6J", 1_250_000.0, 0.000001, 0.60),
 )}
+
+
+@dataclass(frozen=True)
+class Traded:
+    """One market of the funnel: its price files, the contract it is costed as, its main hours."""
+
+    full: str  # the contract whose files and price grid are used
+    costed: str  # the micro where one exists: its fee is dearer per unit traded
+    main: tuple[int, int]  # minutes after Chicago midnight, half-open; slippage doubles outside
+
+    @property
+    def tick(self) -> float:
+        return SPECS[self.full].tick
+
+
+# The funnel's markets (spec 2026-12-15-one-funnel). Nasdaq is absent: no exam-period data is owned.
+# ``SP`` is ES before MES_START and MES from it.
+TRADED = {
+    "SP": Traded("ES", "MES", (510, 900)),
+    "ZN": Traded("ZN", "ZN", (440, 840)),
+    "CL": Traded("CL", "MCL", (480, 810)),
+    "NG": Traded("NG", "MNG", (480, 810)),
+    "GC": Traded("GC", "MGC", (440, 750)),
+    "HG": Traded("HG", "MHG", (430, 720)),
+    "6E": Traded("6E", "M6E", (440, 840)),
+    "6J": Traded("6J", "MJY", (440, 840)),
+}
+GROUPS = {"metals": ("GC", "HG"), "energy": ("CL", "NG"), "currencies": ("6E", "6J"),
+          "all": tuple(TRADED)}
 
 # Where each data root's Databento OHLCV-1m CSVs live under the raw root; the first folder that
 # exists is used (the Mac and the VPS grew different layouts).

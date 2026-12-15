@@ -137,8 +137,8 @@ the decision minute is overwritten in all markets, the rule runs again, and the 
 
 ### Task 5: The same answers on real data
 
-**Files:** Create `algua/studies/engine_parity.py`; add `algua study engine-parity` to
-`algua/cli/study_cmd.py`; add `algua funnel build-panel`. Create
+**Files:** Create `scripts/funnel_engine_parity.py` (it imports the old engine, which `algua/studies` may
+not, and is deleted with it in part 3); add `algua funnel build-panel` in `algua/cli/funnel_cmd.py`. Create
 `docs/research/2026-12-15-funnel-engine-parity.md`.
 
 For every idea file already scored (944, copied from the server's branch) at its base setting on train and validation:
