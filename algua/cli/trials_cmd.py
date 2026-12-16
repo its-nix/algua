@@ -13,6 +13,8 @@ trials_app = typer.Typer(help="The single trial ledger: every attempt, counted o
 
 def _live() -> tuple[dict[str, int], list[str], dict[str, str], dict[str, str]]:
     """What the machine ledgers on this machine hold now (none are created or written)."""
+    from algua.funnel.ledger import count as funnel_count
+    from algua.funnel.ledger import ledger_path
     from algua.futures.idea_ledger import ledger_dir, live_count
     from algua.lab.data import lab_dir
     from algua.lab.runner import live_variants
@@ -26,6 +28,11 @@ def _live() -> tuple[dict[str, int], list[str], dict[str, str], dict[str, str]]:
         absent["futures_ideas"] = str(ledger_dir() / "ledger.db")
     else:
         live["futures_ideas"], read["futures_ideas"] = futures[0], str(futures[1])
+    funnel = funnel_count(ledger_path())
+    if funnel is None:
+        absent["funnel"] = str(ledger_path())
+    else:
+        live["funnel"], read["funnel"] = funnel, str(ledger_path())
     variants = live_variants()
     if variants is None:
         absent["lab"] = str(lab_dir() / "ledger.db")
@@ -38,8 +45,8 @@ def _live() -> tuple[dict[str, int], list[str], dict[str, str], dict[str, str]]:
 @json_errors
 def count(
     require: list[str] = typer.Option(
-        None, "--require", help="A machine ledger that must be read here: futures_ideas or lab "
-        "(repeatable). On the VPS set ALGUA_FUTURES_IDEA_DIR as the worker unit does."),
+        None, "--require", help="A machine ledger that must be read here: futures_ideas, funnel "
+        "or lab (repeatable). On the VPS set ALGUA_FUTURES_IDEA_DIR as the worker unit does."),
 ) -> None:
     """The single trial count across every research system (the lab's deflated Sharpe uses it).
 

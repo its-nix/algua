@@ -6,6 +6,7 @@ other code is refused, because a changed idea is a new idea.
 
 import hashlib
 import json
+import os
 import sqlite3
 from collections.abc import Sequence
 from contextlib import closing
@@ -24,6 +25,11 @@ create table if not exists attempts (
     params text not null, version text not null, created text not null, result text not null,
     primary key (idea, step, fixes, params));
 """
+
+
+def ledger_path() -> Path:
+    return Path(os.environ.get("ALGUA_FUNNEL_LEDGER")
+                or Path.home() / "algua-data" / "funnel" / "ledger.db")
 
 
 @dataclass(frozen=True)
