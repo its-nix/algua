@@ -1,13 +1,16 @@
 """One idea from its file to the judge's mailbox, on an invented panel."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
 
 from algua.cli.main import app
-from algua.funnel import exam, flow, panel, steps
+from algua.funnel import exam, fakes, flow, panel, steps
+from algua.funnel.engine import Trade, net_r
 from algua.funnel.ledger import Ledger, count
 from algua.funnel.score import Scorer
 from algua.trials import ledger as trials
@@ -76,18 +79,14 @@ def test_an_idea_goes_through_every_step_once(run, scorer, tmp_path):
         t.stop for _, t, _ in got.fills} == {45}
 
 
-def test_a_link_idea_keeps_the_late_years_shut_until_the_screen(run, monkeypatch):
-    monkeypatch.setattr(flow, "LINK_BAR", None)
-    with pytest.raises(ValueError, match="no link bar"):
-        run.test("from_link", IDEA, link=True)
-    monkeypatch.setattr(flow, "LINK_BAR", 2.0)
+def test_a_link_idea_keeps_the_late_years_shut_until_the_screen(run):
     run.test("from_link", IDEA, link=True)
     got = run.fix("from_link", "only_open")  # ``judge_fix`` was told, and the refiner is not
     assert got["helps_late"] is None and not got["kept"]
     run.screen("from_link")
     run.test("not_from_link", IDEA + "# other")
     run.screen("not_from_link")
-    assert run.link_bars == [2.0, None]
+    assert run.link_bars == [2.2, None]  # the bar for three fixes
 
 
 def test_every_setting_counts_and_nothing_is_rewritten(run, tmp_path):
@@ -96,9 +95,11 @@ def test_every_setting_counts_and_nothing_is_rewritten(run, tmp_path):
     run.screen("gold_gap")
     assert count(run.ledger.path) == 2 + 4  # base, one fix, two nearby values of two parameters
     got = flow.report(run.ledger)
-    assert got["passed_screen"] == 1 and got["passes_by_luck_if_all_worthless"] == 0.0
+    assert got["passed_screen"] == 1
+    assert got["passes_by_luck_if_all_worthless"] == {"seen": 0.04, "at_most": 0.05}  # 3 fixes
     run.test("from_link", IDEA + "# link", link=True)
-    assert flow.report(run.ledger)["passes_by_luck_if_all_worthless"] == 0.02  # 0.4% and 1.2%
+    got = flow.report(run.ledger)["passes_by_luck_if_all_worthless"]
+    assert got == {"seen": 0.05, "at_most": 0.07}  # 3.7% and 1.0%; 4.84% and 1.69%
     assert run.test("gold_gap", IDEA) == {"passed": True} and count(run.ledger.path) == 7
     with pytest.raises(ValueError, match="needs a new name"):
         run.test("gold_gap", IDEA + "# changed")
@@ -136,6 +137,24 @@ def test_no_fixes_are_allowed_now(run, monkeypatch):
         run.fix("gold_gap", "only_open")
 
 
+def test_a_rule_that_breaks_later_still_ends_its_step(run):
+    broken = IDEA.replace('p["gap"] < 100', 'p["gap"] < 100 // (p["stop"] != 45)')
+    run.test("wide_breaks", broken)  # breaks at one and a half times its stop, only
+    got = run.fix("wide_breaks", "only_open")
+    assert got["kept"]
+    real = run.scorer.score
+    run.scorer = SimpleNamespace(score=lambda rule, params, *a: real(
+        rule, {**params, "stop": 45}, *a), daily=run.scorer.daily)
+    got = run.fix("wide_breaks", "only_calm")
+    assert got == {"kept": False, "early_t": None, "helps_early": False, "helps_late": None,
+                   "tries_left": 1}
+    run.scorer = SimpleNamespace(score=real, daily=run.scorer.daily)
+    got = run.screen("wide_breaks")  # a nearby setting
+    assert got["passed"] is False and "ZeroDivisionError" in got["error"]
+    assert flow.report(run.ledger)["by_idea"]["wide_breaks"]["failed"] == ["runs"]
+    assert run.screen("wide_breaks") == got  # asked again, the same answer
+
+
 def test_steps_cannot_be_skipped(run, tmp_path, monkeypatch):
     for step in (run.losses, run.screen):
         with pytest.raises(ValueError, match="first test"):
@@ -157,7 +176,7 @@ def test_a_rule_that_breaks_is_a_recorded_failure(run):
 @pytest.mark.parametrize("old, new", [
     ('{"stop": 30, "gap": 10}', "{}"), ('"gap": 10', '"gap": 0.5'), ('("GC", "HG")', '("NQ",)'),
     ('("GC", "HG")', '("GC", "GC")'), ('("gap", 1)', '("size", 1)'),
-    ("SIGNAL", 'REGIME = "rainy"\nSIGNAL')])
+    ('("gap", 1)', "1"), ('("gap", 1)', '(["gap"], 1)'), ("SIGNAL", 'REGIME = "rainy"\nSIGNAL')])
 def test_a_malformed_idea_is_refused_before_it_is_frozen(run, old, new):
     with pytest.raises(ValueError):
         run.test("gold_gap", IDEA.replace(old, new))
@@ -182,3 +201,63 @@ def test_commands(scorer, tmp_path, monkeypatch):
     got = CliRunner().invoke(app, ["funnel", "report"])
     assert json.loads(got.stdout)["ideas"] == 1
     assert CliRunner().invoke(app, ["funnel", "fix", "gold_gap", "only_calm"]).exit_code != 0
+
+
+def _winner(scorer):
+    """An idea that knows each day's better side, so every real decision has something to pass."""
+    sides = {}
+    for i, day in enumerate(scorer.panel.days):
+        seen = scorer.day(i, ("GC",))
+        if seen.markets:
+            size = round(seen.adr["GC"] * 0.3)
+            won = [net_r(t, scorer.replay(i, t)) for t in (
+                Trade(1000, side, size, size, "GC") for side in (1, -1))]
+            sides[day.toordinal()] = 1 if won[0] >= won[1] else -1
+    return f"""
+from algua.funnel.engine import Trade
+
+PARAMS = {{"stop": 30}}
+MARKETS = ("GC",)
+SIDES = {sides}
+
+
+def rule(day, p):
+    size = round(day.adr.get("GC", 0) * p["stop"] / 100)
+    return [Trade(1000, SIDES[day.date.toordinal()], size, size, "GC")] if day.markets else []
+"""
+
+
+def test_the_real_decisions_from_test_to_mailbox(scorer, tmp_path, monkeypatch):
+    """Nothing stubbed but the prices and the number of fixes: the commands, one after another."""
+    monkeypatch.setenv("ALGUA_FUNNEL_LEDGER", str(tmp_path / "ledger.db"))
+    monkeypatch.setenv("ALGUA_JUDGE_INBOX", str(tmp_path / "inbox"))
+    monkeypatch.setattr(panel.Panel, "load", classmethod(lambda cls, path: scorer.panel))
+    monkeypatch.setattr(flow, "MAX_FIXES", 1)
+    (tmp_path / "winner.py").write_text(_winner(scorer))
+
+    def call(*args):
+        got = CliRunner().invoke(app, ["funnel", *args])
+        assert got.exit_code == 0, got.stdout
+        return json.loads(got.stdout, parse_constant=pytest.fail)  # no NaN or infinity
+
+    got = call("test", str(tmp_path / "winner.py"))
+    assert got["passed"] and all(got["checks"].values())
+    assert call("losses", "winner")["tries_left"] == 1
+    got = call("fix", "winner", "only_night")  # leaves no trade
+    assert not got["kept"] and got["early_t"] is None
+    got = call("screen", "winner")
+    assert got["passed"] and len(got["checks"]) == 9 and got["t"] > 2.7
+    assert call("submit", "winner")["submitted"] and call("report")["passed_screen"] == 1
+    assert len(list((tmp_path / "inbox").glob("*.json"))) == 1
+
+
+def test_the_fake_run_goes_on_where_it_was_cut(scorer, tmp_path, monkeypatch):
+    monkeypatch.setattr(panel.Panel, "load", classmethod(lambda cls, path: scorer.panel))
+    monkeypatch.setattr(fakes, "ProcessPoolExecutor", ThreadPoolExecutor)
+    out, args = tmp_path / "run.jsonl", ["--ideas", "1", "--power", "0", "--jobs", "1"]
+    whole = CliRunner().invoke(app, ["funnel", "fakes", "--out", str(out), *args])
+    assert whole.exit_code == 0 and len(json.loads(whole.stdout)["cells"]) == 6
+    lines = out.read_text()
+    out.write_text(lines[:-20])  # killed while it wrote the last line
+    again = CliRunner().invoke(app, ["funnel", "fakes", "--out", str(out), *args])
+    assert again.stdout == whole.stdout and out.read_text() == lines

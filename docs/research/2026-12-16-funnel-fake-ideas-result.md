@@ -20,8 +20,9 @@ Share passing the screen, with the one-sided 95% upper bound in brackets; 1,000 
 
 - All together: 0.2%, 1.2%, 2.0% and 2.7% for 0 to 3 fixes. Fixes multiply luck about twelvefold, even though each
   one must also help on 2019 to 2023.
-- **Expected by luck:** at most 0.4% of worthless ideas pass without fixes. `algua funnel report` shows that share of the
-  ideas tested next to the number that passed. In a batch of 50 it is 0.2, so a pass is not expected from luck.
+- **Expected by luck:** without fixes the worst cell passes 0.4% of worthless ideas, and at most 0.9% with 95% confidence.
+  `algua funnel report` shows both next to the number that passed. For a batch of 50 that is 0.2 to 0.5 passes: one
+  pass may still be luck, which is why the exam follows.
 - The imitated exam, at three fixes: 37 of the 163 that passed the screen also passed it.
 - The first test stops few of these ideas because they earn exactly their costs, so they look good before costs.
 
@@ -35,6 +36,10 @@ Ideas with a real edge (3,600, reporting only) are still running; their table is
 cannot change the number of fixes.
 
 ## Limits
+- The "every day" ideas traded about 90% of days: the code keeps the signal threshold at 10 or more.
+- The fake refiner chose among the fixes that helped the early years, the only ones that could be kept. In a round without
+  one it offered nothing.
+- These ideas do not count in the trial ledger: a coin gives their side, so none can ever be picked as a strategy.
 - The fake refiner takes the best-looking of 19 fixes every time. A refiner that needs a market reason would find less luck,
   so the shares with fixes are upper estimates.
 - The run was stopped at 5,713 ideas by a two-hour limit on the machine and continued from the saved rows. Only counts were

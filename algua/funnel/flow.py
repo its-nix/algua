@@ -10,6 +10,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
+from math import isfinite
 from pathlib import Path
 from typing import Any
 
@@ -22,8 +23,12 @@ from algua.markets.specs import TRADED
 
 VERSION = "funnel-1"  # engine, fixes and steps; a change that moves results needs a new one
 MAX_FIXES = 0  # set by the fake-idea run: with even one, over 2% of worthless ideas can pass
-LINK_BAR: float | None = 1.85  # t of a link idea on 2019 to 2023, from the scrambled links
-LUCK, LINK_LUCK = 0.004, 0.012  # share of worthless ideas that pass, in the worst cell of each run
+# Share of worthless ideas that pass the screen in that run's worst cell, for 0 to 3 fixes: as seen,
+# and its 95% upper bound (docs/research/2026-12-16-funnel-fake-ideas-result.md).
+LUCK = ((0.004, 0.0091), (0.019, 0.0278), (0.029, 0.0393), (0.037, 0.0484))
+# The same for link ideas, and the t they need on 2019 to 2023 alone (the links result).
+LINK_LUCK = ((0.012, 0.0194), (0.012, 0.0194), (0.012, 0.0194), (0.01, 0.0169))
+LINK_BARS = (1.85, 2.25, 2.25, 2.2)
 INVENTED = 320  # sessions of invented prices for ``check``
 
 
@@ -44,11 +49,13 @@ class Idea:
         module = exam.load_rule(source)
         params, markets = dict(module.PARAMS), tuple(module.MARKETS)
         signal, regime = getattr(module, "SIGNAL", None), getattr(module, "REGIME", None)
+        if signal is not None and not isinstance(signal, tuple | list):
+            raise ValueError("SIGNAL is one of PARAMS and +1 or -1")
         if not params or any(type(v) is not int or v <= 0 for v in params.values()):
             raise ValueError("PARAMS needs at least one setting, all whole numbers above zero")
         if not markets or not set(markets) <= set(TRADED) or len(set(markets)) < len(markets):
             raise ValueError(f"MARKETS must be among {list(TRADED)}, each once")
-        if signal is not None and (len(signal) != 2 or signal[0] not in params
+        if signal is not None and (len(signal) != 2 or signal[0] not in list(params)
                                    or signal[1] not in (1, -1)):
             raise ValueError("SIGNAL is one of PARAMS and +1 or -1")
         if regime not in (None, "calm", "wild"):
@@ -94,14 +101,12 @@ class Flow:
     def test(self, name: str, source: str, link: bool = False) -> dict[str, Any]:
         """Step 4. Freezes the code, whatever the outcome. Asked again, it gives the same answer.
         ``link``: the idea came from the link search, which saw these same years."""
-        if link and LINK_BAR is None:
-            raise ValueError("no link bar yet: run the scrambled links first")
         idea = Idea.load(name, source)
         self.ledger.freeze(name, source)
         if done := self.ledger.attempts(name, ("test",)):
             return done[0].result
         try:
-            result = steps.first_test(self._score(idea, []))
+            result = _plain(steps.first_test(self._score(idea, [])))
         except IdeaFault as exc:
             result = {"passed": False, "error": str(exc)[:300]}
         if link:
@@ -128,10 +133,15 @@ class Flow:
         if fix in {a.fixes[-1] for a in tried}:
             raise ValueError(f"{name}: {fix} was tried")
         link = self._link(name)
-        got = steps.judge_fix(self._score(idea, kept), self._score(idea, [*kept, fix]), link)
-        seen = {"kept": got.kept, "early_t": got.early_t, "helps_early": got.early,
-                "helps_late": got.late if got.early and not link else None}
+        try:
+            got = steps.judge_fix(self._score(idea, kept), self._score(idea, [*kept, fix]), link)
+            seen = _plain({"kept": got.kept, "early_t": got.early_t, "helps_early": got.early,
+                           "helps_late": got.late if got.early and not link else None})
+        except IdeaFault as exc:
+            seen = {"kept": False, "early_t": None, "helps_early": False, "helps_late": None,
+                    "error": str(exc)[:300]}
         self._add(idea, "fix", [*kept, fix], seen)
+        seen.pop("error", None)  # its text could tell of the late years
         return seen | {"tries_left": MAX_FIXES - len(tried) - 1}
 
     def screen(self, name: str) -> dict[str, Any]:
@@ -145,16 +155,22 @@ class Flow:
         near: list[Attempt] = []
 
         def around() -> list[Score]:
-            grid = steps.nearby(idea.params)
-            out = [self._score(idea, kept, params) for params in grid]
-            near.extend(Attempt(idea.id, "nearby", tuple(kept), params,
-                                {"net_r": float(got.total().sum())})
-                        for params, got in zip(grid, out, strict=True))
+            out = []
+            for params in steps.nearby(idea.params):
+                out.append(self._score(idea, kept, params))
+                near.append(Attempt(idea.id, "nearby", tuple(kept), params,
+                                    {"net_r": float(out[-1].total().sum())}))
             return out
 
-        result = steps.screen(self._score(idea, kept), around, regime,
-                              link_bar=LINK_BAR if self._link(name) else None)
-        daily = self._score(idea, kept, window=steps.RESEARCH).total()
+        bar = LINK_BARS[MAX_FIXES] if self._link(name) else None
+        try:
+            result = _plain(steps.screen(self._score(idea, kept), around, regime, link_bar=bar))
+            daily = self._score(idea, kept, window=steps.RESEARCH).total()
+        except IdeaFault as exc:
+            result = {"passed": False, "t": None, "checks": {"runs": False},
+                      "error": str(exc)[:300]}
+            self._add(idea, "screen", kept, result, near)
+            return result
         research = [len(daily), float(daily.sum()), float((daily**2).sum())]
         self._add(idea, "screen", kept, result | {"research": research}, near)
         return result
@@ -182,23 +198,31 @@ def check(name: str, source: str) -> dict[str, Any]:
             "sessions": len(got.days)}
 
 
+def _plain(result: dict[str, Any]) -> dict[str, Any]:
+    """Strict JSON has no infinity: a t that does not exist is null."""
+    return {k: None if isinstance(v, float) and not isfinite(v) else v for k, v in result.items()}
+
+
 def report(ledger: Ledger) -> dict[str, Any]:
     """How far every idea came."""
     done = ledger.attempts()
     ideas: dict[str, dict[str, Any]] = {}
-    luck = 0.0
+    luck = [0.0, 0.0]
     for a in done:
         idea = ideas.setdefault(a.idea, {"first_test": None, "fixes": [], "screen": None})
         if a.step == "test":
             idea["first_test"] = a.result["passed"]
-            luck += LINK_LUCK if a.result.get("link") else LUCK
+            shares = (LINK_LUCK if a.result.get("link") else LUCK)[MAX_FIXES]
+            luck = [x + share for x, share in zip(luck, shares, strict=True)]
         elif a.step == "fix" and a.result["kept"]:
             idea["fixes"].append(a.fixes[-1])
         elif a.step == "screen":
-            idea |= {"screen": a.result["passed"], "t": round(a.result["t"], 2),
+            t = a.result["t"]
+            idea |= {"screen": a.result["passed"], "t": None if t is None else round(t, 2),
                      "failed": [k for k, ok in a.result["checks"].items() if not ok]}
     return {"ideas": len(ideas), "passed_first_test": sum(bool(i["first_test"]) for i in
                                                           ideas.values()),
             "passed_screen": sum(bool(i["screen"]) for i in ideas.values()),
-            "passes_by_luck_if_all_worthless": round(luck, 2),
+            "passes_by_luck_if_all_worthless": {"seen": round(luck[0], 2),
+                                                "at_most": round(luck[1], 2)},
             "settings_scored": sum(a.step != "screen" for a in done), "by_idea": ideas}

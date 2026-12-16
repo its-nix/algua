@@ -37,7 +37,8 @@ Without its own bar, up to one worthless link in five would pass the screen, bec
 judge it.
 
 **Outcome:** the [fake-idea run](2026-12-16-funnel-fake-ideas-result.md) allows no fixes, so the link bar is 1.85
-(`LINK_BAR` in `algua/funnel/flow.py`). At most 1.2% of scrambled links pass with it.
+(`LINK_BARS` in `algua/funnel/flow.py`). In the worst cell 1.2% of scrambled links pass with it, at most 1.9% with
+95% confidence. The 8,400 links compared are in the trial ledger as one study.
 
 ## Limits
 - The scrambled ideas enter at the link's own moment with three fixed stop and target pairs. A writer has more freedom, so
