@@ -60,7 +60,7 @@ JUDGE_VERSION = "funnel-1"
 def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any]) -> dict[str, Any]:
     """Queue one idea. ``evidence`` holds ``params``, ``markets`` and ``research``."""
     _check_evidence(evidence)
-    if not idea:
+    if not isinstance(idea, str) or not idea:
         raise ValueError("an idea needs a name")
     sha = hashlib.sha256(source.encode()).hexdigest()
     inbox.mkdir(parents=True, exist_ok=True)
@@ -102,7 +102,7 @@ def _names(path: Path) -> set[str]:
     try:
         doc = json.loads(path.read_text())
         return {x for x in (doc.get("id"), doc.get("sha")) if isinstance(x, str)}
-    except (OSError, ValueError, AttributeError):
+    except Exception:  # noqa: BLE001 - whatever is wrong with it, it names nothing
         return set()
 
 
@@ -172,7 +172,9 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
                     got = _one(scorer, doc)
                 except Exception as exc:  # noqa: BLE001 - the judge's fault, reported below
                     faults.append(type(exc).__name__)  # the message could hold sealed values
-                _write(started, "\n".join(tries), 0o600)  # not a kill, whatever it was
+                    if isinstance(exc, MemoryError):  # counts as ending the judge
+                        tries.append(doc["sha"])
+                _write(started, "\n".join(tries), 0o600)  # it did not end the judge
                 if not got:
                     continue
             row = {"id": doc["id"], "sha": doc["sha"], "judge": JUDGE_VERSION,
@@ -204,6 +206,8 @@ def _mailbox(inbox: Path) -> tuple[list[dict[str, Any]], int]:
     docs, unreadable = [], 0
     for path in sorted(inbox.glob("*.json")):
         try:
+            if not path.is_file():  # a pipe would keep the judge waiting
+                raise ValueError("not a file")
             doc = json.loads(path.read_text())
             if doc.get("judge") != JUDGE_VERSION:
                 continue
@@ -213,7 +217,7 @@ def _mailbox(inbox: Path) -> tuple[list[dict[str, Any]], int]:
             if doc["sha"] != hashlib.sha256(doc["source"].encode()).hexdigest():
                 raise ValueError("altered submission")
             _check_evidence(doc.get("exam"))
-        except (OSError, ValueError, AttributeError):
+        except Exception:  # noqa: BLE001 - research can write here: no file may stop the judge
             unreadable += 1
             continue
         docs.append(doc)

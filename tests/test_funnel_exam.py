@@ -97,6 +97,22 @@ def test_an_idea_that_kills_the_judge_goes_to_the_back_of_the_queue(tmp_path, se
     assert got["error"] == got["judged"] == 3 and len(seen) == 3 * exam.MAX_KILLS
 
 
+def test_an_idea_that_keeps_running_out_of_memory_gets_an_error(tmp_path, sealed):
+    broken = "def rule(day, p):\n    raise MemoryError"
+    exam.submit(tmp_path / "inbox", "demo", broken, EVIDENCE)
+    for _ in range(exam.MAX_KILLS):
+        with pytest.raises(RuntimeError, match="MemoryError"):
+            _judge(tmp_path)
+    assert _judge(tmp_path)["error"] == 1
+
+
+def test_the_judges_panel_needs_its_own_folder(tmp_path, monkeypatch):
+    monkeypatch.delenv("ALGUA_FUNNEL_PANEL", raising=False)
+    got = CliRunner().invoke(app, ["funnel", "build-panel", "--raw-dir", str(tmp_path),
+                                   "--for-judge"])
+    assert got.exit_code != 0 and "ALGUA_FUNNEL_PANEL" in got.output
+
+
 def test_judge_faults_never_add_up_to_a_verdict(tmp_path, sealed, monkeypatch):
     exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
     with monkeypatch.context() as patch:
@@ -280,5 +296,12 @@ def test_a_bad_mailbox_file_blocks_nobody(tmp_path, sealed):
     (inbox / "1.json").write_text("[]")
     (inbox / "2.json").write_text(json.dumps(good | {"source": "altered"}))
     (inbox / "3.json").write_text(json.dumps(good | {"id": ["demo"]}))
-    got = _judge(tmp_path)
-    assert got["judged"] == 1 and got["unreadable_submissions"] == 4 and got["error"] == 0
+    (inbox / "4.json").write_text("{" + '"a":{' * 100_000)
+    huge = good | {"exam": EVIDENCE | {"research": [10**400, 1.0, 1.0]}}
+    (inbox / "5.json").write_text(json.dumps(huge))
+    (inbox / "6.json").mkdir()
+    (inbox / "7.json").write_bytes(b"\xff\xfe\x00")
+    (tmp_path / "state").mkdir()
+    (tmp_path / "state" / "approved.txt").write_text(exam.ticket(good))
+    got = _judge(tmp_path, approve=False)
+    assert got["judged"] == 1 and got["unreadable_submissions"] == 8 and got["error"] == 0
