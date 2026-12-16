@@ -122,8 +122,11 @@ class Work:
             markets = card["markets"]
             if not markets or not set(markets) <= set(TRADED) or len(set(markets)) < len(markets):
                 raise ValueError(f"markets must be among {list(TRADED)}, each once")
-            if min(float(card["stop_pct"]), float(card["target_pct"])) <= 0:
-                raise ValueError("stop_pct and target_pct must be above zero")
+            numbers = [card[k] for k in ("stop_pct", "target_pct", "expected_gain_pct",
+                                         "days_per_year")]
+            if not all(type(x) in (int, float) for x in numbers) or min(numbers[:2]) <= 0:
+                raise ValueError("stop_pct, target_pct (above zero), expected_gain_pct and "
+                                 "days_per_year must be numbers: your honest estimate, 0 if none")
             if card["regime"] not in (None, "calm", "wild"):
                 raise ValueError('regime is null, "calm" or "wild"')
             if not all(str(card[k]).strip() for k in ("signal", "entry", "exit", "who_pays")):
