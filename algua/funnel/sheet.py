@@ -8,7 +8,7 @@ filter and add columns freely.
 from collections.abc import Container, Mapping
 from typing import Any, Protocol
 
-from algua.funnel.drive import DriveError
+from algua.funnel.google import DriveError
 
 NAME, TAB = "Ideas", "ideas"
 CELL = 40_000  # Google refuses a cell above 50,000 characters

@@ -12,7 +12,7 @@ from typer.testing import CliRunner
 from algua.cli import funnel_cmd
 from algua.cli.main import app
 from algua.funnel import ask, drive, facts, jail, panel, sheet, steps, themes, work
-from algua.funnel.drive import DriveError
+from algua.funnel.google import DriveError
 from algua.funnel.ledger import Refused
 from algua.funnel.score import Scorer
 from algua.markets.specs import TRADED

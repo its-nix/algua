@@ -17,7 +17,7 @@ from typing import Any, Protocol
 
 from algua.funnel.ask import Ask, BadAnswer, NoAgent, NoModel, ask_json
 from algua.funnel.card import check_card, too_small
-from algua.funnel.drive import DriveError
+from algua.funnel.google import DriveError
 from algua.funnel.ledger import Refused
 from algua.funnel.pitches import pick, source
 from algua.funnel.progress import (
