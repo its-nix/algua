@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 SEAM = Path(__file__).resolve().parents[2] / ".opencode" / "scripts" / "run_agent.sh"
-TIMEOUT = "15m"
+TIMEOUT, KILL = "15m", 20 * 60  # the script's own limit, and ours in seconds if that one fails
 PASSING = (3, 124)  # the seam's exits that pass by themselves: a model at its limit, a timeout
 ANSWER = re.compile(r"<<<ANSWER\s*\n(.*?)\n\s*ANSWER>>>", re.S)
 
@@ -24,7 +24,7 @@ class NoModel(RuntimeError):
 
 
 class NoAgent(RuntimeError):
-    """The agent script itself fails, for every model: a person has to repair it."""
+    """No model answered, and for one the agent script itself fails: a person has to look."""
 
 
 class BadAnswer(ValueError):
@@ -42,10 +42,14 @@ def asker(models: Sequence[str], logs: Path, seam: Path = SEAM) -> Ask:
                 prompt = Path(tmp) / "question.md"
                 prompt.write_text(question + HOW)
                 log = logs / f"{re.sub('[^a-z0-9]+', '-', model.lower())}.log"
-                done = subprocess.run(
-                    [str(seam), "--mode", "funnel", "--workdir", tmp, "--prompt-file", str(prompt),
-                     "--model", model, "--timeout", TIMEOUT, "--log", str(log)],
-                    capture_output=True, text=True)
+                try:
+                    done = subprocess.run(
+                        [str(seam), "--mode", "funnel", "--workdir", tmp, "--prompt-file",
+                         str(prompt), "--model", model, "--timeout", TIMEOUT, "--log", str(log)],
+                        capture_output=True, text=True, timeout=KILL)
+                except subprocess.TimeoutExpired:
+                    codes[model] = 124
+                    continue
             if done.returncode:  # at its limit, a timeout or a crash: never the idea's fault
                 codes[model] = done.returncode
                 continue
@@ -54,7 +58,7 @@ def asker(models: Sequence[str], logs: Path, seam: Path = SEAM) -> Ask:
                 return found[-1].strip()
             raise BadAnswer(f"{model}: no answer between the marks")
         why = ", ".join(f"{model}: exit {code}" for model, code in codes.items())
-        if not set(codes.values()) & set(PASSING):
+        if not set(codes.values()) <= set(PASSING):
             raise NoAgent(f"the agent script fails ({why}); its logs are in {logs}")
         raise NoModel(f"no model can answer now ({why})")
 

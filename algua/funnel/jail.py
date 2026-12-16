@@ -64,9 +64,10 @@ class JailedFunnel:
                 return {"ok": False, "error": f"ran longer than {SECONDS} seconds"}
             raise RuntimeError(f"funnel {args[0]}: ran longer than {SECONDS} seconds") from None
         try:
-            # The idea could print too; the command's own answer is the last JSON document.
-            answer = json.loads(done.stdout[done.stdout.rindex("\n{") + 1 :]
-                                if "\n{" in done.stdout else done.stdout)
+            # The idea could print too, even without a line end. The command's own answer is the
+            # last JSON document; inside it, only the outermost keys are indented by two.
+            at = max(done.stdout.rfind("\n{") + 1, done.stdout.rfind('{\n  "'))
+            answer = json.loads(done.stdout[at:])
         except ValueError:
             raise RuntimeError(f"funnel {args[0]}: exit {done.returncode}: "
                                f"{done.stderr[-500:]}") from None

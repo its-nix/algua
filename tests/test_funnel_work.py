@@ -288,6 +288,25 @@ def test_an_idea_that_crashes_the_machine_is_put_aside(desk):
         w.run(1)
 
 
+def test_a_step_that_kills_the_whole_run_counts_too(desk):
+    class Killed(BaseException):
+        """As when the kernel or systemd ends the process: no handler of ours runs."""
+
+    class Huge(Pretend):
+        def test(self, file, link):
+            raise Killed
+
+    book = _book_with({"pitch": "too big"})
+    for n in range(work.FAULTS):
+        with pytest.raises(Killed):
+            desk(funnel=Huge(), book=book)[0].run(0)
+        assert desk(book=book)[0].ideas()[0]["faults"] == n + 1
+    w, _, _ = desk(funnel=Huge(), book=book)
+    w.run(0)  # not tried a fourth time
+    assert w.ideas()[0]["stopped"] == "machine: crashed 3 times at test"
+    assert book.rows[0]["step"] == "finished"
+
+
 def test_a_refusal_ends_the_idea_at_once_and_is_no_crash(desk):
     class Strict(Pretend):
         def test(self, file, link):
@@ -377,10 +396,15 @@ def test_models_that_never_make_a_card_stop_the_batch(desk):
 
 def test_writers_do_not_learn_that_only_the_late_years_failed(desk):
     late = {"passed": False, "checks": {"t_at_bar": True, "link_holds_later": False}}
-    idea, model, book = _one(desk, funnel=Pretend(screen=late))
-    assert idea["stopped"] == "screen: failed"
-    assert idea["screen"]["failed"] == ["link_holds_later"]  # the record keeps it
-    assert "holds later" not in book.rows[0]["result"] + str([q for _, q in model.asked])
+    both = {"passed": False, "checks": {"t_at_bar": False, "link_holds_later": False}}
+    for n, got in enumerate((late, both), 1):  # the two look the same to writers
+        w, model, book = desk(funnel=Pretend(screen=got), book=_book_with(
+            {"id": f"f000{n}", "pitch": "gold [From this link: gold then copper]"}))
+        w.run(0)
+        idea = w.ideas()[n - 1]
+        assert idea["from"] == "links" and idea["stopped"] == "screen: failed"
+        assert idea["screen"]["failed"][-1] == "link_holds_later"  # the record keeps it
+        assert "holds later" not in book.rows[0]["result"] + str([q for _, q in model.asked])
 
 
 def test_an_idea_without_a_t_still_has_its_row_and_lesson(desk):
@@ -422,6 +446,15 @@ def test_a_timeout_or_a_crash_of_the_model_is_not_an_answer(tmp_path):
     for code, kind in ((124, ask.NoModel), (3, ask.NoModel), (2, ask.NoAgent), (1, ask.NoAgent)):
         with pytest.raises(kind, match=f"exit {code}"):
             ask.asker(["x/m"], tmp_path / "logs", _seam(tmp_path, f"exit {code}"))("?")
+
+
+def test_a_broken_script_is_not_hidden_by_a_model_at_its_limit(tmp_path, monkeypatch):
+    seam = _seam(tmp_path, '[[ "$*" == *first* ]] && exit 3\nexit 2')
+    with pytest.raises(ask.NoAgent, match="exit 3.*exit 2"):
+        ask.asker(["x/first", "x/second"], tmp_path / "logs", seam)("?")
+    monkeypatch.setattr(ask, "KILL", 0.2)
+    with pytest.raises(ask.NoModel, match="exit 124"):
+        ask.asker(["x/m"], tmp_path / "logs", _seam(tmp_path, "exec sleep 5"))("?")
 
 
 def test_a_broken_agent_script_fails_the_run_and_spares_the_idea(desk):
@@ -501,6 +534,8 @@ def test_the_jail_reads_the_commands_own_answer(tmp_path, monkeypatch):
 
     assert say('noise {"a": 1}\n{"ok": true, "passed": true}').test(tmp_path, False)["passed"]
     assert say('{"ok": false, "error": "x"}', 1).check(tmp_path)["error"] == "x"
+    glued = "noise" + json.dumps({"ok": True, "checks": {"a": 1}}, indent=2)
+    assert say(glued).screen("x")["checks"] == {"a": 1}
     with pytest.raises(RuntimeError, match="no panel"):
         say('{"ok": false, "error": "no panel"}', 1).screen("x")
     with pytest.raises(Refused, match="new name"):

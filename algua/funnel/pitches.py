@@ -26,19 +26,20 @@ def pick(writer: Ask, critic: Ask, theme: str, free: list[str], *, about: str, e
     def twenty(x: Any) -> None:
         if len(x) < LEAST or not all(p["pitch"].strip() and p["who_pays"].strip() for p in x):
             raise ValueError(f"a list of {PITCHES} pitches, each with who_pays")
-        if theme == "links" and not all(1 <= int(p["link"]) <= len(free) for p in x):
+        if theme == "links" and not all(
+                type(p["link"]) is int and 1 <= p["link"] <= len(free) for p in x):
             raise ValueError(f"each pitch needs its link, 1 to {len(free)}")
 
     found = ask_json(writer, prompt("pitch", theme=about, facts=facts, lessons=lessons,
                                     pitches=earlier), twenty)[:PITCHES]
     if theme == "links":
         for p in found:
-            p["pitch"] += f" [{LINK}: {free[int(p['link']) - 1]}]"
+            p["pitch"] += f" [{LINK}: {free[p['link'] - 1]}]"
 
     def three(x: Any) -> None:
         if len(x) != PICKED or not all(type(n) is int and 1 <= n <= len(found) for n in x):
             raise ValueError(f"{PICKED} different whole numbers from 1 to {len(found)}")
-        if len({int(found[n - 1]["link"]) if theme == "links" else n for n in x}) < PICKED:
+        if len({found[n - 1]["link"] if theme == "links" else n for n in x}) < PICKED:
             raise ValueError("pick three different pitches, each from another link")
 
     numbered = "\n".join(f"{n}. {p['pitch']} (Who pays: {p['who_pays']})"

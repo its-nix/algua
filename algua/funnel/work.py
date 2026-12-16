@@ -204,8 +204,9 @@ class Work:
         if got["passed"]:
             idea["step"] = "review"  # a person or another model reads the code before the exam
         else:
-            # Writers read this. The check on the late years alone stays in the record.
-            named = [x for x in idea["screen"]["failed"] if x != "link_holds_later"]
+            # Writers read this. A link idea's failed checks stay in the record: a list without the
+            # check on the late years alone would give that check away.
+            named = [] if idea["from"] == "links" else idea["screen"]["failed"]
             self.stop(idea, f"screen: failed {', '.join(named).replace('_', ' ')}".strip())
 
     def lesson(self, idea: dict[str, Any]) -> None:
@@ -224,8 +225,31 @@ class Work:
 
     def advance(self, idea: dict[str, Any]) -> None:
         """One step of one idea. An unusable answer ends the idea, never the run. A crash ends the
-        run, and the next one tries again; after ``FAULTS`` crashes the idea is put aside."""
-        step = idea["step"]
+        run, and the next one tries again; after ``FAULTS`` crashes at a step the idea is put aside.
+        A try is counted before it starts: what kills this run too (memory, time) then counts."""
+        step, faults = idea["step"], idea.pop("faults", 0)
+        before = json.loads(json.dumps(idea))
+        if faults < FAULTS:
+            self.save(before | {"faults": faults + 1})
+            try:
+                self.attempt(step, idea)
+            except Exception as exc:
+                away = isinstance(exc, DriveError) and exc.code != "drive_http"
+                if away or isinstance(exc, NoModel | NoAgent):  # not this idea's doing
+                    self.save(before | ({"faults": faults} if faults else {}))
+                    raise
+                faults += 1
+                self.log(f"{idea['id']} {step}: crash {faults}: {type(exc).__name__}: {exc}")
+                if faults < FAULTS:
+                    raise
+        if faults >= FAULTS:
+            idea = before | {"faults": faults, "step": "done",
+                             "stopped": f"{BROKEN} crashed {FAULTS} times at {step}"}
+        self.save(idea)
+        self.show([idea])
+        self.log(f"{idea['id']} {step} -> {idea['stopped'] or idea['step']}")
+
+    def attempt(self, step: str, idea: dict[str, Any]) -> None:
         try:
             getattr(self, step)(idea)
         except BadAnswer as exc:
@@ -234,24 +258,9 @@ class Work:
                 idea["step"] = "done"
             else:
                 self.stop(idea, f"{step}: the model gave no usable answer")
-        except (NoModel, NoAgent):  # not this idea's doing
-            raise
         except Refused as exc:
             self.log(f"{idea['id']} {step}: {exc}")  # not for writers: it may quote the idea
             self.stop(idea, f"{step}: the funnel refused it")
-        except Exception as exc:
-            if isinstance(exc, DriveError) and exc.code != "drive_http":
-                raise  # Google is away or the sign-in is bad; a refused request is this idea's
-            idea = next(i for i in self.ideas() if i["id"] == idea["id"])  # as before the step
-            idea["faults"] = idea.get("faults", 0) + 1
-            self.log(f"{idea['id']} {step}: crash {idea['faults']}: {type(exc).__name__}: {exc}")
-            if idea["faults"] < FAULTS:
-                self.save(idea)
-                raise
-            idea |= {"step": "done", "stopped": f"{BROKEN} crashed {FAULTS} times at {step}"}
-        self.save(idea)
-        self.show([idea])
-        self.log(f"{idea['id']} {step} -> {idea['stopped'] or idea['step']}")
 
     def run(self, cards: int) -> dict[str, Any]:
         """Until ``cards`` ideas in all have a card and every one of them is finished."""

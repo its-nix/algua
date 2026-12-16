@@ -24,5 +24,7 @@ Nice=10
 CPUWeight=20
 IOWeight=20
 MemoryMax=4G
+# An idea that needs more is killed alone; the run counts it as a crash of that idea.
+OOMPolicy=continue
 TimeoutStartSec=6h
 ExecStart=/home/algua/Projects/algua/.venv/bin/algua funnel work --cards 50
