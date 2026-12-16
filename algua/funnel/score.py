@@ -13,6 +13,7 @@ import hashlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
+from functools import lru_cache
 from types import MappingProxyType as Fixed
 
 import numpy as np
@@ -113,8 +114,14 @@ class Scorer:
     def __init__(self, panel: Panel) -> None:
         self.panel = panel
         self.daily = {k: summarize(panel, k) for k in panel.bars}
+        # The variants of one idea share most of their days and trades.
+        self.day = lru_cache(5_000)(self._day)
+        self.replay = lru_cache(300_000)(self._replay)
 
-    def day(self, i: int, markets: Sequence[str]) -> Day:
+    def _replay(self, i: int, trade: Trade) -> Fill:
+        return replay(self.panel.bars[trade.market][i], trade)
+
+    def _day(self, i: int, markets: tuple[str, ...]) -> Day:
         bars, adr, wild, history, before = {}, {}, {}, {}, {}
         for key, d in self.daily.items():
             n = int(np.searchsorted(d.at, i))
@@ -141,6 +148,7 @@ class Scorer:
         A trade on a market that is absent today, or decided in a minute without a trade, is not
         taken, in research and in the exam alike. A market outside ``markets`` is an error.
         """
+        markets = tuple(markets)
         rows = [i for i, d in enumerate(self.panel.days) if first <= d < last]
         shape = (len(markets), len(rows))
         daily, gross, control = np.zeros(shape), np.zeros(shape), np.zeros(shape)
@@ -168,14 +176,14 @@ class Scorer:
                     continue
                 if trade.index + 1 < free[m]:
                     continue  # one position per market at a time
-                fill = replay(day.bars[m], trade)
+                fill = self.replay(i, trade)
                 free[m] = fill.over
                 fills.append((col, trade, fill))
                 daily[where[m], col] += net_r(trade, fill, restate)
                 gross[where[m], col] += gross_r(trade, fill)
                 trades[where[m], col] += fill.entry_minute is not None
                 control[where[m], col] += self._random(trade, day.adr[m], *peers[m][i], restate)
-        return Score(tuple(markets), tuple(self.panel.days[i] for i in rows), daily, gross, control,
+        return Score(markets, tuple(self.panel.days[i] for i in rows), daily, gross, control,
                      trades, wild, tuple(fills))
 
     def _peers(self, market: str, rows: list[int]) -> dict[int, tuple[int, float]]:
@@ -200,7 +208,7 @@ class Scorer:
             trade, stop=resize(trade.stop), target=resize(trade.target),
             trail=None if trade.trail is None else resize(trade.trail),
             breakeven=None if trade.breakeven is None else resize(trade.breakeven))
-        return net_r(there, replay(bars, there), restate)
+        return net_r(there, self.replay(peer, there), restate)
 
 
 def _ask(rule: Rule, day: Day, params: dict[str, int]) -> list[Trade]:

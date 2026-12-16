@@ -10,12 +10,13 @@ import json
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from algua.funnel.engine import Trade, gross_r, net_r, replay
+from algua.funnel.engine import Trade, gross_r, net_r
 from algua.funnel.fixes import NAMES, refine
 from algua.funnel.panel import Panel, index
 from algua.funnel.score import Day, Rule, Score, Scorer
@@ -37,6 +38,15 @@ DAY, WHOLE = (index(8, 30), index(14)), (0, index(14))
 SIGNAL = ("threshold", 1)
 ROUNDS = 3
 SEALED_SESSIONS = 500
+
+
+@lru_cache(10_000)
+def _coins(seed: int, day: int, hours: tuple[int, int]) -> tuple[int, list[float], list[int]]:
+    """One day's side, and each market's signal strength and minute."""
+    rng = np.random.default_rng([SEED, seed, day])
+    side = 1 if rng.random() < 0.5 else -1
+    return (side, rng.exponential(100.0, len(TRADED)).tolist(),
+            rng.integers(*hours, len(TRADED)).tolist())
 
 
 @dataclass(frozen=True)
@@ -68,16 +78,13 @@ class Fake:
                 "threshold": max(round(-100 * float(np.log(self.often))), 10)}
 
     def rule(self, day: Day, params: dict[str, int]) -> list[Trade]:
-        rng = np.random.default_rng([SEED, self.seed, day.date.toordinal()])
-        side = 1 if rng.random() < 0.5 else -1
-        strength = rng.exponential(100.0, len(TRADED))
-        minutes = rng.integers(*self.hours, len(TRADED))
+        side, strength, minutes = _coins(self.seed, day.date.toordinal(), self.hours)
         out = []
         for k, m in enumerate(TRADED):
             if m in day.markets and strength[k] >= params["threshold"]:
                 stop, target = (max(round(day.adr[m] * params[x] / 100), 1)
                                 for x in ("stop", "target"))
-                at = int(minutes[k]) if self.minute is None else self.minute
+                at = minutes[k] if self.minute is None else self.minute
                 out.append(Trade(at, side, stop, target, m))
         return out
 
@@ -87,10 +94,9 @@ def worthless(scorer: Scorer, got: Score, edge: float = 0.0) -> Score:
     daily, gross = np.zeros_like(got.daily), np.zeros_like(got.gross)
     row = {d: i for i, d in enumerate(scorer.panel.days)}
     for col, trade, fill in got.fills:
-        bars = scorer.panel.bars[trade.market][row[got.days[col]]]
         other = replace(trade, side=-trade.side)
         mine = gross_r(trade, fill)
-        fair = (mine - gross_r(other, replay(bars, other))) / 2
+        fair = (mine - gross_r(other, scorer.replay(row[got.days[col]], other))) / 2
         if fill.entry_minute is not None:
             fair += edge
         k = got.markets.index(trade.market)
