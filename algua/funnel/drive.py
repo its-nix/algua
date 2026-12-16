@@ -30,30 +30,9 @@ _RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 _ATTEMPTS = 6
 _BACKOFF = 2.0
 _TIMEOUT_S = 30
+_NETWORK = (urllib.error.URLError, TimeoutError, ConnectionError)
 
 _log = get_logger("algua.drive")
-
-
-class RetriesExhausted(Exception):
-    """Every attempt failed with a retryable exception."""
-
-
-def call_with_backoff[T](send: Callable[[], T], *, attempts: int, backoff_base: float,
-                         retryable_exceptions: tuple[type[BaseException], ...],
-                         retry_result: Callable[[T], bool], sleep: Callable[[float], None]) -> T:
-    """Call ``send`` up to ``attempts`` times. A retryable result of the last one is returned."""
-    last: BaseException | None = None
-    for attempt in range(attempts):
-        try:
-            result = send()
-        except retryable_exceptions as exc:
-            last = exc
-        else:
-            if not retry_result(result) or attempt == attempts - 1:
-                return result
-        if attempt < attempts - 1:
-            sleep(backoff_base * 2**attempt)
-    raise RetriesExhausted from last
 
 
 class DriveError(RuntimeError):
@@ -128,13 +107,7 @@ class DriveClient:
             return self._transport(
                 "POST", _TOKEN_URL, {"Content-Type": "application/x-www-form-urlencoded"}, form)
 
-        try:
-            status, raw = call_with_backoff(
-                send, attempts=_ATTEMPTS, backoff_base=_BACKOFF,
-                retryable_exceptions=(urllib.error.URLError, TimeoutError, ConnectionError),
-                retry_result=lambda r: r[0] in _RETRY_STATUS, sleep=self._sleep)
-        except RetriesExhausted as exc:
-            raise DriveError("drive_unavailable", "token endpoint unreachable") from exc
+        status, raw = self._retry(send, _RETRY_STATUS, _NETWORK, "token endpoint")
         if status in _RETRY_STATUS:
             raise DriveError("drive_unavailable", f"token endpoint HTTP {status} after retries")
         if status != 200:
@@ -147,6 +120,21 @@ class DriveClient:
         self._token_expiry = time.time() + float(payload.get("expires_in", 3600))
         return self._token
 
+    def _retry(self, send: Callable[[], tuple[int, bytes]], statuses: frozenset[int],
+               errors: tuple[type[OSError], ...], op: str) -> tuple[int, bytes]:
+        """``send`` again, with growing pauses, after one of ``statuses`` or ``errors``."""
+        for attempt in range(_ATTEMPTS):
+            last = attempt == _ATTEMPTS - 1
+            try:
+                status, raw = send()
+                if status not in statuses or last:
+                    return status, raw
+            except _NETWORK as exc:
+                if last or not isinstance(exc, errors):
+                    raise DriveError("drive_unavailable", f"{op}: network failure") from exc
+            self._sleep(_BACKOFF * 2**attempt)
+        raise AssertionError("unreachable")
+
     # --- transport --------------------------------------------------------------------------
     def _call(self, method: str, url: str, *, op: str, file: str = "", tab: str = "",
               rows: int = 0, body: Any = None, idempotent: bool = True,
@@ -158,8 +146,6 @@ class DriveClient:
         if raw_body is not None:
             kind, data = raw_body
         retry_status = _RETRY_STATUS if idempotent else frozenset({429})
-        retry_exc: tuple[type[BaseException], ...] = (
-            (urllib.error.URLError, TimeoutError, ConnectionError) if idempotent else ())
 
         def send_once() -> tuple[int, bytes]:
             headers = {"Authorization": f"Bearer {self._access_token()}",
@@ -184,13 +170,7 @@ class DriveClient:
                     raise DriveError("drive_auth", f"{op}: unauthorized")
             return status, raw
 
-        try:
-            status, raw = call_with_backoff(
-                send, attempts=_ATTEMPTS, backoff_base=_BACKOFF,
-                retryable_exceptions=retry_exc,
-                retry_result=lambda r: r[0] in retry_status, sleep=self._sleep)
-        except (RetriesExhausted, urllib.error.URLError, TimeoutError, ConnectionError) as exc:
-            raise DriveError("drive_unavailable", f"{op}: network failure") from exc
+        status, raw = self._retry(send, retry_status, _NETWORK if idempotent else (), op)
         if status in _RETRY_STATUS:
             raise DriveError("drive_unavailable", f"{op}: HTTP {status} after retries")
         if not 200 <= status < 300:
