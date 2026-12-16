@@ -157,17 +157,24 @@ class Flow:
                                     {"net_r": float(out[-1].total().sum())}))
             return out
 
+        kept_back: dict[str, Any] = {}  # in the ledger, not in the answer
         try:
             result = _plain(steps.screen(self._score(idea, kept), around, regime))
-            daily = self._score(idea, kept, window=steps.RESEARCH).total()
         except IdeaFault as exc:
-            result = {"passed": False, "t": None, "checks": {"runs": False},
-                      "error": str(exc)[:300]}
-            self._add(idea, "screen", kept, result, near)
-            return result
-        research = [len(daily), float(daily.sum()), float((daily**2).sum())]
-        self._add(idea, "screen", kept, result | {"research": research}, near)
+            result = {"passed": False, "t": None, "checks": {"runs": False}}
+            kept_back["error"] = str(exc)[:300]
+        else:
+            kept_back["research"] = self._research(idea, kept)
+        self._add(idea, "screen", kept, result | kept_back, near)
         return result
+
+    def _research(self, idea: Idea, fixes: Sequence[str]) -> list[float] | None:
+        """The exam's evidence. It adds the year after training, which never decides the screen."""
+        try:
+            daily = self._score(idea, fixes, window=steps.RESEARCH).total()
+        except IdeaFault:
+            return None
+        return [len(daily), float(daily.sum()), float((daily**2).sum())]
 
     def submit(self, name: str, inbox: Path) -> dict[str, Any]:
         """Step 7: the refined idea to the judge's mailbox, with its evidence from the ledger."""
@@ -175,6 +182,9 @@ class Flow:
         if not done or not done[0].result["passed"]:
             raise ValueError(f"{name}: has not passed the screen")
         idea, last = self._idea(name), done[0]
+        if last.result["research"] is None:
+            raise ValueError(f"{name}: no evidence for the exam, its rule breaks after the "
+                             "training years; a repaired idea needs a new name")
         return exam.submit(inbox, name, idea.refined_source(last.fixes), {
             "params": idea.params, "markets": list(idea.markets),
             "research": last.result["research"]})
