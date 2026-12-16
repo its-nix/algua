@@ -35,14 +35,20 @@ def scorer():
 def run(scorer, tmp_path, monkeypatch):
     """A flow in which every decision is yes unless a test says otherwise."""
     monkeypatch.setattr(steps, "first_test", lambda s: {"passed": True})
-    monkeypatch.setattr(steps, "judge_fix", lambda a, b: steps.FixResult(True, True, 1.0))
+    monkeypatch.setattr(steps, "judge_fix",
+                        lambda a, b, link: steps.FixResult(True, not link, 1.0))
 
-    def screen(score, around, regime):
+    seen = []
+
+    def screen(score, around, regime, link_bar):
         around()
+        seen.append(link_bar)
         return {"passed": True, "t": 3.0, "checks": {"t_at_bar": True}}
 
     monkeypatch.setattr(steps, "screen", screen)
-    return flow.Flow(scorer, Ledger(tmp_path / "funnel" / "ledger.db"))
+    out = flow.Flow(scorer, Ledger(tmp_path / "funnel" / "ledger.db"))
+    out.link_bars = seen
+    return out
 
 
 def test_an_idea_goes_through_every_step_once(run, scorer, tmp_path):
@@ -69,6 +75,20 @@ def test_an_idea_goes_through_every_step_once(run, scorer, tmp_path):
         t.stop for _, t, _ in got.fills} == {45}
 
 
+def test_a_link_idea_keeps_the_late_years_shut_until_the_screen(run, monkeypatch):
+    monkeypatch.setattr(flow, "LINK_BAR", None)
+    with pytest.raises(ValueError, match="no link bar"):
+        run.test("from_link", IDEA, link=True)
+    monkeypatch.setattr(flow, "LINK_BAR", 2.0)
+    run.test("from_link", IDEA, link=True)
+    got = run.fix("from_link", "only_open")  # ``judge_fix`` was told, and the refiner is not
+    assert got["helps_late"] is None and not got["kept"]
+    run.screen("from_link")
+    run.test("not_from_link", IDEA + "# other")
+    run.screen("not_from_link")
+    assert run.link_bars == [2.0, None]
+
+
 def test_every_setting_counts_and_nothing_is_rewritten(run, tmp_path):
     run.test("gold_gap", IDEA)
     run.fix("gold_gap", "only_open")
@@ -90,7 +110,7 @@ def test_every_setting_counts_and_nothing_is_rewritten(run, tmp_path):
 
 def test_three_tries_and_a_refused_one_counts(run, monkeypatch):
     run.test("gold_gap", IDEA)
-    monkeypatch.setattr(steps, "judge_fix", lambda a, b: steps.FixResult(False, True, 0.5))
+    monkeypatch.setattr(steps, "judge_fix", lambda a, b, link: steps.FixResult(False, True, 0.5))
     got = run.fix("gold_gap", "only_calm")
     assert got["kept"] is False and got["helps_late"] is None  # nothing about the late years
     with pytest.raises(ValueError, match="was tried"):

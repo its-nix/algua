@@ -133,6 +133,19 @@ def test_screen_needs_the_bar_and_every_check():
     assert got["checks"]["no_single_quarter"] is False
 
 
+def test_a_link_idea_is_refined_on_early_years_and_proven_on_late_ones():
+    worse_late = np.concatenate([_noise(0.1, 2400), _noise(-0.1, 2400, seed=2)])
+    flat = _score(_noise(0.0))
+    assert not steps.judge_fix(flat, _score(worse_late)).kept
+    assert steps.judge_fix(flat, _score(worse_late), link=True).kept
+    good = _score(_noise(0.1))
+    late = steps.t_stat(good.total()[steps.inside(good, steps.LATE)])
+    for bar, ok in ((late - 0.1, True), (late + 0.1, False)):
+        got = steps.screen(good, lambda: [], link_bar=bar)
+        assert got["checks"]["link_holds_later"] == ok and got["late_t"] == late
+    assert "late_t" not in steps.screen(good, lambda: [])
+
+
 def test_screen_wants_calm_and_wild_unless_the_idea_names_one():
     n = 4800
     wild = np.arange(n) % 2 == 0

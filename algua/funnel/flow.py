@@ -22,6 +22,7 @@ from algua.markets.specs import TRADED
 
 VERSION = "funnel-1"  # engine, fixes and steps; a change that moves results needs a new one
 MAX_FIXES = 3
+LINK_BAR: float | None = None  # t of a link idea on 2019 to 2023; not set before its own run
 INVENTED = 320  # sessions of invented prices for ``check``
 
 
@@ -89,8 +90,11 @@ class Flow:
         tried = [a for a in done if a.step == "fix"]
         return self._idea(name), [a.fixes[-1] for a in tried if a.result["kept"]], tried
 
-    def test(self, name: str, source: str) -> dict[str, Any]:
-        """Step 4. Freezes the code, whatever the outcome. Asked again, it gives the same answer."""
+    def test(self, name: str, source: str, link: bool = False) -> dict[str, Any]:
+        """Step 4. Freezes the code, whatever the outcome. Asked again, it gives the same answer.
+        ``link``: the idea came from the link search, which saw these same years."""
+        if link and LINK_BAR is None:
+            raise ValueError("no link bar yet: run the scrambled links first")
         idea = Idea.load(name, source)
         self.ledger.freeze(name, source)
         if done := self.ledger.attempts(name, ("test",)):
@@ -99,8 +103,13 @@ class Flow:
             result = steps.first_test(self._score(idea, []))
         except IdeaFault as exc:
             result = {"passed": False, "error": str(exc)[:300]}
+        if link:
+            result["link"] = True
         self._add(idea, "test", [], result)
         return result
+
+    def _link(self, name: str) -> bool:
+        return bool(self.ledger.attempts(name, ("test",))[0].result.get("link"))
 
     def losses(self, name: str) -> dict[str, Any]:
         """Step 5's report on the early years, with the kept fixes on, and the fixes left to try."""
@@ -117,9 +126,10 @@ class Flow:
             raise ValueError(f"{name}: all {MAX_FIXES} tries are used")
         if fix in {a.fixes[-1] for a in tried}:
             raise ValueError(f"{name}: {fix} was tried")
-        got = steps.judge_fix(self._score(idea, kept), self._score(idea, [*kept, fix]))
+        link = self._link(name)
+        got = steps.judge_fix(self._score(idea, kept), self._score(idea, [*kept, fix]), link)
         seen = {"kept": got.kept, "early_t": got.early_t, "helps_early": got.early,
-                "helps_late": got.late if got.early else None}
+                "helps_late": got.late if got.early and not link else None}
         self._add(idea, "fix", [*kept, fix], seen)
         return seen | {"tries_left": MAX_FIXES - len(tried) - 1}
 
@@ -141,7 +151,8 @@ class Flow:
                         for params, got in zip(grid, out, strict=True))
             return out
 
-        result = steps.screen(self._score(idea, kept), around, regime)
+        result = steps.screen(self._score(idea, kept), around, regime,
+                              link_bar=LINK_BAR if self._link(name) else None)
         daily = self._score(idea, kept, window=steps.RESEARCH).total()
         research = [len(daily), float(daily.sum()), float((daily**2).sum())]
         self._add(idea, "screen", kept, result | {"research": research}, near)

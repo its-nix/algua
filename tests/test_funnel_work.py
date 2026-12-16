@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from algua.funnel import ask, jail, sheet, work
+from algua.funnel import ask, jail, sheet, themes, work
 
 CARD = {"name": "gold_gap", "markets": ["GC"], "who_pays": "hedgers", "signal": "a gap",
         "entry": "08:00, against it", "exit": "stop, target, close", "stop_pct": 20,
@@ -90,10 +90,10 @@ class Pretend:
 
 @pytest.fixture
 def desk(tmp_path):
-    def make(model=None, funnel=None, book=None, tried=()):
+    def make(model=None, funnel=None, book=None, tried=(), themes=None):
         model, book = model or Model(), book or Book()
         return work.Work(tmp_path, model, model, funnel or Pretend(), sheet.Sheet(book), FACTS,
-                         tried), model, book
+                         tried, themes), model, book
     return make
 
 
@@ -118,8 +118,24 @@ def test_a_batch_runs_to_the_number_of_cards_and_fills_the_sheet(desk, tmp_path)
     assert "Signal: a gap" in book.files[0][1] and "PARAMS = {}" in book.files[0][1]
     second = [q for k, q in model.asked if k == "pitch"][1]
     assert "Gaps in gold keep going." in second and "- idea 4" in second
-    assert work.THEMES["failures"][:20] in second
+    assert themes.THEMES["failures"][:20] in second
     assert w.run(4)["ideas"] == 6  # nothing left to do
+
+
+def test_themes_take_turns_and_links_are_used_once(desk):
+    texts = iter(["A paper", None, None])
+    mine = themes.Themes(["link A", "link B", "link C"], lambda: next(texts))
+    pitches = [{"pitch": f"idea {n}", "who_pays": "x", "link": n % 3 + 1} for n in range(20)]
+    funnel = Pretend()
+    w, model, _ = desk(model=Model(pitch=json.dumps(pitches)), funnel=funnel, themes=mine)
+    w.run(7)
+    assert [i["from"] for i in w.ideas()] == ["links"] * 3 + ["reading"] * 3 + ["forced"] * 3
+    assert w.ideas()[0]["pitch"] == "idea 1 [From this link: link B]"
+    assert [c[2] for c in funnel.calls if c[0] == "test"] == [True] * 3 + [False] * 6
+    asked = [q for k, q in model.asked if k == "pitch"]
+    assert "2. link B" in asked[0] and "A paper" in asked[1]
+    used = [{"pitch": f"x [From this link: {x}]", "from": "forced"} for x in mine.links]
+    assert mine.next(used)[0] == "failures"  # every link used, nothing to read
 
 
 def test_an_owner_row_enters_at_the_case_and_is_taken_once(desk):
@@ -226,9 +242,9 @@ def test_an_answer_without_marks_is_refused(tmp_path):
 
 
 def test_every_prompt_takes_its_values():
-    for path in work.PROMPTS.glob("*.md"):
+    for path in themes.PROMPTS.glob("*.md"):
         names = set(re.findall(r"\$(\w+)", path.read_text()))
-        assert "$" not in work.prompt(path.stem, **dict.fromkeys(names, "x"))
+        assert "$" not in themes.prompt(path.stem, **dict.fromkeys(names, "x"))
 
 
 # --- the jail -----------------------------------------------------------------------------------
@@ -253,7 +269,7 @@ def test_the_jail_reads_the_commands_own_answer(tmp_path, monkeypatch):
             "/bin/sh", "-c", f"printf '%s' '{text}'; exit {code}"])
         return jail.JailedFunnel(tmp_path, tmp_path / "l", tmp_path)
 
-    assert say('noise {"a": 1}\n{"ok": true, "passed": true}').test(tmp_path)["passed"]
+    assert say('noise {"a": 1}\n{"ok": true, "passed": true}').test(tmp_path, False)["passed"]
     assert say('{"ok": false, "error": "x"}', 1).check(tmp_path)["error"] == "x"
     with pytest.raises(RuntimeError, match="no panel"):
         say('{"ok": false, "error": "no panel"}', 1).screen("x")

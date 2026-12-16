@@ -7,12 +7,12 @@ zero after costs whatever fix is applied. Its refiner always takes the best-look
 """
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 
@@ -60,6 +60,7 @@ class Fake:
     hours: tuple[int, int]
     minute: int | None  # None: any minute of ``hours``
     edge: float = 0.0
+    link: bool = False
 
     @classmethod
     def draw(cls, seed: int, often: float, group: bool, edge: float = 0.0) -> "Fake":
@@ -105,7 +106,25 @@ def worthless(scorer: Scorer, got: Score, edge: float = 0.0) -> Score:
     return replace(got, daily=daily, gross=gross)
 
 
-def run(scorer: Scorer, fake: Fake, menu: Sequence[str] = NAMES) -> dict[str, Any]:
+class Worthless(Protocol):
+    """What ``run`` needs of an idea: ``Fake`` here, ``Scrambled`` in ``scrambled``."""
+
+    @property
+    def seed(self) -> int: ...
+    @property
+    def often(self) -> float: ...
+    @property
+    def markets(self) -> tuple[str, ...]: ...
+    @property
+    def edge(self) -> float: ...
+    @property
+    def link(self) -> bool: ...
+    @property
+    def params(self) -> dict[str, int]: ...
+    def rule(self, day: Day, params: dict[str, int]) -> list[Trade]: ...
+
+
+def run(scorer: Scorer, fake: Worthless, menu: Sequence[str] = NAMES) -> dict[str, Any]:
     """One fake idea through steps 4 to 6, screened after every number of refinement rounds."""
 
     def score(rule: Rule, params: dict[str, int]) -> Score:
@@ -114,9 +133,12 @@ def run(scorer: Scorer, fake: Fake, menu: Sequence[str] = NAMES) -> dict[str, An
     def screened(fixes: list[str], got: Score) -> dict[str, Any]:
         regime = next((f[5:] for f in fixes if f in ("only_calm", "only_wild")), None)
         rule = refine(fake.rule, fixes, SIGNAL)
-        result = screen(got, lambda: [score(rule, p) for p in nearby(fake.params)], regime)
-        return {"t": round(result["t"], 3), "passed": result["passed"],
-                "failed": [k for k, ok in result["checks"].items() if not ok]}
+        # A link passes a bar of minus infinity here: the bar is chosen later, from ``late_t``.
+        result = screen(got, lambda: [score(rule, p) for p in nearby(fake.params)], regime,
+                        link_bar=float("-inf") if fake.link else None)
+        out = {"t": round(result["t"], 3), "passed": result["passed"],
+               "failed": [k for k, ok in result["checks"].items() if not ok]}
+        return out | ({"late_t": round(result["late_t"], 3)} if "late_t" in result else {})
 
     now = score(fake.rule, fake.params)
     first = first_test(now)
@@ -131,7 +153,7 @@ def run(scorer: Scorer, fake: Fake, menu: Sequence[str] = NAMES) -> dict[str, An
     for _ in range(ROUNDS):
         options = {f: score(refine(fake.rule, [*kept, f], SIGNAL), fake.params)
                    for f in menu if f not in kept and f not in refused}
-        tried = {f: judge_fix(now, s) for f, s in options.items()}
+        tried = {f: judge_fix(now, s, fake.link) for f, s in options.items()}
         good = [f for f, r in tried.items() if r.early]
         if good:
             best = max(good, key=lambda f: tried[f].early_t)
@@ -141,7 +163,7 @@ def run(scorer: Scorer, fake: Fake, menu: Sequence[str] = NAMES) -> dict[str, An
             else:
                 refused.add(best)
         out["screens"].append(screened(kept, now))
-    if out["screens"][-1]["passed"]:
+    if out["screens"][-1]["passed"] and isinstance(fake, Fake):
         out["exam"] = _exam(scorer, fake, kept)
     return out
 
@@ -183,14 +205,16 @@ def _work(fake: Fake) -> dict[str, Any]:
     return run(_scorer, fake)
 
 
-def run_all(panel: Path, out: Path, fakes: Sequence[Fake], jobs: int) -> list[dict[str, Any]]:
+def run_all(panel: Path, out: Path, fakes: Sequence[Any], jobs: int,
+            work: Callable[[Any], dict[str, Any]] = _work,
+            start: Callable[[Path], None] = _open) -> list[dict[str, Any]]:
     """Run ``fakes`` in ``jobs`` processes, one line per idea in ``out``; a rerun goes on there."""
     rows = [json.loads(x) for x in out.read_text().splitlines()] if out.exists() else []
     done = {r["seed"] for r in rows}
     todo = [f for f in fakes if f.seed not in done]
-    with ProcessPoolExecutor(jobs, initializer=_open, initargs=(panel,)) as pool, \
+    with ProcessPoolExecutor(jobs, initializer=start, initargs=(panel,)) as pool, \
             out.open("a") as fh:
-        for row in pool.map(_work, todo):
+        for row in pool.map(work, todo):
             fh.write(json.dumps(row) + "\n")
             fh.flush()
             rows.append(row)

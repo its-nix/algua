@@ -13,53 +13,38 @@ import re
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
-from string import Template
 from typing import Any, Protocol
 
 from algua.funnel.ask import Ask, BadAnswer, ask_json
 from algua.funnel.sheet import Sheet, card_text, sheet_row
+from algua.funnel.themes import PICKED, Themes, prompt
 from algua.markets.specs import TRADED
 from algua.primitives.atomic_io import write_text_atomic
 
-PROMPTS = Path(__file__).with_name("prompts")
-PITCHES, PICKED = 20, 3
+PITCHES = 20
 COSTS, DAYS = 3.0, 20  # the case: gain against cost, and trading days a year
 CODE_TRIES = 3
 DEFECTS = ("peeks", "no_data", "repeat", "not_tradable", "contradiction")
 LESSONS = 60  # the latest lessons shown to writers
-THEMES = {
-    "forced": "Who is forced to trade? Think of hedgers, index and fund rules, margin calls, "
-              "deliveries, auctions, options dealers, central banks, tax and month-end dates, and "
-              "people whose working hours end.",
-    "failures": "Our own failures. Read the lessons below: what would make the opposite trade "
-                "work, or the same cause at another hour, in another market, or on a larger move?",
-    "other_fields": "Other fields. Take a mechanism from biology, traffic, insurance, epidemics, "
-                    "queues, sport, weather or engineering, and find it in these markets.",
-}
 
 
 class Funnel(Protocol):
     """The funnel's commands on one idea (``algua funnel ...``), as dictionaries."""
 
     def check(self, file: Path) -> dict[str, Any]: ...
-    def test(self, file: Path) -> dict[str, Any]: ...
+    def test(self, file: Path, link: bool) -> dict[str, Any]: ...
     def losses(self, name: str) -> dict[str, Any]: ...
     def fix(self, name: str, fix: str) -> dict[str, Any]: ...
     def screen(self, name: str) -> dict[str, Any]: ...
 
 
-def prompt(name: str, **values: Any) -> str:
-    text = {k: v if isinstance(v, str) else json.dumps(v, indent=1) for k, v in values.items()}
-    return Template((PROMPTS / f"{name}.md").read_text()).substitute(text)
-
-
 class Work:
     def __init__(self, home: Path, writer: Ask, critic: Ask, funnel: Funnel, sheet: Sheet,
-                 facts: dict[str, Any], tried: Iterable[str] = (),
+                 facts: dict[str, Any], tried: Iterable[str] = (), themes: Themes | None = None,
                  log: Callable[[str], None] = lambda _: None) -> None:
         self.home, self.writer, self.critic, self.funnel = home, writer, critic, funnel
         self.sheet, self.facts, self.log = sheet, facts, log
-        self.old_names = sorted(tried)
+        self.old_names, self.themes = sorted(tried), themes or Themes()
         (home / "ideas").mkdir(parents=True, exist_ok=True)
 
     # --- the record ---------------------------------------------------------------------------
@@ -101,16 +86,21 @@ class Work:
 
     def pitch(self) -> None:
         made = [i for i in self.ideas() if i["from"] != "owner"]
-        theme = list(THEMES)[len(made) // PICKED % len(THEMES)]
         earlier = _lines(i["pitch"] for i in self.ideas())
+        theme, text, free = self.themes.next(made)
 
         def twenty(x: Any) -> None:
             if len(x) < PICKED or not all(p["pitch"].strip() and p["who_pays"].strip() for p in x):
                 raise ValueError(f"a list of {PITCHES} pitches, each with who_pays")
+            if theme == "links" and not all(1 <= int(p["link"]) <= len(free) for p in x):
+                raise ValueError(f"each pitch needs its link, 1 to {len(free)}")
 
         found = ask_json(self.writer, prompt(
-            "pitch", theme=THEMES[theme], facts=self.facts, lessons=self.lessons(),
+            "pitch", theme=text, facts=self.facts, lessons=self.lessons(),
             pitches=earlier), twenty)[:PITCHES]
+        if theme == "links":
+            for p in found:
+                p["pitch"] += f" [From this link: {free[int(p['link']) - 1]}]"
 
         def three(x: Any) -> None:
             if len(set(x)) != PICKED or not all(1 <= int(n) <= len(found) for n in x):
@@ -199,7 +189,7 @@ class Work:
 
     def test(self, idea: dict[str, Any]) -> None:
         source = self.file(idea).read_text()
-        idea["first_test"] = got = self.funnel.test(self.file(idea))
+        idea["first_test"] = got = self.funnel.test(self.file(idea), idea["from"] == "links")
         if "link" not in idea:
             idea["link"] = self.sheet.client.add_file(
                 f"{idea['id']} {idea['card']['name']}.txt", f"{card_text(idea)}\n\n{source}")

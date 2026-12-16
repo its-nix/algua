@@ -55,6 +55,27 @@ def build_panel(
     emit(ok(about))
 
 
+def _found_links(home: Path) -> list[str]:
+    path = home / "links.json"
+    return [x["text"] for x in json.loads(path.read_text())["links"]] if path.exists() else []
+
+
+def _next_reading(home: Path) -> str | None:
+    """The next unread paper; fetched from arXiv when none is waiting. None when that fails."""
+    from algua.futures import idea_sources
+
+    base = home / "reading"
+    doc = idea_sources.take(base, "funnel")
+    if doc is None:
+        try:
+            idea_sources.fetch_arxiv(base, idea_sources.load_sources(
+                Path(__file__).resolve().parents[2] / "deploy" / "futures" / "sources.yaml"))
+        except (OSError, ValueError, SyntaxError) as exc:  # SyntaxError: broken XML
+            typer.echo(f"no reading: {type(exc).__name__}", err=True)
+        doc = idea_sources.take(base, "funnel")
+    return None if doc is None else f"{doc['title']}\n{doc['url']}\n\n{doc['text']}"
+
+
 @funnel_app.command("work")
 @json_errors
 def work(cards: int = typer.Option(..., help="Stop when this many ideas in all have a card.")
@@ -62,7 +83,8 @@ def work(cards: int = typer.Option(..., help="Stop when this many ideas in all h
     """Steps 1 to 6 for a batch of ideas, with the Ideas sheet (server only).
 
     Needs ALGUA_FUNNEL_WRITER and ALGUA_FUNNEL_CRITIC (models, first that answers) and the Drive
-    settings. ``tried.txt`` in the work folder may hold names of older ideas, one per line.
+    settings. The work folder may hold ``tried.txt``, names of older ideas, one per line, and
+    ``links.json`` from ``funnel links``.
     """
     from algua.funnel.ask import asker
     from algua.funnel.drive import DriveClient
@@ -72,6 +94,7 @@ def work(cards: int = typer.Option(..., help="Stop when this many ideas in all h
     from algua.funnel.panel import Panel
     from algua.funnel.score import Scorer
     from algua.funnel.sheet import Sheet
+    from algua.funnel.themes import Themes
     from algua.funnel.work import Work
 
     writer, critic = models("ALGUA_FUNNEL_WRITER"), models("ALGUA_FUNNEL_CRITIC")
@@ -86,6 +109,7 @@ def work(cards: int = typer.Option(..., help="Stop when this many ideas in all h
     got = Work(home, asker(writer, home / "logs"), asker(critic, home / "logs"),
                JailedFunnel(_panel(), ledger_path(), home), Sheet(DriveClient.from_env()),
                json.loads(known.read_text()), tried.read_text().split() if tried.exists() else (),
+               Themes(_found_links(home), lambda: _next_reading(home)),
                lambda line: typer.echo(line, err=True)).run(cards)
     emit(ok(got))
 
@@ -104,10 +128,12 @@ def check(file: Path) -> None:
 
 @funnel_app.command("test")
 @json_errors
-def first_test(file: Path = typer.Argument(..., help="The idea; its file name is its name.")
-               ) -> None:
+def first_test(
+    file: Path = typer.Argument(..., help="The idea; its file name is its name."),
+    link: bool = typer.Option(False, help="The idea came from the link search."),
+) -> None:
     """Step 4: freeze the idea's code and test it on 2010 to 2018, before costs."""
-    emit(ok(_flow().test(file.stem, file.read_text())))
+    emit(ok(_flow().test(file.stem, file.read_text(), link)))
 
 
 @funnel_app.command("losses")
@@ -161,6 +187,35 @@ def fakes(
     from algua.funnel import fakes as f
 
     emit(ok({"cells": f.table(f.run_all(_panel(), out, f.cells(ideas, power), jobs))}))
+
+
+@funnel_app.command("links")
+@json_errors
+def links(out: Path = typer.Option(..., help="Where the found links go, for ``work``.")) -> None:
+    """Search 2010 to 2018 for unexpected links, next to what luck gives (preregistered)."""
+    from algua.funnel import links as search
+    from algua.funnel.fakes import SEED
+    from algua.funnel.panel import Panel
+    from algua.funnel.score import Scorer
+    from algua.funnel.scrambled import SCRAMBLES
+
+    got = search.search(search.measure(Scorer(Panel.load(_panel()))), SCRAMBLES, SEED)
+    out.write_text(json.dumps(got, indent=1))
+    emit(ok({k: v for k, v in got.items() if k != "links"}))
+
+
+@funnel_app.command("fake-links")
+@json_errors
+def fake_links(
+    out: Path = typer.Option(..., help="One line per idea; a rerun goes on where it stopped."),
+    rounds: int = typer.Option(3, help="Fixes allowed, as the fake-idea run set them."),
+    jobs: int = typer.Option(4, help="Processes."),
+) -> None:
+    """Links of scrambled data through the funnel: sets the 2019 to 2023 bar (preregistered)."""
+    from algua.funnel import scrambled
+
+    rows = scrambled.run_links(_panel(), out, scrambled.link_draws(), jobs)
+    emit(ok(scrambled.link_bar(rows, rounds)))
 
 
 @funnel_app.command("judge")
