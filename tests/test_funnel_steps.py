@@ -1,0 +1,204 @@
+"""The fix menu, the funnel's decisions and the fake ideas, on invented data."""
+
+from dataclasses import replace
+from datetime import date, timedelta
+
+import numpy as np
+import pytest
+
+from algua.funnel import fakes, fixes, steps
+from algua.funnel import panel as p
+from algua.funnel import score as s
+from algua.funnel.engine import Trade
+
+ALL = (date(2015, 1, 1), date(2016, 1, 1))
+
+
+@pytest.fixture(scope="module")
+def scorer():
+    return s.Scorer(p.synthetic(120))
+
+
+def _rule(day, params):
+    size = params["stop"]
+    return [Trade(p.index(h), 1, size, size, m) for m in day.markets for h in (18, 8, 11, 14)]
+
+
+def _trades(scorer, *names, signal=None, params=None):
+    rule = fixes.refine(_rule, names, signal)
+    return rule(scorer.day(60, ("GC", "HG")), params or {"stop": 30})
+
+
+@pytest.mark.parametrize("name, hours", [
+    ("only_night", [18]), ("not_night", [8, 11, 14]), ("only_midday", [11]),
+    ("not_afternoon", [18, 8, 11]), ("first_trade_only", [18])])
+def test_fixes_that_trade_less(scorer, name, hours):
+    got = _trades(scorer, name)
+    assert [(t.market, t.index) for t in got] == [
+        (m, p.index(h)) for m in ("GC", "HG") for h in hours]
+
+
+def test_fixes_stack_in_order(scorer):
+    assert [t.index for t in _trades(scorer, "not_night", "first_trade_only")] == [p.index(8)] * 2
+    assert _trades(scorer, "first_trade_only", "not_night") == []
+
+
+def test_fixes_that_change_the_exit(scorer):
+    base = _trades(scorer)
+    assert {t.stop for t in _trades(scorer, "stop_tighter", "stop_tighter")} == {13}
+    assert {t.target for t in _trades(scorer, "target_farther")} == {45}
+    got = _trades(scorer, "leave_after_3h", "leave_after_1h")
+    assert [t.exit_index for t in got][:3] == [b.index + 60 for b in base][:3]
+    assert got[3].exit_index is None  # 14:00 plus an hour is past the close
+
+
+def test_calm_and_wild_days_split_the_trades(scorer):
+    calm, wild = (scorer.score(fixes.refine(_rule, [f]), {"stop": 30}, ("GC", "HG"), *ALL)
+                  for f in ("only_calm", "only_wild"))
+    both = scorer.score(_rule, {"stop": 30}, ("GC", "HG"), *ALL)
+    assert (calm.trades + wild.trades == both.trades).all()
+    assert calm.trades.any() and wild.trades.any()
+    assert not calm.trades[both.wild].any() and not wild.trades[~both.wild].any()
+
+
+def test_calm_and_wild_drop_a_trade_on_an_absent_market(scorer):
+    day = scorer.day(60, ("GC", "HG"))
+    assert day.markets == ("GC", "HG")
+    day = replace(day, markets=("GC",), wild=s.Fixed({"GC": day.wild["GC"]}))
+    trades = [Trade(900, 1, 30, 30, m) for m in ("GC", "HG")]
+    got = [fixes.refine(lambda d, p: trades, [f])(day, {}) for f in ("only_calm", "only_wild")]
+    assert sorted(got, key=len) == [[], trades[:1]]
+
+
+def test_wild_uses_earlier_sessions_only(scorer):
+    day = scorer.day(60, ("GC",))
+    before = day.history["GC"]
+    ranges = before[:, 1] - before[:, 2]
+    assert day.wild["GC"] == (ranges[-20:].mean() > np.median(ranges))
+
+
+def test_a_stronger_signal_moves_the_threshold_the_right_way():
+    names = ["signal_stronger", "signal_much_stronger"]
+    assert fixes.stronger({"gap": 100}, ("gap", 1), names) == {"gap": 188}
+    assert fixes.stronger({"gap": 100}, ("gap", -1), names) == {"gap": 53}
+
+
+def test_only_the_menu_is_accepted(scorer):
+    with pytest.raises(ValueError, match="menu"):
+        _trades(scorer, "double_the_size")
+    with pytest.raises(ValueError, match="fit"):
+        _trades(scorer, "signal_stronger")
+
+
+def _score(daily, cost=0.0, control=-1.0, wild=None):
+    """A made-up score on consecutive days from the first training day; one row per market."""
+    daily = np.atleast_2d(np.asarray(daily, float))
+    n = daily.shape[1]
+    days = tuple(steps.TRAIN_START + timedelta(days=i) for i in range(n))
+    if wild is None:
+        wild = np.tile(np.arange(n) % 2 == 0, (len(daily), 1))
+    return s.Score(tuple("ABCDEFGH"[: len(daily)]), days, daily, daily + cost,
+                   np.full(daily.shape, control / n), np.ones(daily.shape, dtype=int), wild, ())
+
+
+def _noise(mean, n=4800, seed=1):
+    """Random days with exactly this mean and a standard deviation of 1."""
+    x = np.random.default_rng(seed).normal(size=n)
+    return (x - x.mean()) / x.std(ddof=1) + mean
+
+
+def test_first_test_is_before_costs_and_never_sees_the_late_years():
+    early = int((steps.EARLY[1] - steps.EARLY[0]).days)
+    daily = np.concatenate([_noise(0.0, early), np.full(1500, -5.0)])
+    assert not steps.first_test(_score(daily, cost=0.01))["passed"]
+    assert steps.first_test(_score(daily, cost=0.03))["passed"]  # t 1.7 before costs
+    beaten = steps.first_test(_score(daily, cost=0.03, control=1000.0))
+    assert beaten["checks"]["beats_random_timing"] is False and not beaten["passed"]
+
+
+def test_a_fix_must_help_in_both_periods():
+    early = int((steps.EARLY[1] - steps.EARLY[0]).days)
+    late = np.arange(4800) >= early
+    base = _noise(0.0)
+    both = steps.judge_fix(_score(base), _score(base + 0.02))
+    assert both.kept and both.early_t > 0
+    only_early = steps.judge_fix(_score(base), _score(base + 0.02 * ~late - 0.02 * late))
+    assert only_early.early and not only_early.late and not only_early.kept
+    idle = replace(_score(base + 0.02), trades=np.zeros((1, 4800), dtype=int))
+    assert not steps.judge_fix(_score(base), idle).kept
+
+
+def test_screen_needs_the_bar_and_every_check():
+    good = _score(_noise(0.05))  # t 3.5
+    assert steps.screen(good, lambda: [good, good])["passed"]
+    low = steps.screen(_score(_noise(0.03)), lambda: pytest.fail("not needed below the bar"))
+    assert low["checks"] == {"t_at_bar": False} and not low["passed"]
+    bad = _score(_noise(-0.05))
+    assert steps.screen(good, lambda: [good, bad, bad])["checks"]["nearby_settings_profit"] is False
+    lucky = _noise(-0.01)
+    lucky[30:110] = 5.0  # all of it inside the third quarter of 2010
+    lucky = _score(lucky)
+    got = steps.screen(lucky, lambda: [])
+    assert got["checks"]["no_single_quarter"] is False
+    assert steps.BAR == 2.70  # the owner's floor
+    with pytest.raises(ValueError, match="never goes below"):
+        steps.screen(good, lambda: [], bar=2.65)
+
+
+def test_screen_wants_calm_and_wild_unless_the_idea_names_one():
+    n = 4800
+    wild = np.arange(n) % 2 == 0
+    score = _score(_noise(0.0) + np.where(wild, 0.15, -0.03), wild=wild[None, :])
+    assert steps.screen(score, lambda: [])["checks"]["calm_profit"] is False
+    assert steps.screen(score, lambda: [], regime="wild")["passed"]
+    assert not steps.screen(score, lambda: [], regime="calm")["passed"]
+
+
+def test_a_group_must_not_live_on_one_market():
+    one = np.stack([_noise(0.10), _noise(-0.01, seed=2)])
+    got = steps.screen(_score(one), lambda: [])
+    assert got["checks"]["profit_without_best_market"] is False
+
+
+def test_loss_report_adds_up_and_stays_in_the_early_years(scorer):
+    got = scorer.score(_rule, {"stop": 30}, ("GC", "HG"), *ALL)
+    report = steps.losses(got, scorer)
+    filled = sum(f.entry_minute is not None for _, _, f in got.fills)
+    for parts in report.values():
+        assert sum(x["trades"] for x in parts.values()) == filled
+        assert sum(x["net_r"] for x in parts.values()) == pytest.approx(got.daily.sum(), abs=0.1)
+    late = replace(got, days=tuple(d.replace(year=2020) for d in got.days))
+    assert not any(steps.losses(late, scorer).values())
+
+
+def test_worthless_means_worthless(scorer):
+    """Over many coins the average trade earns nothing, with or without a fix."""
+    for names in ([], ["only_open"], ["stop_tighter"]):
+        x = []
+        for seed in range(40):
+            fake = fakes.Fake(seed, 1.0, ("SP", "CL"), (25, 50), fakes.DAY, None)
+            rule = fixes.refine(fake.rule, names, fakes.SIGNAL)
+            got = scorer.score(rule, fake.params, fake.markets, *ALL)
+            fair = fakes.worthless(scorer, got)
+            x += [a for a in fair.daily.ravel() if a]
+            assert np.allclose(fair.gross - fair.daily, got.gross - got.daily)
+        assert len(x) > 1000 and abs(np.mean(x)) < 3 * np.std(x) / len(x) ** 0.5
+
+
+def test_fake_run_is_repeatable_and_screens_after_every_round(tmp_path, monkeypatch):
+    short = s.Scorer(p.synthetic(120, date(2018, 9, 3)))  # early and late years both
+    monkeypatch.setattr(fakes, "first_test", lambda score: {"passed": True})
+    fake = fakes.Fake.draw(5, 1.0, True, 0.1)
+    got = fakes.run(short, fake)
+    assert got == fakes.run(short, fake)
+    assert len(got["screens"]) == fakes.ROUNDS + 1 and len(got["fixes"]) <= fakes.ROUNDS
+
+
+def test_table_counts_every_idea_that_started():
+    def row(passed):
+        return {"seed": 0, "edge": 0.0, "often": 0.1, "group": False, "first_test": passed,
+                "fixes": [["only_calm", True]] if passed else [],
+                "screens": [{"passed": False}] * 3 + [{"passed": True}] if passed else []}
+    got = fakes.table([row(True)] + [row(False)] * 99)
+    assert got[0]["screen"] == [0, 0, 0, 0.01] and got[0]["ideas"] == 100
+    assert got[0]["screen_upper95"][3] == pytest.approx(0.0466, abs=1e-3)

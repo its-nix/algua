@@ -13,6 +13,7 @@ import hashlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
+from functools import lru_cache
 from types import MappingProxyType as Fixed
 
 import numpy as np
@@ -42,6 +43,7 @@ class Daily:
     at: np.ndarray  # panel rows where the market is present
     rows: np.ndarray  # open, high, low, close, volume, contract (ticks)
     adr: np.ndarray  # mean range of the ADR_DAYS sessions before each row; nan without them
+    wild: np.ndarray  # that mean is above the median range of the HISTORY sessions before
 
 
 def summarize(panel: Panel, key: str) -> Daily:
@@ -53,10 +55,13 @@ def summarize(panel: Panel, key: str) -> Daily:
         rows[n] = (traded[0, 0], traded[:, 1].max(), traded[:, 2].min(), traded[-1, 3],
                    traded[:, 4].sum(), panel.contract[key][i])
     rows.setflags(write=False)  # shared by every later day's ``history``
-    total = np.concatenate([[0.0], np.cumsum(rows[:, 1] - rows[:, 2])])
+    ranges = rows[:, 1] - rows[:, 2]
+    total = np.concatenate([[0.0], np.cumsum(ranges)])
     adr = np.full(len(at) + 1, np.nan)
     adr[ADR_DAYS:] = (total[ADR_DAYS:] - total[:-ADR_DAYS]) / ADR_DAYS
-    return Daily(at, rows, adr)
+    wild = np.array([a > np.median(ranges[max(0, n - HISTORY) : n]) if a > 0 else False
+                     for n, a in enumerate(adr)])
+    return Daily(at, rows, adr, wild)
 
 
 @dataclass(frozen=True, eq=False)
@@ -71,6 +76,7 @@ class Day:
     markets: tuple[str, ...]
     bars: Mapping[str, np.ndarray]  # (MINUTES, 5): open, high, low, close in ticks, volume
     adr: Mapping[str, float]  # mean range of the 20 sessions before today, in ticks
+    wild: Mapping[str, bool]  # ranges have lately been above the market's one-year median
     history: Mapping[str, np.ndarray]  # 250 earlier sessions: open, high, low, close, volume, id
     _prior: Callable[[str, int], np.ndarray | None]  # reaches earlier sessions only
 
@@ -94,6 +100,7 @@ class Score:
     gross: np.ndarray  # R before costs
     control: np.ndarray  # net R of the same trades on another session: matched random entries
     trades: np.ndarray  # filled trades
+    wild: np.ndarray  # the market's day counted as wild
     fills: tuple[tuple[int, Trade, Fill], ...]  # (column of ``days``, trade, what happened)
 
     def total(self) -> np.ndarray:
@@ -107,9 +114,15 @@ class Scorer:
     def __init__(self, panel: Panel) -> None:
         self.panel = panel
         self.daily = {k: summarize(panel, k) for k in panel.bars}
+        # The variants of one idea share most of their days and trades.
+        self.day = lru_cache(5_000)(self._day)
+        self.replay = lru_cache(300_000)(self._replay)
 
-    def day(self, i: int, markets: Sequence[str]) -> Day:
-        bars, adr, history, before = {}, {}, {}, {}
+    def _replay(self, i: int, trade: Trade) -> Fill:
+        return replay(self.panel.bars[trade.market][i], trade)
+
+    def _day(self, i: int, markets: tuple[str, ...]) -> Day:
+        bars, adr, wild, history, before = {}, {}, {}, {}, {}
         for key, d in self.daily.items():
             n = int(np.searchsorted(d.at, i))
             before[key] = d.at[:n]
@@ -118,13 +131,15 @@ class Scorer:
                 bars[key] = self.panel.bars[key][i]
                 if d.adr[n] > 0:  # False for nan too
                     adr[key] = float(d.adr[n])
+                    wild[key] = bool(d.wild[n])
         live = tuple(m for m in markets if m in adr)
 
         def prior(market: str, back: int) -> np.ndarray | None:
             rows = before[market]
             return self.panel.bars[market][rows[-back]] if len(rows) >= back else None
 
-        return Day(self.panel.days[i], live, Fixed(bars), Fixed(adr), Fixed(history), prior)
+        return Day(self.panel.days[i], live, Fixed(bars), Fixed(adr), Fixed(wild), Fixed(history),
+                   prior)
 
     def score(self, rule: Rule, params: dict[str, int], markets: Sequence[str], first: date,
               last: date, restate: bool = True) -> Score:
@@ -133,10 +148,11 @@ class Scorer:
         A trade on a market that is absent today, or decided in a minute without a trade, is not
         taken, in research and in the exam alike. A market outside ``markets`` is an error.
         """
+        markets = tuple(markets)
         rows = [i for i, d in enumerate(self.panel.days) if first <= d < last]
         shape = (len(markets), len(rows))
         daily, gross, control = np.zeros(shape), np.zeros(shape), np.zeros(shape)
-        trades = np.zeros(shape, dtype=int)
+        trades, wild = np.zeros(shape, dtype=int), np.zeros(shape, dtype=bool)
         where = {m: k for k, m in enumerate(markets)}
         peers = {m: self._peers(m, rows) for m in markets}
         fills: list[tuple[int, Trade, Fill]] = []
@@ -145,6 +161,8 @@ class Scorer:
             day = self.day(i, markets)
             if not day.markets:
                 continue
+            for m in day.markets:
+                wild[where[m], col] = day.wild[m]
             found = _ask(rule, day, params)
             if found and (checked < CHECK_FIRST or col % CHECK_EVERY == 0):
                 checked += 1
@@ -158,15 +176,15 @@ class Scorer:
                     continue
                 if trade.index + 1 < free[m]:
                     continue  # one position per market at a time
-                fill = replay(day.bars[m], trade)
+                fill = self.replay(i, trade)
                 free[m] = fill.over
                 fills.append((col, trade, fill))
                 daily[where[m], col] += net_r(trade, fill, restate)
                 gross[where[m], col] += gross_r(trade, fill)
                 trades[where[m], col] += fill.entry_minute is not None
                 control[where[m], col] += self._random(trade, day.adr[m], *peers[m][i], restate)
-        return Score(tuple(markets), tuple(self.panel.days[i] for i in rows), daily, gross, control,
-                     trades, tuple(fills))
+        return Score(markets, tuple(self.panel.days[i] for i in rows), daily, gross, control,
+                     trades, wild, tuple(fills))
 
     def _peers(self, market: str, rows: list[int]) -> dict[int, tuple[int, float]]:
         """Each scored session's partner: the next one in a fixed shuffle, and its ADR."""
@@ -190,7 +208,7 @@ class Scorer:
             trade, stop=resize(trade.stop), target=resize(trade.target),
             trail=None if trade.trail is None else resize(trade.trail),
             breakeven=None if trade.breakeven is None else resize(trade.breakeven))
-        return net_r(there, replay(bars, there), restate)
+        return net_r(there, self.replay(peer, there), restate)
 
 
 def _ask(rule: Rule, day: Day, params: dict[str, int]) -> list[Trade]:

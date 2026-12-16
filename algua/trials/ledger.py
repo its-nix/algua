@@ -4,8 +4,9 @@ The record is ``ledger.csv`` in the repository, so every machine and every revie
 count. Rows are added, never edited or removed. Each row is one of two kinds:
 
 - ``snapshot``: a machine ledger's own count, read on ``date``. The latest snapshot of a source
-  counts. The futures idea ledger lives on the VPS. The lab kept two ledgers (Mac and VPS) that
-  diverged, so its count is the union of variant ids in ``lab_variants.txt``.
+  counts. The futures idea ledger and the funnel's ledger live on the VPS. The lab kept two
+  ledgers (Mac and VPS) that diverged, so its count is the union of variant ids in
+  ``lab_variants.txt``.
 - ``study``: one hand-run test written up in ``docs/research``, with its number of settings. A new
   study adds its row in the same change as its write-up. Reproducing a recorded result adds none.
 
@@ -28,8 +29,8 @@ from typing import Any
 LEDGER = Path(__file__).with_name("ledger.csv")
 LAB_VARIANTS = Path(__file__).with_name("lab_variants.txt")
 KINDS = ("snapshot", "study")
-LAB, FUTURES, STUDIES = "lab", "futures_ideas", "studies"
-SOURCES = {"snapshot": (LAB, FUTURES), "study": (STUDIES,)}
+LAB, FUTURES, FUNNEL, STUDIES = "lab", "futures_ideas", "funnel", "studies"
+SOURCES = {"snapshot": (LAB, FUTURES, FUNNEL), "study": (STUDIES,)}
 FIELDS = ["date", "kind", "source", "id", "trials", "evidence"]
 
 

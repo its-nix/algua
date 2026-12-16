@@ -18,6 +18,7 @@ def _no_real_machine_ledgers(tmp_path, monkeypatch):
     """Point the machine ledgers away from this machine's real ones."""
     monkeypatch.setenv("ALGUA_FUTURES_IDEA_DIR", str(tmp_path / "ideas"))
     monkeypatch.setenv("ALGUA_LAB_DIR", str(tmp_path / "lab"))
+    monkeypatch.setenv("ALGUA_FUNNEL_LEDGER", str(tmp_path / "funnel.db"))
 
 
 def _files(tmp_path: Path, body: str, ids: tuple[str, ...] = ("a", "b")) -> tuple[Path, Path]:
@@ -119,6 +120,7 @@ def test_report_and_judge_use_the_single_count(tmp_path, monkeypatch):
     from algua.lab import runner
 
     monkeypatch.setenv("ALGUA_LAB_DIR", str(tmp_path / "lab"))
+    monkeypatch.setenv("ALGUA_FUNNEL_LEDGER", str(tmp_path / "funnel.db"))
     monkeypatch.setattr(runner, "trial_basis", lambda con: {"total": 123_456})
     out = runner.report()
     assert out["total_trials"] == 123_456 and out["lab_trials"] == 0
@@ -149,12 +151,13 @@ def _lab_db(path: Path, variants: list[str]) -> None:
 
 def test_count_command_reads_machine_ledgers_without_creating_them(tmp_path, monkeypatch):
     monkeypatch.setenv("ALGUA_LAB_DIR", str(tmp_path / "lab"))
+    monkeypatch.setenv("ALGUA_FUNNEL_LEDGER", str(tmp_path / "funnel.db"))
     monkeypatch.setenv("ALGUA_FUTURES_IDEA_DIR", str(tmp_path / "ideas"))
     run = CliRunner().invoke(app, ["trials", "count"])
     assert run.exit_code == 0, run.output
     out = json.loads(run.output)
     assert out["machine_ledgers_read"] == {}
-    assert set(out["machine_ledgers_absent"]) == {"futures_ideas", "lab"}
+    assert set(out["machine_ledgers_absent"]) == {"funnel", "futures_ideas", "lab"}
     assert not (tmp_path / "ideas").exists() and not (tmp_path / "lab").exists()
     run = CliRunner().invoke(app, ["trials", "count", "--require", "futures_ideas"])
     assert run.exit_code == 1 and json.loads(run.output)["code"] == "ledger_not_read"
@@ -201,6 +204,7 @@ def test_a_campaign_scores_at_the_single_count_plus_what_it_plans(tmp_path, monk
     from algua.lab import runner
 
     monkeypatch.setenv("ALGUA_LAB_DIR", str(tmp_path / "lab"))
+    monkeypatch.setenv("ALGUA_FUNNEL_LEDGER", str(tmp_path / "funnel.db"))
     monkeypatch.setattr(runner, "trial_basis", lambda con: {"total": 50_000})
     seen = []
 
