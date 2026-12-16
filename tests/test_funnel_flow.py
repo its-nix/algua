@@ -236,3 +236,8 @@ def test_the_fake_run_goes_on_where_it_was_cut(scorer, tmp_path, monkeypatch):
     out.write_text(lines[:-20])  # killed while it wrote the last line
     again = CliRunner().invoke(app, ["funnel", "fakes", "--out", str(out), *args])
     assert again.stdout == whole.stdout and out.read_text() == lines
+    out.write_text(lines + lines.splitlines()[0].replace('"seed": 0,', '"seed": 7,') + "\n")
+    again = CliRunner().invoke(app, ["funnel", "fakes", "--out", str(out), *args])
+    assert again.stdout == whole.stdout  # another run's idea in the file does not count
+    with pytest.raises(ValueError, match="seeds"):
+        fakes.cells(fakes.PER_CELL + 1, 0)

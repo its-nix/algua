@@ -38,6 +38,7 @@ SIZES = ((25, 25), (25, 50), (15, 60))  # stop and target, percent of the averag
 DAY, WHOLE = (index(8, 30), index(14)), (0, index(14))
 SIGNAL = ("threshold", 1)
 ROUNDS = 3
+PER_CELL = 100_000  # seeds set aside for each cell
 SEALED_SESSIONS = 500
 
 
@@ -162,11 +163,13 @@ def _exam(scorer: Scorer, fake: Fake, kept: list[str]) -> bool:
 
 def cells(ideas: int, power: int) -> list[Fake]:
     """Every idea of the preregistered run: the worthless cells, then the power cells."""
+    if max(ideas, power) > PER_CELL:
+        raise ValueError(f"at most {PER_CELL} ideas a cell: their seeds would repeat")
     out, cell = [], 0
     for edge, n in ((0.0, ideas), (0.05, power), (0.10, power), (0.15, power)):
         for often in OFTEN:
             for group in (False, True):
-                out += [Fake.draw(cell * 100_000 + i, often, group, edge) for i in range(n)]
+                out += [Fake.draw(cell * PER_CELL + i, often, group, edge) for i in range(n)]
                 cell += 1
     return out
 
@@ -190,7 +193,8 @@ def run_all(panel: Path, out: Path, fakes: Sequence[Fake], jobs: int) -> list[di
     whole = text[: text.rfind(b"\n") + 1]
     if whole != text:  # a kill cut the last line short
         os.truncate(out, len(whole))
-    rows = [json.loads(x) for x in whole.splitlines()]
+    wanted = {f.seed for f in fakes}  # a file may hold another run's ideas too
+    rows = [r for r in map(json.loads, whole.splitlines()) if r["seed"] in wanted]
     done = {r["seed"] for r in rows}
     todo = [f for f in fakes if f.seed not in done]
     with ProcessPoolExecutor(jobs, initializer=_open, initargs=(panel,)) as pool, \
