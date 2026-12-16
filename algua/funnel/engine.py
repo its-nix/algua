@@ -47,7 +47,7 @@ class Trade:
             value = getattr(self, name)
             if value is None and name in ("trail", "breakeven"):
                 continue
-            if type(value) is not int or value <= 0:
+            if not isinstance(value, int | np.integer) or value <= 0:
                 raise ValueError(f"{name} must be a positive whole number of ticks")
         if self.exit_index is not None and not self.index + 1 < self.exit_index < MINUTES:
             raise ValueError("exit_index must be at least index + 2 and inside the session")

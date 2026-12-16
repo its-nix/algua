@@ -16,9 +16,9 @@ Every file is hashed on every read. Files are parsed once per content hash and c
 as parquet under ``cache``, so a changed file can never be served from a stale cache.
 """
 
-import getpass
 import hashlib
 import os
+import pwd
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from pathlib import Path
@@ -111,13 +111,18 @@ def _write(path: Path, frame: pd.DataFrame) -> None:
     tmp.replace(path)
 
 
+def _os_user() -> str:
+    """The account this process runs as, from the kernel: environment variables cannot fake it."""
+    return pwd.getpwuid(os.geteuid()).pw_name
+
+
 def read(raw: Path, data: str, through: date = SEALED, cache: Path | None = None,
          judge: bool = False) -> Minutes:
     """Every bar of ``data`` before 00:00 CT on ``through`` (at most the sealed start).
 
     Only the blind judge passes ``judge``, and only its own operating-system user may (rule 3).
     """
-    if through > SEALED and not (judge and getpass.getuser() == JUDGE_USER):
+    if through > SEALED and not (judge and _os_user() == JUDGE_USER):
         raise ValueError(f"research reads stop at the sealed start {SEALED}")
     end = cutoff(through)
     frames, files = [], []

@@ -147,6 +147,7 @@ class Panel:
     bars: dict[str, np.ndarray]  # sessions x MINUTES x FIELDS, read only
     contract: dict[str, np.ndarray]  # 0 = the market is absent that day
     sources: dict[str, str]
+    through: date  # the panel was built from every session before this date
 
     @classmethod
     def load(cls, path: Path, end: date = SEALED) -> "Panel":
@@ -155,7 +156,8 @@ class Panel:
         n = sum(d < end for d in days)
         bars = {k: np.load(path / f"{k}.bars.npy", mmap_mode="r")[:n] for k in TRADED}
         contract = {k: np.load(path / f"{k}.contract.npy")[:n] for k in TRADED}
-        return cls(tuple(days[:n]), bars, contract, about["sources"])
+        return cls(tuple(days[:n]), bars, contract, about["sources"],
+                   min(end, date.fromisoformat(about["through"])))
 
 
 def synthetic(n: int = 80, start: date = date(2015, 1, 5), seed: int = 7) -> Panel:
@@ -178,4 +180,4 @@ def synthetic(n: int = 80, start: date = date(2015, 1, 5), seed: int = 7) -> Pan
         grid = np.stack([opening, high, low, close, volume], axis=2).astype(np.int32)
         grid.setflags(write=False)
         bars[key], contract[key] = grid, np.full(n, 1, dtype=np.int64)
-    return Panel(tuple(days), bars, contract, {})
+    return Panel(tuple(days), bars, contract, {}, day)

@@ -64,15 +64,13 @@ class Day:
     bars: dict[str, np.ndarray]  # (MINUTES, 5): open, high, low, close in ticks, volume
     adr: dict[str, float]  # mean range of the 20 sessions before today, in ticks
     history: dict[str, np.ndarray]  # up to 250 earlier sessions: open, high, low, close, volume, id
-    _panel: Panel
-    _before: dict[str, np.ndarray]
+    _prior: Callable[[str, int], np.ndarray | None]  # reaches earlier sessions only
 
     def prior(self, market: str, back: int = 1) -> np.ndarray | None:
         """The market's minute bars ``back`` sessions ago (1 to 60), or None without them."""
         if not 1 <= back <= PRIOR:
             raise ValueError(f"prior sessions reach back 1 to {PRIOR}")
-        rows = self._before[market]
-        return self._panel.bars[market][rows[-back]] if len(rows) >= back else None
+        return self._prior(market, back)
 
 
 Rule = Callable[[Day, dict[str, int]], list[Trade]]
@@ -110,14 +108,23 @@ class Scorer:
             history[key] = d.rows[max(0, n - HISTORY) : n]
             if n < len(d.at) and d.at[n] == i:
                 bars[key] = self.panel.bars[key][i]
-                if not np.isnan(d.adr[n]):
+                if d.adr[n] > 0:  # False for nan too
                     adr[key] = float(d.adr[n])
         live = tuple(m for m in markets if m in adr)
-        return Day(self.panel.days[i], live, bars, adr, history, self.panel, before)
+
+        def prior(market: str, back: int) -> np.ndarray | None:
+            rows = before[market]
+            return self.panel.bars[market][rows[-back]] if len(rows) >= back else None
+
+        return Day(self.panel.days[i], live, bars, adr, history, prior)
 
     def score(self, rule: Rule, params: dict[str, int], markets: Sequence[str], first: date,
               last: date, restate: bool = True) -> Score:
-        """Every session in ``[first, last)``. Exam scoring passes ``restate=False``."""
+        """Every session in ``[first, last)``. Exam scoring passes ``restate=False``.
+
+        A trade on a market that is absent today, or decided in a minute without a trade, is not
+        taken, in research and in the exam alike. A market outside ``markets`` is an error.
+        """
         rows = [i for i, d in enumerate(self.panel.days) if first <= d < last]
         shape = (len(markets), len(rows))
         daily, gross, control = np.zeros(shape), np.zeros(shape), np.zeros(shape)
@@ -137,8 +144,10 @@ class Scorer:
             free = dict.fromkeys(markets, 0)
             for trade in sorted(found, key=lambda t: t.index):
                 m = trade.market
-                if m not in day.markets:
-                    raise ValueError(f"{day.date}: traded {m}, which is not one of today's markets")
+                if m not in where:
+                    raise ValueError(f"traded {m}, which is not one of the idea's markets")
+                if m not in day.markets or not day.bars[m][trade.index, 4]:
+                    continue
                 if trade.index + 1 < free[m]:
                     continue  # one position per market at a time
                 fill = replay(day.bars[m], trade)
@@ -154,7 +163,7 @@ class Scorer:
     def _peers(self, market: str, rows: list[int]) -> dict[int, tuple[int, float]]:
         """Each scored session's partner: the next one in a fixed shuffle, and its ADR."""
         d = self.daily[market]
-        at = {int(i): float(a) for i, a in zip(d.at, d.adr[:-1], strict=True) if not np.isnan(a)}
+        at = {int(i): float(a) for i, a in zip(d.at, d.adr[:-1], strict=True) if a > 0}
         here = sorted((i for i in rows if i in at), key=lambda i: hashlib.sha256(
             f"{PEER_SEED} {self.panel.days[i]}".encode()).digest())
         return {i: (j, at[j]) for i, j in zip(here, here[1:] + here[:1], strict=True)}

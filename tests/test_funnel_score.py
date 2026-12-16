@@ -58,6 +58,22 @@ def test_group_goes_on_without_an_absent_market():
     assert got.trades[1, 60:].sum() == 0 and got.trades[0, 60:].sum() > 0
 
 
+def test_a_trade_on_an_absent_market_or_an_untraded_minute_is_not_taken():
+    panel = p.synthetic(80)
+    bars, contract = np.array(panel.bars["HG"]), panel.contract["HG"].copy()
+    bars[40, TEN, 4], contract[60:] = 0, 0
+    thin = replace(panel, bars=panel.bars | {"HG": bars},
+                   contract=panel.contract | {"HG": contract})
+
+    def rule(day, params):
+        return [Trade(TEN, 1, 30, 30, m) for m in ("GC", "HG")]
+
+    got = s.Scorer(thin).score(rule, {}, GROUPS["metals"], *ALL)
+    taken = {(col, t.market) for col, t, _ in got.fills}
+    assert {(40, "GC"), (70, "GC"), (41, "HG")} <= taken
+    assert not {(40, "HG"), (70, "HG")} & taken
+
+
 def test_one_position_per_market_at_a_time(scorer):
     def many(day, params):
         return [Trade(TEN + k, 1, 5000, 5000, m) for k in (1, 0, 2) for m in day.markets]
@@ -90,5 +106,5 @@ def test_control_takes_the_same_minute_and_side_on_another_day(scorer):
 
 
 def test_trading_a_market_outside_the_card_is_refused(scorer):
-    with pytest.raises(ValueError, match="not one of today's markets"):
+    with pytest.raises(ValueError, match="not one of the idea's markets"):
         scorer.score(lambda day, p: [Trade(TEN, 1, 30, 30, "CL")], {}, ("SP",), *ALL)

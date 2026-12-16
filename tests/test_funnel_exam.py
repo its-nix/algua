@@ -2,7 +2,6 @@
 
 import json
 from dataclasses import replace
-from datetime import date
 
 import numpy as np
 import pytest
@@ -24,7 +23,7 @@ EVIDENCE = {"params": {"stop": 30}, "markets": ["GC", "HG"], "research": [3000, 
 @pytest.fixture
 def sealed(monkeypatch):
     """An invented panel from September 2023 on: about 320 sessions before the sealed start."""
-    got = panel.synthetic(360, exam.FIRST)
+    got = replace(panel.synthetic(360, exam.FIRST), through=exam.END)
     assert got.days[-1] > exam.SEALED
     monkeypatch.setattr(exam.Panel, "load", classmethod(lambda cls, path, end: got))
     return got
@@ -41,6 +40,8 @@ def test_one_exam_per_code_and_per_name(tmp_path):
     assert not exam.submit(inbox, "demo", IDEA + "# tweak\n", EVIDENCE)["submitted"]
     with pytest.raises(ValueError, match="evidence"):
         exam.submit(inbox, "third", "x", {"params": {}})
+    with pytest.raises(ValueError, match="markets"):
+        exam.submit(inbox, "third", "x", EVIDENCE | {"markets": ["NQ"]})
 
 
 def test_verdict_needs_thirty_days_a_sealed_profit_and_t_three():
@@ -57,7 +58,7 @@ def test_thirty_trades_must_be_on_separate_days(tmp_path, sealed, monkeypatch):
     monkeypatch.setattr(exam, "verdict", lambda r, x, n: seen.append(n) or {"verdict": "fail"})
     exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
     _judge(tmp_path)
-    got = s.Scorer(sealed).score(exam.load_rule(IDEA, "demo").rule, {"stop": 30}, ("GC", "HG"),
+    got = s.Scorer(sealed).score(exam.load_rule(IDEA).rule, {"stop": 30}, ("GC", "HG"),
                                  exam.SEALED, exam.END, restate=False)
     days = {got.days[col] for col, _, fill in got.fills if fill.entry_minute is not None}
     assert seen == [len(days)] and got.trades.sum() > len(days)
@@ -74,6 +75,7 @@ def test_judge_scores_once_and_publishes_counts_only(tmp_path, sealed):
     exam.submit(inbox, "demo", IDEA, EVIDENCE)
     first = _judge(tmp_path)
     assert first["judged"] == 2 and first["fail"] >= 1 and first["error"] == 0
+    assert first["unreadable_submissions"] == 0
     assert _judge(tmp_path) == first  # nothing is judged twice, old submissions are left alone
     assert set(json.loads((state / "summary.json").read_text())) == {
         "judge", "judged", "pass", "fail", "inconclusive", "error"}
@@ -109,9 +111,22 @@ def test_copper_ending_early_leaves_the_group_running(tmp_path, sealed, monkeypa
     assert seen[0][1] > 0 and np.abs(seen[0][0]).sum() > 0
 
 
-def test_a_panel_without_the_sealed_years_is_refused(tmp_path, monkeypatch):
-    got = panel.synthetic(60, date(2023, 9, 1))
-    monkeypatch.setattr(exam.Panel, "load", classmethod(lambda cls, path, end: got))
+def test_a_panel_that_stops_early_spends_no_exam(tmp_path, sealed, monkeypatch):
+    short = replace(sealed, through=sealed.days[-1])
+    monkeypatch.setattr(exam.Panel, "load", classmethod(lambda cls, path, end: short))
     exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
-    with pytest.raises(ValueError, match="sealed years"):
+    with pytest.raises(ValueError, match="must run from"):
         _judge(tmp_path)
+    assert (tmp_path / "state" / "verdicts.jsonl").read_text() == ""
+
+
+def test_a_bad_mailbox_file_blocks_nobody(tmp_path, sealed):
+    inbox = tmp_path / "inbox"
+    exam.submit(inbox, "demo", IDEA, EVIDENCE)
+    good = json.loads(next(inbox.glob("*.json")).read_text())
+    (inbox / "0.json").write_text("{not json")
+    assert not exam.submit(inbox, "demo", IDEA + "#", EVIDENCE)["submitted"]
+    (inbox / "1.json").write_text("[]")
+    (inbox / "2.json").write_text(json.dumps(good | {"source": "altered"}))
+    got = _judge(tmp_path)
+    assert got["judged"] == 1 and got["unreadable_submissions"] == 3 and got["error"] == 0

@@ -122,7 +122,11 @@ def test_only_the_judge_user_reads_sealed_files(tmp_path, monkeypatch):
     for kwargs in ({}, {"judge": True}):
         with pytest.raises(ValueError, match="sealed"):
             minutes.read(tmp_path, "CL", late, **kwargs)
-    monkeypatch.setattr(minutes.getpass, "getuser", lambda: minutes.JUDGE_USER)
+    for name in ("LOGNAME", "USER", "LNAME", "USERNAME"):  # claiming to be the judge is not enough
+        monkeypatch.setenv(name, minutes.JUDGE_USER)
+    with pytest.raises(ValueError, match="sealed"):
+        minutes.read(tmp_path, "CL", late, judge=True)
+    monkeypatch.setattr(minutes, "_os_user", lambda: minutes.JUDGE_USER)
     assert len(minutes.read(tmp_path, "CL", late, judge=True).frame) == 1
     with pytest.raises(ValueError, match="sealed"):
         minutes.read(tmp_path, "CL", late)

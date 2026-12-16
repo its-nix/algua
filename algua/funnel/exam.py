@@ -20,7 +20,7 @@ import importlib.util
 import json
 import sys
 import tempfile
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +28,7 @@ import numpy as np
 
 from algua.funnel.panel import Panel
 from algua.funnel.score import Scorer
-from algua.markets.specs import SEALED
+from algua.markets.specs import SEALED, TRADED
 from algua.scoring.exam import exam
 
 END = date(2026, 11, 26)  # first date after the owned sealed data
@@ -41,10 +41,12 @@ def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any]) -> dic
     """Queue one idea. ``evidence`` holds ``params``, ``markets`` and ``research``."""
     if set(evidence) != {"params", "markets", "research"}:
         raise ValueError("evidence needs exactly params, markets and research")
+    if not evidence["markets"] or not set(evidence["markets"]) <= set(TRADED):
+        raise ValueError(f"markets must be among {list(TRADED)}")  # a typo would waste the exam
     sha = hashlib.sha256(source.encode()).hexdigest()
     inbox.mkdir(parents=True, exist_ok=True)
     for path in inbox.glob("*.json"):
-        if path.stem == sha or json.loads(path.read_text())["id"] == idea:
+        if path.stem == sha or _name(path) == idea:
             return {"submitted": False, "reason": "already submitted", "sha": sha, "id": idea}
     doc = {"judge": JUDGE_VERSION, "id": idea, "sha": sha, "source": source, "exam": evidence,
            "submitted_at": datetime.now(UTC).isoformat(timespec="seconds")}
@@ -52,10 +54,18 @@ def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any]) -> dic
     return {"submitted": True, "sha": sha, "id": idea}
 
 
-def load_rule(source: str, name: str):
+def _name(path: Path) -> str | None:
+    """The idea a mailbox file names; None when the file cannot be read."""
+    try:
+        return json.loads(path.read_text()).get("id")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def load_rule(source: str):
     """The module of one idea file, from its exact source text."""
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / f"{name}.py"
+        path = Path(tmp) / "idea.py"
         path.write_text(source)
         digest = hashlib.sha256(source.encode()).hexdigest()[:12]
         spec = importlib.util.spec_from_file_location(f"funnel_idea_{digest}", path)
@@ -83,13 +93,13 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
     record = state / "verdicts.jsonl"
     record.touch(mode=0o600, exist_ok=True)
     done = {json.loads(x)["sha"] for x in record.read_text().splitlines() if x.strip()}
-    docs = [json.loads(p.read_text()) for p in sorted(inbox.glob("*.json"))]
-    todo = [d for d in docs if d["sha"] not in done and d.get("judge") == JUDGE_VERSION]
+    docs, unreadable = _mailbox(inbox)
+    todo = [d for d in docs if d["sha"] not in done]
     if todo:
         panel = Panel.load(panel_path, END)
-        if not panel.days or panel.days[0] > FIRST + (SEALED - FIRST) / 4 or (
-                panel.days[-1] < SEALED):
-            raise ValueError("the judge's panel does not hold the history and the sealed years")
+        if not panel.days or panel.days[0] > FIRST + timedelta(days=30) or panel.through != END:
+            # Judging on part of the sealed years would spend the idea's one exam.
+            raise ValueError(f"the judge's panel must run from {FIRST} through {END}")
         scorer = Scorer(panel)
         for doc in todo:
             row = {"id": doc["id"], "sha": doc["sha"], "judge": JUDGE_VERSION,
@@ -97,13 +107,32 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
                    **_one(scorer, doc)}
             with record.open("a") as fh:
                 fh.write(json.dumps(row) + "\n")
-    return _publish(record, state)
+    return _publish(record, state) | {"unreadable_submissions": unreadable}
+
+
+def _mailbox(inbox: Path) -> tuple[list[dict[str, Any]], int]:
+    """This judge's submissions, and how many files could not be read. A bad file is left where it
+    is and spends no exam; submissions to the earlier judge are not this one's."""
+    docs, unreadable = [], 0
+    for path in sorted(inbox.glob("*.json")):
+        try:
+            doc = json.loads(path.read_text())
+            if doc.get("judge") != JUDGE_VERSION:
+                continue
+            if not {"id", "sha", "source", "exam"} <= set(doc) or doc["sha"] != hashlib.sha256(
+                    doc["source"].encode()).hexdigest():
+                raise ValueError("incomplete or altered submission")
+        except (OSError, ValueError, AttributeError):
+            unreadable += 1
+            continue
+        docs.append(doc)
+    return docs, unreadable
 
 
 def _one(scorer: Scorer, doc: dict[str, Any]) -> dict[str, Any]:
     try:
         e = doc["exam"]
-        got = scorer.score(load_rule(doc["source"], doc["id"]).rule, e["params"], e["markets"],
+        got = scorer.score(load_rule(doc["source"]).rule, e["params"], e["markets"],
                            SEALED, END, restate=False)
         return verdict(e["research"], got.total(), int((got.trades.sum(axis=0) > 0).sum()))
     except Exception as exc:  # noqa: BLE001 - a broken submission is a recorded failure
