@@ -200,10 +200,14 @@ def run_all(panel: Path, out: Path, fakes: Sequence[Fake], jobs: int) -> list[di
     todo = [f for f in fakes if f.seed not in done]
     with ProcessPoolExecutor(jobs, initializer=_open, initargs=(panel,)) as pool, \
             out.open("a") as fh:
-        for row in pool.map(_work, todo):
-            fh.write(json.dumps(row) + "\n")
-            fh.flush()
-            rows.append(row)
+        try:
+            for row in pool.map(_work, todo):
+                fh.write(json.dumps(row) + "\n")
+                fh.flush()
+                rows.append(row)
+        except BaseException:
+            pool.shutdown(cancel_futures=True)  # or every idea still queued would run first
+            raise
     return rows
 
 

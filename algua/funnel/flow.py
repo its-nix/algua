@@ -75,9 +75,9 @@ class Flow:
         return Idea.load(name, self.ledger.source(name))
 
     def _score(self, idea: Idea, fixes: Sequence[str], params: dict[str, int] | None = None,
-               window: steps.Window = steps.TRAINING) -> Score:
+               window: steps.Window | None = None) -> Score:
         return self.scorer.score(refine(idea.rule, fixes, idea.signal), params or idea.params,
-                                 idea.markets, *window)
+                                 idea.markets, *(window or steps.TRAINING))
 
     def _fault(self, idea: Idea) -> str:
         """Why its rule breaks, in words that tell nothing of the late years."""

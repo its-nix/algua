@@ -150,7 +150,6 @@ def test_a_break_in_the_late_years_says_nothing_of_them(run):
 
 def test_the_year_after_training_never_decides_the_screen(run, tmp_path, monkeypatch):
     monkeypatch.setattr(steps, "TRAINING", (steps.EARLY[0], date(2019, 3, 1)))
-    monkeypatch.setattr(flow.Flow._score, "__defaults__", (None, steps.TRAINING))
     run.test("breaks_after", IDEA.replace('p["gap"] < 100', "day.date < LAST or day.missing")
              + "\n\nfrom datetime import date\nLAST = date(2019, 3, 1)\n")
     assert run.screen("breaks_after") == {"passed": True, "t": 3.0, "checks": {"t_at_bar": True}}
