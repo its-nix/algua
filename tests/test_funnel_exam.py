@@ -5,7 +5,9 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+from typer.testing import CliRunner
 
+from algua.cli.main import app
 from algua.funnel import exam, panel
 from algua.funnel import score as s
 from algua.funnel.engine import Trade
@@ -59,10 +61,40 @@ def test_evidence_the_judge_could_not_score_is_refused(tmp_path, sealed, wrong):
 
 @pytest.mark.parametrize("broken", [
     "def rule(:", "x = 1", "def rule(day, p):\n    return [1 / 0]",
-    "def rule(day, p):\n    return None"])
-def test_an_ideas_own_fault_is_its_verdict(tmp_path, sealed, broken):
+    "def rule(day, p):\n    return None", "import sys; sys.exit()",
+    "import sys\ndef rule(day, p):\n    sys.exit()",
+    "from algua.funnel.engine import Trade\ndef rule(day, p):\n    return [Trade(1020.0, 1, 9, 9)]",
+    "def rule(day, p):\n    while True: pass"])
+def test_an_ideas_own_fault_is_its_verdict(tmp_path, sealed, broken, monkeypatch):
+    monkeypatch.setattr(exam, "LIMIT", 1)
     exam.submit(tmp_path / "inbox", "demo", broken, EVIDENCE)
     assert _judge(tmp_path)["error"] == 1
+
+
+def test_an_idea_that_kills_the_judge_goes_to_the_back_of_the_queue(tmp_path, sealed, monkeypatch):
+    for name in ("one", "two", "three"):
+        exam.submit(tmp_path / "inbox", name, IDEA + f"# {name}", EVIDENCE)
+    seen = []
+
+    def killed(scorer, doc):
+        seen.append(doc["id"])
+        raise KeyboardInterrupt  # stands in for a kill: nothing after it runs
+
+    monkeypatch.setattr(exam, "_one", killed)
+    for _ in range(4):
+        with pytest.raises(KeyboardInterrupt):
+            _judge(tmp_path)
+    assert set(seen[:3]) == {"one", "two", "three"} and seen[3] == seen[0]
+
+
+def test_the_commands_judge_and_print_counts_only(tmp_path, sealed, monkeypatch):
+    for name, folder in (("INBOX", "inbox"), ("STATE", "state")):
+        monkeypatch.setenv(f"ALGUA_JUDGE_{name}", str(tmp_path / folder))
+    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
+    for command in ("judge", "exam-summary"):
+        got = CliRunner().invoke(app, ["funnel", command])
+        assert got.exit_code == 0 and json.loads(got.stdout)["judged"] == 1
+        assert "demo" not in got.stdout and "net_r" not in got.stdout
 
 
 def test_a_judge_fault_spends_no_exam_and_stops_nobody(tmp_path, sealed, monkeypatch):

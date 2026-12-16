@@ -14,16 +14,24 @@ Full records stay in the judge's private ``verdicts.jsonl``, which also holds th
 earlier single-market judge. The owner reads pass / fail / inconclusive per idea, everyone else
 aggregate counts (``summary.json``). Research never learns the numbers.
 
-Only the idea's own faults (code that does not load, raises or looks ahead) use up its exam as an
-``error``. A fault of the judge or its data records nothing, so the exam is still there afterwards.
+Only the idea's own faults (code that does not load, raises, looks ahead or runs past ``LIMIT``)
+use up its exam as an ``error``. A fault of the judge or its data records nothing, so the exam is
+still there afterwards. If the whole process is killed, for memory say, the submission it was on
+goes to the back of the queue (``started.txt``), so it cannot keep the others waiting.
+
+The idea's code runs as the judge. Until it runs in a jail, the control against a leak is the code
+review before ``submit``.
 """
 
 import hashlib
 import importlib.util
 import json
 import math
+import signal
 import sys
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -38,12 +46,15 @@ from algua.scoring.exam import exam
 END = date(2026, 11, 26)  # first date after the owned sealed data
 FIRST = date(2023, 9, 1)  # the judge's panel starts here: over 250 sessions of history
 MIN_DAYS = 30
+LIMIT = 600  # seconds for one idea; an ordinary one takes a few
 JUDGE_VERSION = "funnel-1"
 
 
 def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any]) -> dict[str, Any]:
     """Queue one idea. ``evidence`` holds ``params``, ``markets`` and ``research``."""
     _check_evidence(evidence)
+    if not idea:
+        raise ValueError("an idea needs a name")
     sha = hashlib.sha256(source.encode()).hexdigest()
     inbox.mkdir(parents=True, exist_ok=True)
     for path in inbox.glob("*.json"):
@@ -113,7 +124,9 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
     record.touch(mode=0o600, exist_ok=True)
     done = {json.loads(x)["sha"] for x in record.read_text().splitlines() if x.strip()}
     docs, unreadable = _mailbox(inbox)
-    todo = [d for d in docs if d["sha"] not in done]
+    started = state / "started.txt"
+    tries = started.read_text().split() if started.exists() else []
+    todo = sorted((d for d in docs if d["sha"] not in done), key=lambda d: tries.count(d["sha"]))
     faults = []
     if todo:
         panel = Panel.load(panel_path, END)
@@ -122,6 +135,8 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
             raise ValueError(f"the judge's panel must run from {FIRST} through {END}")
         scorer = Scorer(panel)
         for doc in todo:
+            with started.open("a") as fh:
+                fh.write(doc["sha"] + "\n")
             try:
                 got = _one(scorer, doc)
             except Exception as exc:  # noqa: BLE001 - the judge's fault: reported below, no verdict
@@ -160,8 +175,9 @@ def _mailbox(inbox: Path) -> tuple[list[dict[str, Any]], int]:
 def _one(scorer: Scorer, doc: dict[str, Any]) -> dict[str, Any]:
     e = doc["exam"]
     try:
-        rule = _rule(doc["source"])
-        got = scorer.score(rule, e["params"], e["markets"], SEALED, END, restate=False)
+        with _limit(LIMIT):
+            rule = _rule(doc["source"])
+            got = scorer.score(rule, e["params"], e["markets"], SEALED, END, restate=False)
     except IdeaFault as exc:
         return {"verdict": "error", "error": f"{type(exc).__name__}: {exc}"[:300]}
     return verdict(e["research"], got.total(), int((got.trades.sum(axis=0) > 0).sum()))
@@ -172,8 +188,22 @@ def _rule(source: str) -> Rule:
         return load_rule(source).rule
     except (MemoryError, OSError):  # the machine's fault, not the idea's
         raise
-    except Exception as exc:
+    except (Exception, SystemExit) as exc:
         raise IdeaFault(f"does not load: {type(exc).__name__}: {exc}") from exc
+
+
+@contextmanager
+def _limit(seconds: float) -> Iterator[None]:
+    def stop(*_: object) -> None:
+        raise IdeaFault(f"ran longer than {seconds} seconds")
+
+    before = signal.signal(signal.SIGALRM, stop)
+    signal.setitimer(signal.ITIMER_REAL, seconds, 1)  # again each second, if the idea swallows it
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, before)
 
 
 def _publish(record: Path, state: Path) -> dict[str, Any]:
@@ -189,6 +219,8 @@ def _publish(record: Path, state: Path) -> dict[str, Any]:
 
 def _write(path: Path, text: str, mode: int) -> None:
     tmp = path.with_suffix(".tmp")
+    tmp.unlink(missing_ok=True)
+    tmp.touch(mode=0o600)  # never readable by others while it is written
     tmp.write_text(text)
     tmp.chmod(mode)
     tmp.replace(path)

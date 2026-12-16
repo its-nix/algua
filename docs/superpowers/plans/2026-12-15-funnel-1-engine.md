@@ -98,7 +98,7 @@ off the tick grid is an error.
 **Files:** Create `algua/funnel/engine.py`. Test `tests/test_funnel_engine.py`.
 
 **Produces:**
-- `Trade(index, side, stop, target, exit_index=None, trail=None, breakeven=None, market="SP")`, distances in
+- `Trade(index, side, stop, target, market="SP", exit_index=None, trail=None, breakeven=None)`, distances in
   ticks, all positive.
 - `Fill(entry_index, entry, exit_index, exit, outcome)`; `entry_index` is None when unfilled. Prices in ticks
   before costs of slippage; outcomes are today's names.
@@ -152,7 +152,7 @@ minutes and net R per trade, then each idea's daily total.
 
 ### Task 6: The judge
 
-**Files:** Create `algua/funnel/exam.py`. Modify `algua/cli/futures_cmd.py` (`holdout-judge`, `holdout-submit`),
+**Files:** Create `algua/funnel/exam.py`. Modify `algua/cli/futures_research_cmd.py` (`holdout-judge`, `holdout-submit`),
 `deploy/systemd/algua-futures-judge.service`, `deploy/systemd/README.md`, `docs/architecture.md`,
 `AGENTS.md`. Delete the judging half of `algua/futures/holdout.py` and its tests once nothing calls it.
 

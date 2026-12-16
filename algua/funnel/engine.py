@@ -39,16 +39,20 @@ class Trade:
     def __post_init__(self) -> None:
         if self.market not in TRADED:
             raise ValueError(f"unknown market {self.market}")
+        for name in ("index", "side", "stop", "target", "exit_index", "trail", "breakeven"):
+            value = getattr(self, name)
+            if value is None and name in ("exit_index", "trail", "breakeven"):
+                continue
+            if isinstance(value, bool) or not isinstance(value, int | np.integer):
+                raise ValueError(f"{name} must be a whole number")
         if self.side not in (1, -1):
             raise ValueError("side must be 1 or -1")
         if not 0 <= self.index < MINUTES:
             raise ValueError("index must be a minute of the session")
         for name in ("stop", "target", "trail", "breakeven"):
             value = getattr(self, name)
-            if value is None and name in ("trail", "breakeven"):
-                continue
-            if not isinstance(value, int | np.integer) or value <= 0:
-                raise ValueError(f"{name} must be a positive whole number of ticks")
+            if value is not None and value <= 0:
+                raise ValueError(f"{name} must be a positive number of ticks")
         if self.exit_index is not None and not self.index + 1 < self.exit_index < MINUTES:
             raise ValueError("exit_index must be at least index + 2 and inside the session")
 
