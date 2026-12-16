@@ -17,7 +17,7 @@ from string import Template
 from typing import Any, Protocol
 
 from algua.funnel.ask import Ask, BadAnswer, ask_json
-from algua.funnel.sheet import Sheet
+from algua.funnel.sheet import Sheet, card_text, sheet_row
 from algua.markets.specs import TRADED
 from algua.primitives.atomic_io import write_text_atomic
 
@@ -283,37 +283,6 @@ def summary(ideas: list[dict[str, Any]]) -> dict[str, Any]:
         ended[at] = ended.get(at, 0) + 1
     return {"ideas": len(ideas), "cards": sum("card" in i for i in ideas), "ended_at": ended,
             "to_review": [i["card"]["name"] for i in ideas if i["step"] == "review"]}
-
-
-def card_text(idea: dict[str, Any]) -> str:
-    c = idea.get("card")
-    if not c:
-        return ""
-    return "\n".join([
-        c["name"], f"Signal: {c['signal']}", f"Entry: {c['entry']}", f"Exit: {c['exit']}",
-        f"Stop {c['stop_pct']}%, target {c['target_pct']}%, expected gain "
-        f"{c['expected_gain_pct']}% of the average daily range",
-        f"About {c['days_per_year']} days a year",
-        f"Why it lasts: {c.get('why_it_lasts', '')}",
-        f"What would prove it wrong: {c.get('what_would_prove_it_wrong', '')}"])
-
-
-def sheet_row(idea: dict[str, Any]) -> dict[str, str]:
-    card, test = idea.get("card", {}), idea.get("first_test", {})
-    result = idea["stopped"] or {"review": "passed the screen; waiting for review"}.get(
-        idea["step"], "")
-    if "gross_t" in test:
-        result += (f" [2010-2018: t {test['gross_t']:.1f} before costs, {test['net_t']:.1f} after, "
-                   f"{test['trades']} trades]")
-    kept = [f["fix"] for f in idea.get("fixes", []) if f["kept"]]
-    if kept:
-        result += f" [fixes kept: {', '.join(kept)}]"
-    return {"id": idea["id"], "pitch": idea["pitch"],
-            "who pays us": card.get("who_pays") or idea["who_pays"], "from": idea["from"],
-            "markets": ", ".join(card.get("markets", [])), "card": card_text(idea),
-            "step": "finished" if idea["step"] == "done" else idea["step"],
-            "result": result.strip(), "lesson": idea["lesson"],
-            "frozen copy": idea.get("link", ""), "updated": idea["updated"]}
 
 
 def _lines(items: Iterable[str]) -> str:
