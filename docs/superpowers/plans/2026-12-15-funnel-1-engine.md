@@ -139,7 +139,7 @@ the decision minute is overwritten in all markets, the rule runs again, and the 
 
 **Files:** Create `scripts/funnel_engine_parity.py` (it imports the old engine, which `algua/studies` may
 not, and is deleted with it in part 3); add `algua funnel build-panel` in `algua/cli/funnel_cmd.py`. Create
-`docs/research/2026-12-15-funnel-engine-parity.md`.
+`docs/research/2026-12-16-funnel-engine-parity.md`.
 
 For every idea file already scored (944, copied from the server's branch) at its base setting on train and validation:
 take the old rule's candidates on the old sessions, replay them with both simulators, and compare outcome,

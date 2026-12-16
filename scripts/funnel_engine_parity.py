@@ -19,7 +19,7 @@ from typing import Any
 from algua.data.store import DataStore
 from algua.funnel import engine
 from algua.funnel.panel import Panel, index
-from algua.futures import cross_market, vol_search
+from algua.futures import cross_market, ideas, vol_search
 from algua.futures import screen_v3 as v3
 from algua.futures.continuation_real import LONG_SPLIT, load_sessions
 from algua.futures.intraday_ideas import exit_problem
@@ -96,6 +96,7 @@ def main() -> None:
     for name in ("--store", "--panel", "--ideas", "--out"):
         ap.add_argument(name, type=lambda p: Path(p).expanduser(), required=name != "--out")
     ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--only", nargs="*", help="compare only these idea names")
     args = ap.parse_args()
     store = DataStore(args.store)
     sessions, _ = load_sessions(store, LONG_SPLIT)
@@ -107,7 +108,10 @@ def main() -> None:
         raise SystemExit(f"{len(missing)} old sessions are not in the panel, e.g. {missing[:5]}")
     ctx = contexts(sessions, overnight, cross_market.load(args.store, LONG_SPLIT.sealed_start))
     STATE.update(sessions=sessions, ctx=ctx, panel=panel, row=row)
+    ideas.__path__.append(str(args.ideas))  # some ideas import a date list from another idea
     files = sorted(p for p in args.ideas.glob("*.py") if p.stem != "__init__")
+    if args.only:
+        files = [p for p in files if p.stem in args.only]
     with multiprocessing.get_context("fork").Pool(args.jobs) as pool:
         results = list(pool.imap_unordered(compare, files, chunksize=4))
     errors = Counter(r["error"] for r in results if "error" in r)
