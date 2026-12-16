@@ -21,8 +21,9 @@ from algua.funnel.score import IdeaFault, Rule, Score, Scorer
 from algua.markets.specs import TRADED
 
 VERSION = "funnel-1"  # engine, fixes and steps; a change that moves results needs a new one
-MAX_FIXES = 3
-LINK_BAR: float | None = None  # t of a link idea on 2019 to 2023; not set before its own run
+MAX_FIXES = 0  # set by the fake-idea run: with even one, over 2% of worthless ideas can pass
+LINK_BAR: float | None = 1.85  # t of a link idea on 2019 to 2023, from the scrambled links
+LUCK, LINK_LUCK = 0.004, 0.012  # share of worthless ideas that pass, in the worst cell of each run
 INVENTED = 320  # sessions of invented prices for ``check``
 
 
@@ -115,7 +116,7 @@ class Flow:
         """Step 5's report on the early years, with the kept fixes on, and the fixes left to try."""
         idea, kept, tried = self._refinable(name)
         menu = [f for f in (NAMES if idea.signal else (*MENU, FIRST))
-                if f not in {a.fixes[-1] for a in tried}]
+                if len(tried) < MAX_FIXES and f not in {a.fixes[-1] for a in tried}]
         return {"kept": kept, "tries_left": MAX_FIXES - len(tried), "menu": menu,
                 "trades": steps.losses(self._score(idea, kept), self.scorer)}
 
@@ -185,10 +186,12 @@ def report(ledger: Ledger) -> dict[str, Any]:
     """How far every idea came."""
     done = ledger.attempts()
     ideas: dict[str, dict[str, Any]] = {}
+    luck = 0.0
     for a in done:
         idea = ideas.setdefault(a.idea, {"first_test": None, "fixes": [], "screen": None})
         if a.step == "test":
             idea["first_test"] = a.result["passed"]
+            luck += LINK_LUCK if a.result.get("link") else LUCK
         elif a.step == "fix" and a.result["kept"]:
             idea["fixes"].append(a.fixes[-1])
         elif a.step == "screen":
@@ -197,4 +200,5 @@ def report(ledger: Ledger) -> dict[str, Any]:
     return {"ideas": len(ideas), "passed_first_test": sum(bool(i["first_test"]) for i in
                                                           ideas.values()),
             "passed_screen": sum(bool(i["screen"]) for i in ideas.values()),
+            "passes_by_luck_if_all_worthless": round(luck, 2),
             "settings_scored": sum(a.step != "screen" for a in done), "by_idea": ideas}

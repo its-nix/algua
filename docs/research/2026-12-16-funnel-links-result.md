@@ -34,8 +34,10 @@ The strongest is 7.6; by luck the strongest is 3.9 in the median scramble and 4.
 | 3 | 12.3% / 22.1% / 16.1% | 2.20 | 1.0% / 1.0% / 1.0% |
 
 Without its own bar, up to one worthless link in five would pass the screen, because the early years both found it and
-judge it. The number of fixes is set by the [fake-idea run](2026-12-16-funnel-fake-ideas-preregistration.md), which is
-not complete; `LINK_BAR` in `algua/funnel/flow.py` stays unset, and refuses link ideas, until then.
+judge it.
+
+**Outcome:** the [fake-idea run](2026-12-16-funnel-fake-ideas-result.md) allows no fixes, so the link bar is 1.85
+(`LINK_BAR` in `algua/funnel/flow.py`). At most 1.2% of scrambled links pass with it.
 
 ## Limits
 - The scrambled ideas enter at the link's own moment with three fixed stop and target pairs. A writer has more freedom, so

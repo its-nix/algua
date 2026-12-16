@@ -33,4 +33,4 @@ every attempt recorded, and proof that worthless ideas rarely get through.
 3. `ledger.py`, `flow.py`, commands `algua funnel test | losses | fix | screen | submit | report`.
 4. `fakes.py` and `algua funnel fakes`: the run in the
    [preregistration](../../research/2026-12-16-funnel-fake-ideas-preregistration.md). Commit that first.
-5. Run it, write up the result, set the number of fixes and the expected-by-luck rate.
+5. Run it, write up the result, set the number of fixes and the expected-by-luck rate. Done: [no fixes](../../research/2026-12-16-funnel-fake-ideas-result.md).

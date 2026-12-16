@@ -46,8 +46,7 @@ That is no full jail, so it runs only submissions that someone other than their 
 and research evidence both: candidates reach its mailbox through `algua/funnel/exam.submit`, and wait
 there until the reviewer adds the ticket (the mailbox file's name without `.json`, a hash of the whole
 submission) to the judge's own list:
-`echo <ticket> | sudo -u algua-judge tee -a /var/lib/algua-judge/state/approved.txt`. Submissions are
-paused until part 2 of the one-funnel spec, so nothing is to be approved before then.
+`echo <ticket> | sudo -u algua-judge tee -a /var/lib/algua-judge/state/approved.txt`.
 
 Full records stay private to the judge. The owner reads pass / fail / inconclusive with
 `sudo cat /var/lib/algua-judge/state/owner.json`; aggregate counts come from
