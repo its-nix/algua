@@ -90,6 +90,8 @@ def screen(score: Score, around: Callable[[], Sequence[Score]], regime: str | No
            bar: float = BAR) -> dict[str, Any]:
     """Step 6 on all training years after costs. ``around`` scores the nearby settings, and is only
     called for an idea that reaches the bar."""
+    if not bar >= BAR:
+        raise ValueError(f"the bar never goes below {BAR}")  # owner decision, 2026-12-15
     on = inside(score, TRAINING)
     by_market, daily = score.daily[:, on], score.total()[on]
     t, total, n = t_stat(daily), float(daily.sum()), len(daily)

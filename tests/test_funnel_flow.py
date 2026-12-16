@@ -223,6 +223,7 @@ def test_the_real_decisions_from_test_to_mailbox(scorer, tmp_path, monkeypatch):
     got = call("screen", "winner")
     assert got["passed"] and len(got["checks"]) == 9 and got["t"] > 2.7
     assert call("submit", "winner")["submitted"] and call("report")["passed_screen"] == 1
+    assert call("submit", "winner")["reason"] == "already submitted"  # one exam
     assert len(list((tmp_path / "inbox").glob("*.json"))) == 1
 
 

@@ -20,7 +20,7 @@ Share passing the screen, with the one-sided 95% upper bound in brackets; 1,000 
 | every day | one | 92% | 0.1% (0.5%) | 1.0% (1.7%) | 2.4% (**3.4%**) | 3.4% (**4.5%**) |
 | every day | group | 100% | 0.2% (0.6%) | 1.9% (**2.8%**) | 2.9% (**3.9%**) | 3.3% (**4.4%**) |
 
-- All together: 0.2%, 1.2%, 2.0% and 2.7% for 0 to 3 fixes. One fix makes luck about five times as
+- All together: 0.23%, 1.20%, 2.03% and 2.72% for 0 to 3 fixes. One fix makes luck about five times as
   likely and three fixes about twelve times, even though each one must also help on 2019 to 2023.
 - **Expected by luck:** without fixes the worst cell passes 0.4% of worthless ideas, and at most 0.9% with 95% confidence.
   `algua funnel report` shows both next to the number that passed. For a batch of 50 that is 0.2 to 0.5 passes: one
