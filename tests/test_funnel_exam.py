@@ -36,9 +36,10 @@ def _judge(tmp_path, approve=True):
     """One run of the judge, with every submission approved unless told otherwise."""
     if approve:
         texts = [f.read_text() for f in (tmp_path / "inbox").glob("*.json")]
-        shas = [json.loads(x).get("sha", "") for x in texts if x.startswith('{"')]
+        docs = [json.loads(x) for x in texts if x.startswith('{"')]
+        tickets = [exam.ticket(d) for d in docs if "exam" in d]
         (tmp_path / "state").mkdir(exist_ok=True)
-        (tmp_path / "state" / "approved.txt").write_text("\n".join(shas))
+        (tmp_path / "state" / "approved.txt").write_text("\n".join(tickets))
     return exam.judge(tmp_path / "panel", tmp_path / "inbox", tmp_path / "state")
 
 
@@ -130,7 +131,7 @@ def test_the_judge_itself_gives_one_exam_per_code_and_per_name(tmp_path, sealed)
     (inbox / "0tweak.json").write_text(json.dumps(tweak | {"submitted_at": "2099"}))
     assert _judge(tmp_path)["judged"] == 1 and _judge(tmp_path)["judged"] == 1
     row = json.loads((tmp_path / "state" / "verdicts.jsonl").read_text())
-    assert row["sha"] == first.stem  # the first one submitted
+    assert row["sha"] == json.loads(first.read_text())["sha"]  # the first one submitted
 
 
 def test_only_reviewed_code_is_run(tmp_path, sealed, monkeypatch):
@@ -139,7 +140,15 @@ def test_only_reviewed_code_is_run(tmp_path, sealed, monkeypatch):
         patch.setattr(exam, "load_rule", lambda source: pytest.fail("ran unreviewed code"))
         got = _judge(tmp_path, approve=False)
     assert got["judged"] == 0 and got["waiting_for_review"] == 1
-    got = _judge(tmp_path)
+    path = next((tmp_path / "inbox").glob("*.json"))
+    approved = tmp_path / "state" / "approved.txt"
+    approved.write_text(path.stem)
+    doc = json.loads(path.read_text())
+    better = doc | {"exam": EVIDENCE | {"research": [3000, 900.0, 3000.0]}}
+    path.write_text(json.dumps(better))  # the approval does not cover other evidence
+    assert _judge(tmp_path, approve=False)["waiting_for_review"] == 1
+    path.write_text(json.dumps(doc))
+    got = _judge(tmp_path, approve=False)
     assert got["judged"] == 1 and got["waiting_for_review"] == 0
 
 
@@ -218,7 +227,8 @@ def test_judge_scores_once_and_publishes_counts_only(tmp_path, sealed):
     assert first["unreadable_submissions"] == 0
     assert _judge(tmp_path) == first  # nothing is judged twice, old submissions are left alone
     assert set(json.loads((state / "summary.json").read_text())) == {
-        "judge", "judged", "pass", "fail", "inconclusive", "error"}
+        "judge", "judged", "pass", "fail", "inconclusive", "error", "unreadable_submissions",
+        "waiting_for_review"}
     (state / "verdicts.jsonl").chmod(0o600)
     assert (state / "owner.json").stat().st_mode & 0o077 == 0
     assert [r["id"] for r in json.loads((state / "owner.json").read_text())] == ["before", "demo"]

@@ -19,8 +19,9 @@ use up its exam as an ``error``. A fault of the judge or its data records nothin
 still there afterwards. If the whole process is killed, for memory say, the submission it was on
 goes to the back of the queue (``started.txt``); after ``MAX_KILLS`` such ends it is an ``error``.
 
-The idea's code runs as the judge, so the judge touches only code that has been reviewed: its hash
-must be in ``approved.txt``, in the judge's private folder, which research cannot write.
+The idea's code runs as the judge and its research evidence counts in the verdict, so the judge
+touches only what has been reviewed: the ``ticket`` of the whole submission must be in
+``approved.txt``, in the judge's private folder, which research cannot write.
 """
 
 import hashlib
@@ -64,12 +65,18 @@ def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any]) -> dic
     sha = hashlib.sha256(source.encode()).hexdigest()
     inbox.mkdir(parents=True, exist_ok=True)
     for path in inbox.glob("*.json"):
-        if path.stem == sha or _name(path) == idea:
+        if {sha, idea} & _names(path):
             return {"submitted": False, "reason": "already submitted", "sha": sha, "id": idea}
     doc = {"judge": JUDGE_VERSION, "id": idea, "sha": sha, "source": source, "exam": evidence,
            "submitted_at": datetime.now(UTC).isoformat(timespec="seconds")}
-    _write(inbox / f"{sha}.json", json.dumps(doc), 0o644)
-    return {"submitted": True, "sha": sha, "id": idea}
+    _write(inbox / f"{ticket(doc)}.json", json.dumps(doc), 0o644)
+    return {"submitted": True, "sha": sha, "id": idea, "ticket": ticket(doc)}
+
+
+def ticket(doc: dict[str, Any]) -> str:
+    """What a reviewer approves: the hash of the name, the code and the evidence together."""
+    parts = {k: doc[k] for k in ("id", "source", "exam")}
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
 
 
 def _check_evidence(evidence: Any) -> None:
@@ -90,12 +97,13 @@ def _check_evidence(evidence: Any) -> None:
         raise ValueError("research must be sessions (2 or more), sum and sum of squares of daily R")
 
 
-def _name(path: Path) -> str | None:
-    """The idea a mailbox file names; None when the file cannot be read."""
+def _names(path: Path) -> set[str]:
+    """The idea and the code hash a mailbox file holds; empty when the file cannot be read."""
     try:
-        return json.loads(path.read_text()).get("id")
+        doc = json.loads(path.read_text())
+        return {x for x in (doc.get("id"), doc.get("sha")) if isinstance(x, str)}
     except (OSError, ValueError, AttributeError):
-        return None
+        return set()
 
 
 def load_rule(source: str):
@@ -140,7 +148,7 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
     for doc in sorted(docs, key=lambda d: d["submitted_at"]):  # one exam per code and per name
         if taken & {doc["sha"], doc["id"]}:
             continue
-        if doc["sha"] not in reviewed:
+        if ticket(doc) not in reviewed:
             unreviewed += 1
             continue
         taken |= {doc["sha"], doc["id"]}
@@ -170,8 +178,8 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
             row = {"id": doc["id"], "sha": doc["sha"], "judge": JUDGE_VERSION,
                    "judged_at": datetime.now(UTC).isoformat(timespec="seconds"), **got}
             _append(record, json.dumps(row) + "\n")
-    summary = _publish(record, state) | {"unreadable_submissions": unreadable,
-                                         "waiting_for_review": unreviewed}
+    summary = _publish(record, state, {"unreadable_submissions": unreadable,
+                                       "waiting_for_review": unreviewed})
     if faults:
         raise RuntimeError(f"{len(faults)} submissions not judged, judge fault: {sorted(faults)}")
     return summary
@@ -246,11 +254,11 @@ def _limit(seconds: float) -> Iterator[None]:
         signal.signal(signal.SIGALRM, before)
 
 
-def _publish(record: Path, state: Path) -> dict[str, Any]:
+def _publish(record: Path, state: Path, queue: dict[str, int]) -> dict[str, Any]:
     rows = [json.loads(x) for x in record.read_text().splitlines() if x.strip()]
     counts = {k: sum(r["verdict"] == k for r in rows)
               for k in ("pass", "fail", "inconclusive", "error")}
-    summary = {"judge": JUDGE_VERSION, "judged": len(rows), **counts}
+    summary = {"judge": JUDGE_VERSION, "judged": len(rows), **counts, **queue}
     _write(state / "summary.json", json.dumps(summary), 0o644)
     owner = [{"id": r["id"], "sha": r["sha"][:12], "verdict": r["verdict"]} for r in rows]
     _write(state / "owner.json", json.dumps(owner, indent=1), 0o600)
