@@ -130,7 +130,8 @@ name = "the data layer and scorer are leaves (no research package, config or cli
 type = "forbidden"
 source_modules = ["algua.markets", "algua.scoring"]
 forbidden_modules = [
-    "algua.cli", "algua.config", "algua.data", "algua.futures", "algua.lab", "algua.studies",
+    "algua.cli", "algua.config", "algua.data", "algua.funnel", "algua.futures", "algua.lab",
+    "algua.studies",
 ]
 
 [[tool.importlinter.contracts]]
@@ -152,6 +153,12 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "the funnel stands on the shared layer only (no cli, old engine or lab)"
+type = "forbidden"
+source_modules = ["algua.funnel"]
+forbidden_modules = ["algua.cli", "algua.futures", "algua.lab", "algua.data", "algua.studies"]
+
+[[tool.importlinter.contracts]]
 name = "studies never import the cli or the old research packages"
 type = "forbidden"
 source_modules = ["algua.studies"]
@@ -168,6 +175,7 @@ name = "cli command modules are independent of one another (no cli->cli sibling 
 type = "independence"
 modules = [
     "algua.cli.data_cmd",
+    "algua.cli.funnel_cmd",
     "algua.cli.futures_cmd",
     "algua.cli.futures_research_cmd",
     "algua.cli.lab_cmd",

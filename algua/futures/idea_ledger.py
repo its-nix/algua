@@ -253,18 +253,6 @@ def report() -> dict[str, Any]:
     }
 
 
-def exam_inputs(path: Path) -> dict[str, Any]:
-    """What the blind judge needs from research about a candidate: setting, sizing and evidence."""
-    row = _db().execute(
-        f"select result from {TRIALS} where idea = ? and code_hash = ? and scorer = ?",
-        (path.stem, _hash(path.read_text()), vol_search.ROW),
-    ).fetchone()
-    result = json.loads(row[0]) if row else {"error": "this exact file was never scored"}
-    if "error" in result or (failed := _failed(result)):
-        raise ValueError(f"{path.stem} is not a candidate: {result.get('error') or failed}")
-    return {k: result[k] for k in ("params", "converted", "research")}
-
-
 def daily(hid: str) -> dict[str, dict[str, int]]:
     """The last fixed-tick score's daily net cents per partition (empty if there is none)."""
     row = _db().execute(

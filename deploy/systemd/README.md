@@ -26,23 +26,34 @@ sudo systemctl daemon-reload && sudo systemctl enable --now algua-deploy.timer
 
 ## Blind holdout judge (futures)
 
-`algua-futures-judge.timer` runs `algua futures holdout-judge` every 15 minutes as `algua-judge`,
-the only user that can read the sealed store, with no network (PRD §9.2, roadmap E1). Reviewed
-candidates are queued from the research side with `algua futures holdout-submit ID` (run in the
-idea loop's checkout, where the idea file lives). Full records stay private to the judge. The owner
-reads pass / fail / inconclusive with `sudo cat /var/lib/algua-judge/state/owner.json`, and
-everyone else gets aggregate counts with `algua futures holdout-summary`.
+`algua-futures-judge.timer` runs `algua funnel judge` every 15 minutes as `algua-judge`, the only
+user that can build or read a panel of the sealed years, with no network (PRD §9.2, roadmap E1).
+The service runs the idea's code with no network, a private `/tmp` and only its own folder writable.
+That is no full jail, so it runs only submissions that someone other than their writer has read, code
+and research evidence both: candidates reach its mailbox through `algua/funnel/exam.submit`, and wait
+there until the reviewer adds the ticket (the mailbox file's name without `.json`, a hash of the whole
+submission) to the judge's own list:
+`echo <ticket> | sudo -u algua-judge tee -a /var/lib/algua-judge/state/approved.txt`. Submissions are
+paused until part 2 of the one-funnel spec, so nothing is to be approved before then.
 
-One-time host setup (the store copy carries the sealed years the research user must not need):
+Full records stay private to the judge. The owner reads pass / fail / inconclusive with
+`sudo cat /var/lib/algua-judge/state/owner.json`; aggregate counts come from
+`algua funnel exam-summary`, run with sudo because the judge's folder is closed to everyone else.
+
+One-time host setup:
 
 ```bash
 sudo useradd --system --home /var/lib/algua-judge --shell /usr/sbin/nologin algua-judge
 sudo usermod -aG algua algua-judge            # traverse /home/algua to the code and mailbox
 sudo install -d -o algua-judge -g algua-judge -m 0700 /var/lib/algua-judge
-sudo rsync -a --chown=algua-judge:algua-judge /home/algua/algua-data/mes-store/ \
-  /var/lib/algua-judge/mes-store/
+# place the owned files under /var/lib/algua-judge/{markets-raw/<market>,mes-raw}, owned by algua-judge
+sudo -u algua-judge env HOME=/var/lib/algua-judge ALGUA_FUNNEL_PANEL=/var/lib/algua-judge/panel \
+  /home/algua/Projects/algua/.venv/bin/algua funnel build-panel \
+  --raw-dir /var/lib/algua-judge --for-judge
 sudo -u algua install -d -m 0755 /home/algua/algua-data/futures-ideas/holdout-inbox
 ```
 
-Until the research store is rebuilt without the sealed years, the wall on the research side is the
-loaders' sealed cutoff (`load_sessions`), not file permissions.
+On the research side the wall is code, not file permissions: `algua/markets/minutes.read` refuses any
+read past the sealed start unless the operating-system user is `algua-judge`, but the research
+user's own copies of the price files still include those years. Idea code must therefore run in a jail
+that shows it only the research panel, which ends at the sealed start.

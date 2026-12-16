@@ -131,7 +131,7 @@ The report also shows each idea's largest daily P&L correlation with the other i
 money in train. The desk wants members that do not move together.
 
 A candidate is not an edge. It goes to independent review, then to the blind holdout judge
-(`futures holdout-submit`, PRD §9.2). The judge replays the kept setting once on the sealed years at
+(`algua/funnel/exam.py`, PRD §9.2). The judge replays the kept setting once on the sealed years at
 actual costs. A pass needs a positive sealed result and t ≥ 3 over all years together. Research never sees holdout numbers, and the sealed years
 are never loaded by research.
 
