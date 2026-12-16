@@ -49,7 +49,9 @@ def _pythons(link: Path) -> list[str]:
     """The folders of the environment's Python when uv brought its own: the one its link names,
     which may be uv's short name for it, and the real one."""
     homes = [Path(sys.base_prefix).resolve()]
-    while link.is_symlink():
+    for _ in range(40):  # as many links as Linux itself follows
+        if not link.is_symlink():
+            break
         link = Path(os.path.normpath(link.parent / os.readlink(link)))
         homes.append(link.parents[1])
     homes.append(link.resolve().parents[1])

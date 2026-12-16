@@ -219,6 +219,8 @@ def check(name: str, source: str) -> dict[str, Any]:
         idea = Idea.load(name, source)
         got = Scorer(synthetic(INVENTED)).score(idea.rule, idea.params, idea.markets,
                                                 date.min, date.max)
+    except MemoryError:  # the machine's fault
+        raise
     except (Exception, SystemExit) as exc:  # noqa: BLE001 - the writer gets the reason back
         cause = f": {exc.__cause__}" if exc.__cause__ else ""  # on invented prices it may speak
         return {"ok": False, "error": f"{type(exc).__name__}: {exc}{cause}"[:600]}

@@ -26,7 +26,7 @@ Spec: [one funnel](../specs/2026-12-15-one-funnel-design.md).
 
 ## Tasks
 
-1. `drive.py` (restored), `sheet.py`: take in owner rows, write one row per idea, put the frozen copy in the folder.
+1. `drive.py` and `google.py` (restored; merged first, in their own pull request), `sheet.py`: take in owner rows, write one row per idea, put the frozen copy in the folder.
 2. `ask.py`: one question to the first model that answers; `funnel` agent without tools; "spending limit" counts as
    a model that is down.
 3. `facts.py`: cost and movement per market, 2010 to 2018.
