@@ -150,7 +150,8 @@ def test_a_rule_that_breaks_later_still_ends_its_step(run):
                    "tries_left": 1}
     run.scorer = SimpleNamespace(score=real, daily=run.scorer.daily)
     got = run.screen("wide_breaks")  # a nearby setting
-    assert got["passed"] is False and "ZeroDivisionError" in got["error"]
+    assert got == {"passed": False, "t": None, "checks": {"runs": False}}
+    assert "ZeroDivisionError" in run.ledger.attempts("wide_breaks", ("screen",))[0].result["error"]
     assert flow.report(run.ledger)["by_idea"]["wide_breaks"]["failed"] == ["runs"]
     assert run.screen("wide_breaks") == got  # asked again, the same answer
 
@@ -161,6 +162,16 @@ def test_a_break_in_the_late_years_says_nothing_of_them(run):
     assert got == {"passed": False, "error": "the rule breaks on some day after the early years"}
     early = IDEA.replace('p["gap"] < 100', "day.missing")
     assert "missing" in run.test("breaks_early", early)["error"]
+
+
+def test_the_year_after_training_never_decides_the_screen(run, tmp_path, monkeypatch):
+    monkeypatch.setattr(steps, "TRAINING", (steps.EARLY[0], date(2019, 3, 1)))
+    monkeypatch.setattr(flow.Flow._score, "__defaults__", (None, steps.TRAINING))
+    run.test("breaks_after", IDEA.replace('p["gap"] < 100', "day.date < LAST or day.missing")
+             + "\n\nfrom datetime import date\nLAST = date(2019, 3, 1)\n")
+    assert run.screen("breaks_after") == {"passed": True, "t": 3.0, "checks": {"t_at_bar": True}}
+    with pytest.raises(ValueError, match="breaks after the training years"):
+        run.submit("breaks_after", tmp_path / "inbox")
 
 
 def test_steps_cannot_be_skipped(run, tmp_path, monkeypatch):
