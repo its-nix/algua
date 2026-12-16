@@ -19,7 +19,7 @@ from algua.funnel.ask import Ask, BadAnswer, NoAgent, NoModel, ask_json
 from algua.funnel.card import check_card, too_small
 from algua.funnel.drive import DriveError
 from algua.funnel.ledger import Refused
-from algua.funnel.pitches import pick
+from algua.funnel.pitches import pick, source
 from algua.funnel.progress import (
     BROKEN,
     FAULTS,
@@ -92,7 +92,8 @@ class Work:
             if not re.fullmatch(r"f\d{4}", id) or (self.home / "ideas" / f"{id}.json").exists():
                 id = self.next_id()
                 self.sheet.claim(row, id)
-            self.new(row["pitch"].strip(), row.get("who pays us", "").strip(), "owner", id)
+            self.new(row["pitch"].strip(), row.get("who pays us", "").strip(),
+                     source(row), id)
 
     def pitch(self, room: int) -> None:
         """At most ``room`` new ideas."""
@@ -259,15 +260,15 @@ class Work:
         while True:
             self.take_in()
             ideas = self.ideas()
-            refuse(ideas, self.home)
             open_ = [i for i in ideas if i["step"] not in ("done", "review")]
+            room = cards - count_cards(ideas)
+            if not open_ and room <= 0:
+                return summary(ideas)
+            refuse(ideas, self.home)
             if open_:
                 self.advance(open_[0])
-            elif (room := cards - count_cards(ideas)) > 0:
-                self.pitch(room)
             else:
-                break
-        return summary(ideas)
+                self.pitch(room)
 
 
 def _verdict(x: Any) -> None:

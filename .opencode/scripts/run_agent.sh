@@ -207,7 +207,7 @@ if [ "$rc" -eq 0 ] && grep -qE "$REJECT_RE" "${LOGS[@]}" 2>/dev/null; then
   echo "run_agent.sh: the provider rejected the primary agent's request but the runtime exited 0; reporting failure" >>"$LOGFILE"
   rc=3
 fi
-if grep -qE "$LOST_RE" "$LOGFILE" 2>/dev/null; then
+if [ "$rc" -eq 0 ] && grep -qE "$LOST_RE" "$LOGFILE" 2>/dev/null; then
   echo "run_agent.sh: another agent answered instead of ${MODE}; refusing the run" >>"$LOGFILE"
   rc=2
 fi

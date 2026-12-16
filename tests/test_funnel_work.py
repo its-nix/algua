@@ -283,8 +283,9 @@ def test_an_idea_that_crashes_the_machine_is_put_aside(desk):
     assert not idea["lesson"] and book.rows[0]["result"] == idea["stopped"]
     for n in range(2):  # three such ideas: not bad luck any more
         w.save(idea | {"id": f"f000{n + 2}"})
+    assert w.run(0)["cards"] == 0  # a full batch has nothing to refuse
     with pytest.raises(RuntimeError, match="find out why"):
-        w.run(0)
+        w.run(1)
 
 
 def test_a_refusal_ends_the_idea_at_once_and_is_no_crash(desk):
@@ -332,6 +333,22 @@ def test_a_row_google_refuses_stops_nothing(desk):
     w.run(0)
     assert {i["step"] for i in w.ideas()} == {"done"}
     assert "step" not in book.rows[0] and book.rows[1]["step"] == "finished"
+
+
+def test_a_link_idea_brought_back_from_the_sheet_is_still_one(desk, tmp_path):
+    pitches = [{"pitch": f"idea {n}", "who_pays": "x", "link": n % 3 + 1} for n in range(20)]
+    mine, funnel = themes.Themes(["link A", "link B", "link C"]), Pretend()
+    w, _, book = desk(model=Model(pitch=json.dumps(pitches), pick="[1, 2, 3]"), themes=mine,
+                      funnel=funnel)
+    w.run(3)
+    for p in (tmp_path / "ideas").glob("*.json"):
+        p.unlink()
+    book.rows[0]["from"] = ""  # the owner may edit the sheet
+    book.rows += [{"pitch": "mine"}, {"id": "f0009", "pitch": "a paper's", "from": "reading"}]
+    funnel.calls.clear()
+    w.run(0)
+    assert [i["from"] for i in w.ideas()] == ["links"] * 3 + ["owner", "reading"]
+    assert [c[2] for c in funnel.calls if c[0] == "test"] == [True] * 3 + [False] * 2
 
 
 def test_two_rows_with_one_id_are_two_ideas(desk):
