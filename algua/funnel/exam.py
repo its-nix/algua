@@ -27,9 +27,11 @@ import hashlib
 import importlib.util
 import json
 import math
+import os
 import signal
 import sys
 import tempfile
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
@@ -47,6 +49,7 @@ END = date(2026, 11, 26)  # first date after the owned sealed data
 FIRST = date(2023, 9, 1)  # the judge's panel starts here: over 250 sessions of history
 MIN_DAYS = 30
 LIMIT = 600  # seconds for one idea; an ordinary one takes a few
+BUDGET = 2700  # start no idea later than this in one run: the service is stopped after 3600
 JUDGE_VERSION = "funnel-1"
 
 
@@ -122,11 +125,18 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
     state.chmod(0o711)  # others may open summary.json by name, never list or read verdicts
     record = state / "verdicts.jsonl"
     record.touch(mode=0o600, exist_ok=True)
-    done = {json.loads(x)["sha"] for x in record.read_text().splitlines() if x.strip()}
+    rows = [json.loads(x) for x in record.read_text().splitlines() if x.strip()]
+    taken = {r["sha"] for r in rows} | {r["id"] for r in rows}
     docs, unreadable = _mailbox(inbox)
     started = state / "started.txt"
     tries = started.read_text().split() if started.exists() else []
-    todo = sorted((d for d in docs if d["sha"] not in done), key=lambda d: tries.count(d["sha"]))
+    todo = []
+    for doc in sorted(docs, key=lambda d: d["submitted_at"]):  # one exam per code and per name
+        if not taken & {doc["sha"], doc["id"]}:
+            taken |= {doc["sha"], doc["id"]}
+            todo.append(doc)
+    todo.sort(key=lambda d: tries.count(d["sha"]))
+    begun = time.monotonic()
     faults = []
     if todo:
         panel = Panel.load(panel_path, END)
@@ -135,6 +145,8 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
             raise ValueError(f"the judge's panel must run from {FIRST} through {END}")
         scorer = Scorer(panel)
         for doc in todo:
+            if time.monotonic() - begun > BUDGET:
+                break  # the next run goes on from here
             with started.open("a") as fh:
                 fh.write(doc["sha"] + "\n")
             try:
@@ -144,8 +156,7 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
                 continue
             row = {"id": doc["id"], "sha": doc["sha"], "judge": JUDGE_VERSION,
                    "judged_at": datetime.now(UTC).isoformat(timespec="seconds"), **got}
-            with record.open("a") as fh:
-                fh.write(json.dumps(row) + "\n")
+            _append(record, json.dumps(row) + "\n")
     summary = _publish(record, state) | {"unreadable_submissions": unreadable}
     if faults:
         raise RuntimeError(f"{len(faults)} submissions not judged, judge fault: {sorted(faults)}")
@@ -161,10 +172,11 @@ def _mailbox(inbox: Path) -> tuple[list[dict[str, Any]], int]:
             doc = json.loads(path.read_text())
             if doc.get("judge") != JUDGE_VERSION:
                 continue
-            if not {"id", "sha", "source", "exam"} <= set(doc) or doc["sha"] != hashlib.sha256(
-                    doc["source"].encode()).hexdigest():
-                raise ValueError("incomplete or altered submission")
-            _check_evidence(doc["exam"])
+            if not all(isinstance(doc.get(k), str) for k in ("id", "sha", "source", "submitted_at")):
+                raise ValueError("incomplete submission")
+            if doc["sha"] != hashlib.sha256(doc["source"].encode()).hexdigest():
+                raise ValueError("altered submission")
+            _check_evidence(doc.get("exam"))
         except (OSError, ValueError, AttributeError):
             unreadable += 1
             continue
@@ -215,6 +227,16 @@ def _publish(record: Path, state: Path) -> dict[str, Any]:
     owner = [{"id": r["id"], "sha": r["sha"][:12], "verdict": r["verdict"]} for r in rows]
     _write(state / "owner.json", json.dumps(owner, indent=1), 0o600)
     return summary
+
+
+def _append(path: Path, line: str) -> None:
+    """One write, on the disk before anything else happens: a kill leaves no half line."""
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND)
+    try:
+        os.write(fd, line.encode())
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 def _write(path: Path, text: str, mode: int) -> None:

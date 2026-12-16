@@ -34,6 +34,8 @@ def build_panel(
     from algua.funnel import exam, panel
 
     if for_judge:
+        if not os.environ.get("ALGUA_FUNNEL_PANEL"):
+            raise ValueError("set ALGUA_FUNNEL_PANEL to the judge's own folder")
         about = panel.build(raw_dir, _panel(), exam.END, exam.FIRST, judge=True)
     else:
         about = panel.build(raw_dir, _panel())

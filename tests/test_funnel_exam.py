@@ -87,6 +87,27 @@ def test_an_idea_that_kills_the_judge_goes_to_the_back_of_the_queue(tmp_path, se
     assert set(seen[:3]) == {"one", "two", "three"} and seen[3] == seen[0]
 
 
+def test_the_judge_itself_gives_one_exam_per_code_and_per_name(tmp_path, sealed):
+    inbox = tmp_path / "inbox"
+    exam.submit(inbox, "demo", IDEA, EVIDENCE)
+    first = next(inbox.glob("*.json"))
+    (inbox / "0copy.json").write_text(first.read_text())
+    exam.submit(tmp_path / "else", "demo", IDEA + "# tweak", EVIDENCE)
+    tweak = json.loads(next((tmp_path / "else").glob("*.json")).read_text())
+    (inbox / "0tweak.json").write_text(json.dumps(tweak | {"submitted_at": "2099"}))
+    assert _judge(tmp_path)["judged"] == 1 and _judge(tmp_path)["judged"] == 1
+    row = json.loads((tmp_path / "state" / "verdicts.jsonl").read_text())
+    assert row["sha"] == first.stem  # the first one submitted
+
+
+def test_a_long_run_leaves_the_rest_for_the_next(tmp_path, sealed, monkeypatch):
+    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
+    monkeypatch.setattr(exam, "BUDGET", -1)
+    assert _judge(tmp_path)["judged"] == 0
+    monkeypatch.setattr(exam, "BUDGET", 60)
+    assert _judge(tmp_path)["judged"] == 1
+
+
 def test_the_commands_judge_and_print_counts_only(tmp_path, sealed, monkeypatch):
     for name, folder in (("INBOX", "inbox"), ("STATE", "state")):
         monkeypatch.setenv(f"ALGUA_JUDGE_{name}", str(tmp_path / folder))
@@ -202,5 +223,6 @@ def test_a_bad_mailbox_file_blocks_nobody(tmp_path, sealed):
     assert not exam.submit(inbox, "demo", IDEA + "#", EVIDENCE)["submitted"]
     (inbox / "1.json").write_text("[]")
     (inbox / "2.json").write_text(json.dumps(good | {"source": "altered"}))
+    (inbox / "3.json").write_text(json.dumps(good | {"id": ["demo"]}))
     got = _judge(tmp_path)
-    assert got["judged"] == 1 and got["unreadable_submissions"] == 3 and got["error"] == 0
+    assert got["judged"] == 1 and got["unreadable_submissions"] == 4 and got["error"] == 0
