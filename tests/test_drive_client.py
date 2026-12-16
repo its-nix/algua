@@ -1,5 +1,6 @@
-"""The stdlib Drive/Sheets client (spec 2026-11-12 §6.1): header mapping, retries, auth errors,
+"""The stdlib Drive/Sheets client: header mapping, retries, auth errors,
 call logging that never leaks ids, and find-or-create of a spreadsheet inside the folder."""
+import http.client
 import json
 import logging
 from pathlib import Path
@@ -7,7 +8,8 @@ from urllib.parse import unquote
 
 import pytest
 
-from algua.funnel.drive import DriveClient, DriveError
+from algua.funnel.drive import DriveClient
+from algua.funnel.google import DriveError
 
 FOLDER = "FOLDERID123"
 SHEET = "SHEETID456"
@@ -107,6 +109,54 @@ def test_other_4xx_raises_http(tmp_path):
     assert exc.value.code == "drive_http"
 
 
+def test_an_expired_token_is_renewed_once(tmp_path):
+    state = {"refused": 1}
+    base = _sheet_router([["id"], ["a"]])
+
+    def handler(method, url, body):
+        if "/values/" in url and state["refused"]:
+            state["refused"] -= 1
+            return 401, {}
+        return base(method, url, body)
+
+    t = FakeTransport(handler)
+    assert _client(tmp_path, t).read_tab("S", "t", required=[])
+    assert sum("oauth2" in u for _, u in t.calls) == 2
+    state["refused"] = 2
+    with pytest.raises(DriveError) as exc:
+        _client(tmp_path, t).read_tab("S", "t", required=[])
+    assert exc.value.code == "drive_auth" and str(exc.value).startswith("drive_auth: ")
+
+
+def test_a_rate_limit_told_as_403_is_waited_out(tmp_path):
+    answers = [(403, {"error": {"errors": [{"reason": "userRateLimitExceeded"}]}}),
+               (200, {"webViewLink": "x"}), (403, {"error": "forbidden"})]
+    client = _client(tmp_path, FakeTransport(lambda *a: answers.pop(0)))
+    assert client.add_file("a", "b") == "x"
+    with pytest.raises(DriveError) as exc:
+        client.add_file("a", "b")
+    assert exc.value.code == "drive_http"
+
+
+@pytest.mark.parametrize("raw", [b"<html>proxy</html>", b"{}", b"[]"])
+def test_an_answer_of_the_wrong_form_is_a_drive_error(tmp_path, raw):
+    class Odd(FakeTransport):
+        def __call__(self, method, url, headers, body):
+            got = super().__call__(method, url, headers, body)
+            return got if "oauth2" in url else (200, raw)
+
+    with pytest.raises(DriveError) as exc:
+        _client(tmp_path, Odd(lambda *a: (200, {}))).add_file("a", "b")
+    assert exc.value.code == "drive_http"
+
+
+def test_a_cut_connection_is_unavailable(tmp_path):
+    def handler(method, url, body):
+        raise http.client.IncompleteRead(b"")
+
+    with pytest.raises(DriveError) as exc:
+        _client(tmp_path, FakeTransport(handler)).read_tab("S", "t", required=[])
+    assert exc.value.code == "drive_unavailable"
 
 
 def test_revoked_refresh_token_raises_auth(tmp_path):
@@ -171,11 +221,6 @@ def test_sheet_id_creates_missing_sheet_in_folder_and_caches(tmp_path):
     n = len(t.calls)
     assert client.sheet_id("Inbox", ["ideas"]) == SHEET
     assert len(t.calls) == n
-
-
-
-
-# --- review I4: error envelopes ------------------------------------------------------------------
 
 
 def test_token_endpoint_5xx_is_retried_then_succeeds(tmp_path):
