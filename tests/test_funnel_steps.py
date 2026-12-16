@@ -131,6 +131,9 @@ def test_screen_needs_the_bar_and_every_check():
     lucky = _score(lucky)
     got = steps.screen(lucky, lambda: [])
     assert got["checks"]["no_single_quarter"] is False
+    assert steps.BAR == 2.70  # the owner's floor
+    with pytest.raises(ValueError, match="never goes below"):
+        steps.screen(good, lambda: [], bar=2.65)
 
 
 def test_a_link_idea_is_refined_on_early_years_and_proven_on_late_ones():

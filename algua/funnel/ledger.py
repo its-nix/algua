@@ -55,14 +55,15 @@ class Ledger:
         """Keep the exact code of a new idea; refuse a known name or code in any other pairing."""
         sha = hashlib.sha256(source.encode()).hexdigest()
         with closing(self._open()) as db, db:
-            for known, code in db.execute(
-                    "select id, sha from ideas where id = ? or sha = ?", (idea, sha)):
+            found = db.execute("select id, sha from ideas where id = ? or sha = ?",
+                               (idea, sha)).fetchall()
+            for known, code in found:
                 if (known, code) != (idea, sha):
                     raise ValueError(f"{idea}: already tested as {known} with "
                                      f"{'the same' if code == sha else 'other'} code; "
                                      "a changed idea needs a new name")
-            db.execute("insert or ignore into ideas values (?, ?, ?, ?)",
-                       (idea, sha, source, _now()))
+            if not found:
+                db.execute("insert into ideas values (?, ?, ?, ?)", (idea, sha, source, _now()))
 
     def source(self, idea: str) -> str:
         with closing(self._open()) as db:
