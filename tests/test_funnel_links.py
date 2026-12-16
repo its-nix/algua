@@ -1,11 +1,13 @@
 """The link search finds a planted link, sees nothing later, and scrambling breaks it."""
 
+import json
 from dataclasses import replace
+from datetime import date
 
 import numpy as np
 import pytest
 
-from algua.funnel import links, panel, score, scrambled
+from algua.funnel import fakes, links, panel, score, scrambled
 from algua.markets.specs import TRADED
 
 AT = panel.index(10, 30)
@@ -76,6 +78,30 @@ def test_a_scrambled_idea_trades_the_link_its_early_way(planted, got):
     assert idea.markets == ("HG",) and idea.link
     assert 0.2 < len(result.fills) / len(result.days) < 0.4
     assert result.gross.sum() > 0.5 * result.trades.sum() > 5
+
+
+def test_a_scrambled_idea_goes_through_the_funnel_and_a_rerun_goes_on(tmp_path, monkeypatch):
+    days = panel.synthetic(700, date(2017, 3, 1))  # its late years start in 2019
+    monkeypatch.setattr(panel.Panel, "load", classmethod(lambda cls, path: days))
+    monkeypatch.setattr(scrambled, "_open", None)
+    monkeypatch.setattr(fakes, "first_test", lambda got: {"passed": True})  # worthless: on to 6
+    monkeypatch.setattr(fakes, "ROUNDS", 1)
+    draws = scrambled.link_draws(1, 1)
+    scrambled._start(tmp_path)
+    rows = [scrambled._work(x) for x in draws]
+    for x, row in zip(draws, rows, strict=True):
+        assert (row["seed"], row["often"]) == (x.seed, x.often) and len(row["screens"]) == 2
+        assert row["first_test"] and "exam" not in row
+    assert rows[0] == scrambled._work(draws[0])
+    scorer, found, moved = scrambled._open
+    idea = scrambled.Scrambled.draw(scorer, found, moved[0], draws[2].pick, 7, 1.0)
+    strong = fakes.run(scorer, replace(idea, edge=0.5))["screens"][0]  # it reaches the bar
+    assert strong["t"] > 2.7 and strong["late_t"] > 0
+    assert "link_holds_later" not in strong["failed"]  # that bar is chosen later, from late_t
+    out = tmp_path / "rows.jsonl"
+    out.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert scrambled.run_links(tmp_path, out, draws, 1) == rows  # nothing is run twice
+    assert set(scrambled.link_bar(rows, 1)["by_often"]) == {"0.1", "0.3", "1.0"}
 
 
 def test_the_link_bar_is_the_lowest_that_holds_at_every_frequency():

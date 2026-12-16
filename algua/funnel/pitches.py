@@ -27,7 +27,7 @@ def pick(writer: Ask, critic: Ask, theme: str, free: list[str], *, about: str, e
     def three(x: Any) -> None:
         if len(x) != PICKED or not all(type(n) is int and 1 <= n <= len(found) for n in x):
             raise ValueError(f"{PICKED} different whole numbers from 1 to {len(found)}")
-        if len({str(found[n - 1]["link"]) if theme == "links" else n for n in x}) < PICKED:
+        if len({int(found[n - 1]["link"]) if theme == "links" else n for n in x}) < PICKED:
             raise ValueError("pick three different pitches, each from another link")
 
     numbered = "\n".join(f"{n}. {p['pitch']} (Who pays: {p['who_pays']})"

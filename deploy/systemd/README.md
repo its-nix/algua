@@ -50,6 +50,8 @@ When it stands still, `journalctl -u algua-funnel` says why:
 - six batches of pitches in a row that could not be used: the same; delete `work/unusable_pitches` to go on;
 - "Google refused its row": only that row of the sheet is behind, the batch goes on.
 
+An idea's code can read the research panel (2010 to 2023) and the ledger in its jail, and could forge its own result
+there. So read the code of an idea at "review" before you approve it for the judge, which scores it again.
 After a rebuild of the research panel, delete `work/facts.json`: it is made once from the panel.
 A run by hand and the timer's never overlap: the second one stops with "lock is held by another process".
 

@@ -119,7 +119,7 @@ def work(cards: int = typer.Option(..., help="Stop when this many ideas in all h
     if set(writer) & set(critic):
         raise ValueError("the writer and the critic must be different models")
     home = Path(os.environ.get("ALGUA_FUNNEL_WORK")
-                or Path.home() / "algua-data" / "funnel" / "work")
+                or Path.home() / "algua-data" / "funnel" / "work").resolve()  # the jail binds it
     with file_lock(home / "lock", blocking=False):  # before all else: the timer's run, or by hand
         try:
             emit(ok(_batch(home, writer, critic).run(cards)))

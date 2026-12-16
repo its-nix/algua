@@ -542,6 +542,9 @@ def test_the_work_command_puts_the_parts_together(tmp_path, monkeypatch):
         got = CliRunner().invoke(app, ["funnel", "work", "--cards", "2"])
         assert len(made) == before  # refused before it set anything up
     assert got.exit_code == 1 and "another process" in json.loads(got.stdout)["error"]
+    with monkeypatch.context() as fresh:  # a new host has no work folder yet
+        fresh.setenv("ALGUA_FUNNEL_WORK", str(tmp_path / "new" / "work"))
+        assert CliRunner().invoke(app, ["funnel", "work", "--cards", "0"]).exit_code == 0
     model.say["card"] = ask.NoAgent("exit 2")  # a person has to look
     assert CliRunner().invoke(app, ["funnel", "work", "--cards", "2"]).exit_code == 1
     monkeypatch.setenv("ALGUA_FUNNEL_CRITIC", "x/one")
