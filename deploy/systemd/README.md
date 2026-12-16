@@ -29,11 +29,15 @@ sudo systemctl daemon-reload && sudo systemctl enable --now algua-deploy.timer
 `algua-futures-judge.timer` runs `algua funnel judge` every 15 minutes as `algua-judge`, the only
 user that can build or read a panel of the sealed years, with no network (PRD §9.2, roadmap E1).
 The service runs the idea's code with no network, a private `/tmp` and only its own folder writable.
-That is no full jail, so the control against a leak is a person's or reviewing model's read of the
-code before it is submitted. Reviewed candidates reach its mailbox through
-`algua/funnel/exam.submit`. Full records stay private to the judge. The owner reads pass / fail /
-inconclusive with `sudo cat /var/lib/algua-judge/state/owner.json`, and everyone else gets aggregate
-counts with `algua funnel exam-summary`.
+That is no full jail, so it runs only code that someone other than its writer has read: candidates
+reach its mailbox through `algua/funnel/exam.submit`, and wait there until the reviewer adds the hash
+(the mailbox file's name without `.json`) to the judge's own list:
+`echo <hash> | sudo -u algua-judge tee -a /var/lib/algua-judge/state/approved.txt`. Submissions are
+paused until part 2 of the one-funnel spec, so nothing is to be approved before then.
+
+Full records stay private to the judge. The owner reads pass / fail / inconclusive with
+`sudo cat /var/lib/algua-judge/state/owner.json`; aggregate counts come from
+`algua funnel exam-summary`, run with sudo because the judge's folder is closed to everyone else.
 
 One-time host setup:
 

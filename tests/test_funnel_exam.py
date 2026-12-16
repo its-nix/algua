@@ -32,7 +32,13 @@ def sealed(monkeypatch):
     return got
 
 
-def _judge(tmp_path):
+def _judge(tmp_path, approve=True):
+    """One run of the judge, with every submission approved unless told otherwise."""
+    if approve:
+        texts = [f.read_text() for f in (tmp_path / "inbox").glob("*.json")]
+        shas = [json.loads(x).get("sha", "") for x in texts if x.startswith('{"')]
+        (tmp_path / "state").mkdir(exist_ok=True)
+        (tmp_path / "state" / "approved.txt").write_text("\n".join(shas))
     return exam.judge(tmp_path / "panel", tmp_path / "inbox", tmp_path / "state")
 
 
@@ -127,6 +133,16 @@ def test_the_judge_itself_gives_one_exam_per_code_and_per_name(tmp_path, sealed)
     assert row["sha"] == first.stem  # the first one submitted
 
 
+def test_only_reviewed_code_is_run(tmp_path, sealed, monkeypatch):
+    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
+    with monkeypatch.context() as patch:
+        patch.setattr(exam, "load_rule", lambda source: pytest.fail("ran unreviewed code"))
+        got = _judge(tmp_path, approve=False)
+    assert got["judged"] == 0 and got["waiting_for_review"] == 1
+    got = _judge(tmp_path)
+    assert got["judged"] == 1 and got["waiting_for_review"] == 0
+
+
 def test_a_long_run_leaves_the_rest_for_the_next(tmp_path, sealed, monkeypatch):
     exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
     monkeypatch.setattr(exam, "BUDGET", -1)
@@ -139,6 +155,8 @@ def test_the_commands_judge_and_print_counts_only(tmp_path, sealed, monkeypatch)
     for name, folder in (("INBOX", "inbox"), ("STATE", "state")):
         monkeypatch.setenv(f"ALGUA_JUDGE_{name}", str(tmp_path / folder))
     exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
+    (tmp_path / "state").mkdir()
+    (tmp_path / "state" / "approved.txt").write_text(next((tmp_path / "inbox").glob("*")).stem)
     for command in ("judge", "exam-summary"):
         got = CliRunner().invoke(app, ["funnel", command])
         assert got.exit_code == 0 and json.loads(got.stdout)["judged"] == 1

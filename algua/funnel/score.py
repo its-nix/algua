@@ -10,9 +10,10 @@ equal risk.
 """
 
 import hashlib
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
+from types import MappingProxyType as Fixed
 
 import numpy as np
 
@@ -68,9 +69,9 @@ class Day:
 
     date: date
     markets: tuple[str, ...]
-    bars: dict[str, np.ndarray]  # (MINUTES, 5): open, high, low, close in ticks, volume
-    adr: dict[str, float]  # mean range of the 20 sessions before today, in ticks
-    history: dict[str, np.ndarray]  # up to 250 earlier sessions: open, high, low, close, volume, id
+    bars: Mapping[str, np.ndarray]  # (MINUTES, 5): open, high, low, close in ticks, volume
+    adr: Mapping[str, float]  # mean range of the 20 sessions before today, in ticks
+    history: Mapping[str, np.ndarray]  # 250 earlier sessions: open, high, low, close, volume, id
     _prior: Callable[[str, int], np.ndarray | None]  # reaches earlier sessions only
 
     def prior(self, market: str, back: int = 1) -> np.ndarray | None:
@@ -123,7 +124,7 @@ class Scorer:
             rows = before[market]
             return self.panel.bars[market][rows[-back]] if len(rows) >= back else None
 
-        return Day(self.panel.days[i], live, bars, adr, history, prior)
+        return Day(self.panel.days[i], live, Fixed(bars), Fixed(adr), Fixed(history), prior)
 
     def score(self, rule: Rule, params: dict[str, int], markets: Sequence[str], first: date,
               last: date, restate: bool = True) -> Score:
@@ -218,6 +219,6 @@ def _check(rule: Rule, params: dict[str, int], day: Day, found: list[Trade], see
                 [path, path + step, np.maximum(path - step, 1), path, rng.integers(1, 1000, n)],
                 axis=1)
             bars[key] = fake
-        if trade not in _ask(rule, replace(day, bars=bars), params):
+        if trade not in _ask(rule, replace(day, bars=Fixed(bars)), params):
             raise LookAhead(f"{day.date}: the {trade.market} trade at minute {trade.index} changes "
                             "with data from after its decision")

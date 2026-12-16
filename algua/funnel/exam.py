@@ -19,8 +19,8 @@ use up its exam as an ``error``. A fault of the judge or its data records nothin
 still there afterwards. If the whole process is killed, for memory say, the submission it was on
 goes to the back of the queue (``started.txt``); after ``MAX_KILLS`` such ends it is an ``error``.
 
-The idea's code runs as the judge. Until it runs in a jail, the control against a leak is the code
-review before ``submit``.
+The idea's code runs as the judge, so the judge touches only code that has been reviewed: its hash
+must be in ``approved.txt``, in the judge's private folder, which research cannot write.
 """
 
 import hashlib
@@ -133,11 +133,18 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
     docs, unreadable = _mailbox(inbox)
     started = state / "started.txt"
     tries = started.read_text().split() if started.exists() else []
+    approved = state / "approved.txt"
+    reviewed = set(approved.read_text().split()) if approved.exists() else set()
+    unreviewed = 0
     todo = []
     for doc in sorted(docs, key=lambda d: d["submitted_at"]):  # one exam per code and per name
-        if not taken & {doc["sha"], doc["id"]}:
-            taken |= {doc["sha"], doc["id"]}
-            todo.append(doc)
+        if taken & {doc["sha"], doc["id"]}:
+            continue
+        if doc["sha"] not in reviewed:
+            unreviewed += 1
+            continue
+        taken |= {doc["sha"], doc["id"]}
+        todo.append(doc)
     todo.sort(key=lambda d: tries.count(d["sha"]))
     begun = time.monotonic()
     faults = []
@@ -163,7 +170,8 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
             row = {"id": doc["id"], "sha": doc["sha"], "judge": JUDGE_VERSION,
                    "judged_at": datetime.now(UTC).isoformat(timespec="seconds"), **got}
             _append(record, json.dumps(row) + "\n")
-    summary = _publish(record, state) | {"unreadable_submissions": unreadable}
+    summary = _publish(record, state) | {"unreadable_submissions": unreadable,
+                                         "waiting_for_review": unreviewed}
     if faults:
         raise RuntimeError(f"{len(faults)} submissions not judged, judge fault: {sorted(faults)}")
     return summary
