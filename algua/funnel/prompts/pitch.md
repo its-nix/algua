@@ -1,9 +1,10 @@
 Pitch 20 trading ideas, one line each, for eight futures markets: S&P (SP), 10-year notes (ZN), crude oil
 (CL), natural gas (NG), gold (GC), copper (HG), euro (6E), yen (6J).
 
-A position opens any time from 17:00 Chicago time the evening before and is closed by 15:00 the same
-session. The only data is one-minute prices and volume of these eight markets since 2010, plus calendars
-published in advance.
+A position opens any time from 17:00 Chicago time the evening before and is closed by 14:55 the same
+session.
+
+$desk
 
 **Where to look this time:** $theme
 

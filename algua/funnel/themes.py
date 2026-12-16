@@ -21,7 +21,8 @@ THEMES = {
 
 
 def prompt(name: str, **values: Any) -> str:
-    text = {k: v if isinstance(v, str) else json.dumps(v, indent=1) for k, v in values.items()}
+    """A question with its values in it; ``$desk`` is what every idea can know and do."""
+    text = {"desk": (PROMPTS / "desk.md").read_text().strip()} | {k: v if isinstance(v, str) else json.dumps(v, indent=1) for k, v in values.items()}
     return Template((PROMPTS / f"{name}.md").read_text()).substitute(text)
 
 

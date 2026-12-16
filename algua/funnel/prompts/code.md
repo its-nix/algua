@@ -1,7 +1,13 @@
-Write this trading idea as one Python file. Code the card exactly; do not improve it.
+Write this trading idea as one Python file. Code what the card says; do not improve it.
 
 The card:
 $card
+
+$desk
+
+The file must always trade the idea: never raise, and never return nothing because a detail cannot be
+had. Where the card asks for something an idea cannot know or the desk does by itself, code the nearest thing
+that keeps the cause, and say so in one comment that starts with `# DIFFERS:`.
 
 **The file** holds, in this order:
 - `from algua.funnel.engine import Trade`, and numpy if needed; nothing else may be imported, except from
@@ -57,4 +63,4 @@ def rule(day, p):
     return out
 ```
 $problem
-Answer with the Python file only, no comments about it.
+Answer with the Python file only.

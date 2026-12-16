@@ -6,10 +6,12 @@ Make the case for this trading idea on one short card, before any code.
 Rules of the desk:
 - Markets: SP (S&P), ZN (10-year notes), CL (crude), NG (natural gas), GC (gold), HG (copper), 6E (euro),
   6J (yen). Name only those where the cause really applies; each carries equal risk.
-- Entry: a limit at the close of the minute that decides, from 17:00 Chicago the evening before to 14:43.
-- Every trade has a stop and a target. Everything is closed by 14:55.
-- Distances are percent of the market's average daily range over the last 20 sessions.
-- Data: one-minute prices and volume of these markets, earlier sessions, and calendars published in advance.
+- Entry: at a minute from 17:00 Chicago the evening before to 14:43.
+- Every trade has a stop and a target, in percent of the market's average daily range of the last 20 sessions.
+- **Simple:** one signal that follows from the cause, and at most one more condition. Every extra condition
+  costs trades and is one more way to be right by luck.
+
+$desk
 
 **The size must be worth a test.** "expected_gain_pct" answers one question: **if the cause is right**, how far
 does the price move our way on an average trade, before costs? It is your estimate of size, not a claim of

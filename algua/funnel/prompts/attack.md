@@ -12,6 +12,9 @@ Only a **proven** defect counts, and only of these kinds:
   by 14:55);
 - "contradiction": the card says two things that cannot both be true.
 
+$desk
+
+A card may ask for more than that in a detail; it is "no_data" only when the cause itself cannot be seen.
 "Sounds unlikely", "probably traded away" and "I doubt it" are **not** defects: the test decides those.
 
 Names of earlier ideas:
