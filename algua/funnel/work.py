@@ -12,12 +12,14 @@ import json
 import re
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
+from math import inf
 from pathlib import Path
 from typing import Any, Protocol
 
 from algua.funnel.ask import Ask, BadAnswer, NoModel, ask_json
 from algua.funnel.drive import DriveError
 from algua.funnel.pitches import pick
+from algua.funnel.progress import BROKEN, FAULTS, count_cards, refuse, summary
 from algua.funnel.sheet import Sheet, card_text, sheet_row
 from algua.funnel.themes import Themes, prompt
 from algua.markets.specs import TRADED
@@ -26,9 +28,7 @@ from algua.primitives.atomic_io import write_text_atomic
 COSTS, DAYS = 3.0, 20  # the case: gain against cost, and trading days a year
 CODE_TRIES = 3
 DEFECTS = ("peeks", "no_data", "repeat", "not_tradable", "contradiction")
-BROKEN = "machine:"
 LESSONS = 60  # the latest lessons shown to writers
-FAULTS = 3  # crashes at one idea before it is put aside, and ideas put aside before a run refuses
 
 
 class Funnel(Protocol):
@@ -116,7 +116,7 @@ class Work:
                 raise ValueError(f"markets must be among {list(TRADED)}, each once")
             numbers = [card[k] for k in ("stop_pct", "target_pct", "expected_gain_pct",
                                          "days_per_year")]
-            if not all(type(x) in (int, float) for x in numbers) or min(numbers) <= 0:
+            if not all(type(x) in (int, float) and 0 < x < inf for x in numbers):
                 raise ValueError("stop_pct, target_pct, expected_gain_pct and days_per_year "
                                  "must be numbers above zero: the size if the cause is right")
             if card["regime"] not in (None, "calm", "wild"):
@@ -221,8 +221,9 @@ class Work:
         if got["passed"]:
             idea["step"] = "review"  # a person or another model reads the code before the exam
         else:
-            failed = ", ".join(idea["screen"]["failed"]).replace("_", " ")
-            self.stop(idea, f"screen: failed {failed}")
+            # Writers read this. The check on the late years alone stays in the record.
+            named = [x for x in idea["screen"]["failed"] if x != "link_holds_later"]
+            self.stop(idea, f"screen: failed {', '.join(named).replace('_', ' ')}".strip())
 
     def lesson(self, idea: dict[str, Any]) -> None:
         early = {"first_test": idea["first_test"], "fixes": [
@@ -261,38 +262,19 @@ class Work:
 
     def run(self, cards: int) -> dict[str, Any]:
         """Until ``cards`` ideas in all have a card and every one of them is finished."""
-        if sum(_broken(i) for i in self.ideas()) >= FAULTS:
-            raise RuntimeError(f"{FAULTS} ideas crashed the machine: find out why before going on")
         self.sheet.write([sheet_row(i) for i in self.ideas()])  # whatever a stop left behind
         while True:
             self.take_in()
             ideas = self.ideas()
+            refuse(ideas)
             open_ = [i for i in ideas if i["step"] not in ("done", "review")]
             if open_:
                 self.advance(open_[0])
-            elif (room := cards - _cards(ideas)) > 0:
+            elif (room := cards - count_cards(ideas)) > 0:
                 self.pitch(room)
             else:
                 break
         return summary(ideas)
-
-
-def _broken(idea: dict[str, Any]) -> bool:
-    return (idea["stopped"] or "").startswith(BROKEN)
-
-
-def _cards(ideas: list[dict[str, Any]]) -> int:
-    """Ideas that used up a card; one that only crashed the machine did not."""
-    return sum("card" in i and not _broken(i) for i in ideas)
-
-
-def summary(ideas: list[dict[str, Any]]) -> dict[str, Any]:
-    ended: dict[str, int] = {}
-    for i in ideas:
-        at = i["stopped"].split(":")[0] if i["stopped"] else i["step"]
-        ended[at] = ended.get(at, 0) + 1
-    return {"ideas": len(ideas), "cards": _cards(ideas), "ended_at": ended,
-            "to_review": [i["card"]["name"] for i in ideas if i["step"] == "review"]}
 
 
 def _lines(items: Iterable[str]) -> str:

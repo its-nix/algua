@@ -127,7 +127,8 @@ def test_themes_take_turns_and_links_are_used_once(desk):
     mine = themes.Themes(["link A", "link B", "link C"], lambda: next(texts))
     pitches = [{"pitch": f"idea {n}", "who_pays": "x", "link": n % 3 + 1} for n in range(20)]
     funnel = Pretend()
-    w, model, _ = desk(model=Model(pitch=json.dumps(pitches)), funnel=funnel, themes=mine)
+    w, model, _ = desk(model=Model(pitch=json.dumps(pitches), pick="[2, 3, 4]"), funnel=funnel,
+                       themes=mine)
     w.run(7)
     assert [i["from"] for i in w.ideas()] == ["links"] * 3 + ["reading"] * 3 + ["forced"]
     assert w.ideas()[0]["pitch"] == "idea 1 [From this link: link B]"
@@ -136,6 +137,14 @@ def test_themes_take_turns_and_links_are_used_once(desk):
     assert "2. link B" in asked[0] and "A paper" in asked[1]
     used = [{"pitch": f"x [From this link: {x}]", "from": "forced"} for x in mine.links]
     assert mine.next(used)[0] == "failures"  # every link used, nothing to read
+
+
+def test_three_picks_need_three_links(desk):
+    pitches = [{"pitch": f"idea {n}", "who_pays": "x", "link": n % 3 + 1} for n in range(20)]
+    model = Model(pitch=json.dumps(pitches), pick=["[1, 4, 2]", '[1, "1", 2]', "[1, 2, 3]"])
+    w, model, _ = desk(model=model, themes=themes.Themes(["link A", "link B", "link C"]))
+    w.run(3)
+    assert [i["pitch"][-7:] for i in w.ideas()] == ["link A]", "link B]", "link C]"]
 
 
 def test_an_owner_row_enters_at_the_case_and_is_taken_once(desk):
@@ -164,7 +173,7 @@ def test_a_case_that_fails_arithmetic_is_never_coded(desk, change, why):
 
 
 def test_a_card_without_its_numbers_is_sent_back(desk):
-    cards = [json.dumps(CARD | {"expected_gain_pct": x}) for x in (None, 0, 5.0)]
+    cards = [json.dumps(CARD | {"expected_gain_pct": x}) for x in (None, float("nan"), 5.0)]
     idea, model, _ = _one(desk, model=Model(card=cards))
     assert idea["card"]["expected_gain_pct"] == 5.0
     assert "if the cause is right" in [q for k, q in model.asked if k == "card"][1]
@@ -250,6 +259,25 @@ def test_an_idea_that_crashes_the_machine_is_put_aside(desk):
         w.save(idea | {"id": f"f000{n + 2}"})
     with pytest.raises(RuntimeError, match="find out why"):
         w.run(0)
+
+
+def test_models_that_never_make_a_card_stop_the_batch(desk):
+    w, model, _ = desk(model=Model(card="no json"))
+    with pytest.raises(RuntimeError, match="no card"):
+        w.run(50)
+    assert len(w.ideas()) == 6
+    asked = len(model.asked)
+    with pytest.raises(RuntimeError, match="no card"):
+        w.run(50)  # the timer's next try asks nothing
+    assert len(model.asked) == asked
+
+
+def test_writers_do_not_learn_that_only_the_late_years_failed(desk):
+    late = {"passed": False, "checks": {"t_at_bar": True, "link_holds_later": False}}
+    idea, model, book = _one(desk, funnel=Pretend(screen=late))
+    assert idea["stopped"] == "screen: failed"
+    assert idea["screen"]["failed"] == ["link_holds_later"]  # the record keeps it
+    assert "holds later" not in book.rows[0]["result"] + str([q for _, q in model.asked])
 
 
 def test_an_idea_without_a_t_still_has_its_row_and_lesson(desk):
@@ -356,3 +384,9 @@ def test_the_jail_reads_the_commands_own_answer(tmp_path, monkeypatch):
         say('{"ok": false, "error": "no panel"}', 1).screen("x")
     with pytest.raises(RuntimeError, match="exit 137"):
         say("", 137).losses("x")
+    monkeypatch.setattr(jail, "SECONDS", 0.1)
+    monkeypatch.setattr(jail.JailedFunnel, "command", lambda self, *a: ["/bin/sleep", "5"])
+    box = jail.JailedFunnel(tmp_path, tmp_path / "l")
+    assert "ran longer" in box.check(tmp_path)["error"]  # the writer can make it faster
+    with pytest.raises(RuntimeError, match="ran longer"):  # a slow server is not the idea's fault
+        box.test(tmp_path, False)

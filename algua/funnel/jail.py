@@ -57,7 +57,9 @@ class JailedFunnel:
             done = subprocess.run(self.command(*args), capture_output=True, text=True,
                                   timeout=SECONDS, cwd="/")
         except subprocess.TimeoutExpired:
-            return {"ok": False, "passed": False, "error": f"ran longer than {SECONDS} seconds"}
+            if args[0] == "check":
+                return {"ok": False, "error": f"ran longer than {SECONDS} seconds"}
+            raise RuntimeError(f"funnel {args[0]}: ran longer than {SECONDS} seconds") from None
         try:
             # The idea could print too; the command's own answer is the last JSON document.
             answer = json.loads(done.stdout[done.stdout.rindex("\n{") + 1 :]
