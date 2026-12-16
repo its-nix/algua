@@ -5,8 +5,10 @@ system's programs, this package, and what the command needs. ``check`` gets the 
 the others also the research panel (read-only) and the ledger. Sign-ins, the raw price files with
 the sealed years, and everything else on the host do not exist inside it.
 
-Known limit: the ledger is writable, since the command that scores an idea also records it. So the
-code of an idea that passes is read before its exam.
+Known limit: an idea's code runs in the process that scores it, records it in the ledger and prints
+the answer, so code made to cheat could forge all three; a secret mark on the answer would sit in
+that same process. So no pass counts by itself: the judge takes only code that someone has read and
+approved, and scores it again in its own process.
 """
 
 import json
@@ -14,7 +16,6 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -91,7 +92,7 @@ class JailedFunnel:
         return self._run("screen", name)
 
 
-def models(variable: str) -> Sequence[str]:
+def models(variable: str) -> list[str]:
     found = os.environ.get(variable, "").split()
     if not found:
         raise ValueError(f"set {variable} to one or more provider/model names")

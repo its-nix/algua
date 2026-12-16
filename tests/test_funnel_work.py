@@ -538,7 +538,9 @@ def test_the_work_command_puts_the_parts_together(tmp_path, monkeypatch):
     got = CliRunner().invoke(app, ["funnel", "work", "--cards", "2"])
     assert got.exit_code == 0 and "exit 3" in json.loads(got.stdout)["waiting"]
     with file_lock(home / "lock"):
+        before = len(made)
         got = CliRunner().invoke(app, ["funnel", "work", "--cards", "2"])
+        assert len(made) == before  # refused before it set anything up
     assert got.exit_code == 1 and "another process" in json.loads(got.stdout)["error"]
     model.say["card"] = ask.NoAgent("exit 2")  # a person has to look
     assert CliRunner().invoke(app, ["funnel", "work", "--cards", "2"]).exit_code == 1

@@ -36,7 +36,7 @@ def facts(scorer: Scorer) -> dict[str, dict[str, Any]]:
                     part[:, 1].max() - part[:, 2].min()) / adrs[-1])
                 moves[name].append(0 if quiet else int(np.sign(part[-1, 3] - part[0, 0])))
         if not adrs:
-            continue
+            raise ValueError(f"{market}: the panel has no early years")
         main = (TRADED[market].main[0] - 17 * 60) % (24 * 60)
         cost = cost_ticks(market, Fill("stop", 0, 0, 0, main, 0))
         names = list(BLOCKS)

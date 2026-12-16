@@ -1,4 +1,4 @@
-# One funnel, part 3a: the Ideas sheet and steps 1 to 3
+# One funnel, parts 3a and 3b: the Ideas sheet, steps 1 to 3 and the link search
 
 **Goal:** `algua funnel work` takes ideas from a pitch to the screen on the server, with one row per idea in a
 private Google Sheet. Part 3b adds the unexpected-link search. Part 3c deletes the old idea engine
@@ -32,3 +32,6 @@ Spec: [one funnel](../specs/2026-12-15-one-funnel-design.md).
 3. `facts.py`: cost and movement per market, 2010 to 2018.
 4. `work.py` and its prompts: the steps, resumable after a stop at any point.
 5. Server: research panel, sign-in file, jail, one trial idea end to end, then the sheet's link to the owner.
+6. Links (3b): `links.py`, the preregistered search on 2010 to 2018, and its trial row.
+7. `scrambled.py`: the same search on scrambled days, and from it the 2019 to 2023 bar a link idea must reach.
+8. Themes take turns (`themes.py`, `pitches.py`); limits that stop an unattended batch (`progress.py`).

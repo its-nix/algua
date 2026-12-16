@@ -40,7 +40,7 @@ class DriveError(RuntimeError):
     """`code` is one of drive_auth | drive_unavailable | drive_schema | drive_http."""
 
     def __init__(self, code: str, message: str = "") -> None:
-        super().__init__(message or code)
+        super().__init__(f"{code}: {message}" if message else code)
         self.code = code
 
 

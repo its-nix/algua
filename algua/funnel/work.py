@@ -254,6 +254,7 @@ class Work:
 
     def run(self, cards: int) -> dict[str, Any]:
         """Until ``cards`` ideas in all have a card and every one of them is finished."""
+        self.log(f"so far: {json.dumps(summary(self.ideas()))}")
         self.show(self.ideas())  # whatever a stop left behind
         while True:
             self.take_in()

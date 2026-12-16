@@ -6,4 +6,4 @@ date,kind,source,id,trials,evidence
 2026-12-13,study,studies,orb-mes,1,"docs/research/2026-12-13-orb-reproduction-preregistration.md, MES"
 2026-12-13,study,studies,orb-nq,1,"docs/research/2026-12-13-orb-reproduction-preregistration.md, NQ"
 2026-12-14,study,studies,intraday-momentum,9,"docs/research/2026-12-14-intraday-momentum-cost-check.md: 8 markets and the equal-risk portfolio"
-2026-12-16,study,studies,funnel-links,8400,"docs/research/2026-12-16-funnel-links-result.md: links compared on 2010 to 2018"
+2026-12-16,study,studies,funnel-links,8400,"docs/research/2026-12-16-funnel-links-result.md: links compared on 2010 to 2018 (the 100 scrambled runs are controls not trials)"

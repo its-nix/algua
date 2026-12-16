@@ -13,6 +13,7 @@ from algua.cli.errors import json_errors
 
 if TYPE_CHECKING:
     from algua.funnel.flow import Flow
+    from algua.funnel.work import Work
 
 funnel_app = typer.Typer(help="The one funnel: idea, test, refine, screen, exam (algua.funnel).")
 
@@ -76,6 +77,30 @@ def _next_reading(home: Path) -> str | None:
     return None if doc is None else f"{doc['title']}\n{doc['url']}\n\n{doc['text']}"
 
 
+def _batch(home: Path, writer: list[str], critic: list[str]) -> "Work":
+    from algua.funnel.ask import asker
+    from algua.funnel.drive import DriveClient
+    from algua.funnel.facts import facts
+    from algua.funnel.jail import JailedFunnel
+    from algua.funnel.ledger import ledger_path
+    from algua.funnel.panel import Panel
+    from algua.funnel.score import Scorer
+    from algua.funnel.sheet import Sheet
+    from algua.funnel.themes import Themes
+    from algua.funnel.work import Work
+    from algua.primitives.atomic_io import write_text_atomic
+
+    known, tried = home / "facts.json", home / "tried.txt"
+    if not known.exists():
+        write_text_atomic(json.dumps(facts(Scorer(Panel.load(_panel())))), known)
+    ledger_path().parent.mkdir(parents=True, exist_ok=True)  # the jail binds it
+    return Work(home, asker(writer, home / "logs"), asker(critic, home / "logs"),
+                JailedFunnel(_panel(), ledger_path()), Sheet(DriveClient.from_env()),
+                json.loads(known.read_text()), tried.read_text().split() if tried.exists() else (),
+                Themes(_found_links(home), lambda: _next_reading(home)),
+                lambda line: typer.echo(line, err=True))
+
+
 @funnel_app.command("work")
 @json_errors
 def work(cards: int = typer.Option(..., help="Stop when this many ideas in all have a card.")
@@ -86,17 +111,8 @@ def work(cards: int = typer.Option(..., help="Stop when this many ideas in all h
     settings. The work folder may hold ``tried.txt``, names of older ideas, one per line, and
     ``links.json`` from ``funnel links``.
     """
-    from algua.funnel.ask import NoModel, asker
-    from algua.funnel.drive import DriveClient
-    from algua.funnel.facts import facts
-    from algua.funnel.jail import JailedFunnel, models
-    from algua.funnel.ledger import ledger_path
-    from algua.funnel.panel import Panel
-    from algua.funnel.score import Scorer
-    from algua.funnel.sheet import Sheet
-    from algua.funnel.themes import Themes
-    from algua.funnel.work import Work
-    from algua.primitives.atomic_io import write_text_atomic
+    from algua.funnel.ask import NoModel
+    from algua.funnel.jail import models
     from algua.primitives.flock import file_lock
 
     writer, critic = models("ALGUA_FUNNEL_WRITER"), models("ALGUA_FUNNEL_CRITIC")
@@ -104,21 +120,11 @@ def work(cards: int = typer.Option(..., help="Stop when this many ideas in all h
         raise ValueError("the writer and the critic must be different models")
     home = Path(os.environ.get("ALGUA_FUNNEL_WORK")
                 or Path.home() / "algua-data" / "funnel" / "work")
-    home.mkdir(parents=True, exist_ok=True)
-    known, tried = home / "facts.json", home / "tried.txt"
-    if not known.exists():
-        write_text_atomic(json.dumps(facts(Scorer(Panel.load(_panel())))), known)
-    ledger_path().parent.mkdir(parents=True, exist_ok=True)  # the jail binds it
-    batch = Work(home, asker(writer, home / "logs"), asker(critic, home / "logs"),
-               JailedFunnel(_panel(), ledger_path()), Sheet(DriveClient.from_env()),
-               json.loads(known.read_text()), tried.read_text().split() if tried.exists() else (),
-               Themes(_found_links(home), lambda: _next_reading(home)),
-               lambda line: typer.echo(line, err=True))
-    try:
-        with file_lock(home / "lock", blocking=False):  # the timer's run and one by hand
-            emit(ok(batch.run(cards)))
-    except NoModel as exc:  # a usage limit: the next run goes on from here
-        emit(ok({"waiting": str(exc)}))
+    with file_lock(home / "lock", blocking=False):  # before all else: the timer's run, or by hand
+        try:
+            emit(ok(_batch(home, writer, critic).run(cards)))
+        except NoModel as exc:  # a usage limit: the next run goes on from here
+            emit(ok({"waiting": str(exc)}))
 
 
 @funnel_app.command("check")

@@ -50,6 +50,7 @@ When it stands still, `journalctl -u algua-funnel` says why:
 - six batches of pitches in a row that could not be used: the same; delete `work/unusable_pitches` to go on;
 - "Google refused its row": only that row of the sheet is behind, the batch goes on.
 
+After a rebuild of the research panel, delete `work/facts.json`: it is made once from the panel.
 A run by hand and the timer's never overlap: the second one stops with "lock is held by another process".
 
 ## Blind holdout judge (futures)
