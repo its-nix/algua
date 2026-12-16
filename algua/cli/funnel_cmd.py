@@ -86,7 +86,7 @@ def work(cards: int = typer.Option(..., help="Stop when this many ideas in all h
     settings. The work folder may hold ``tried.txt``, names of older ideas, one per line, and
     ``links.json`` from ``funnel links``.
     """
-    from algua.funnel.ask import asker
+    from algua.funnel.ask import NoModel, asker
     from algua.funnel.drive import DriveClient
     from algua.funnel.facts import facts
     from algua.funnel.jail import JailedFunnel, models
@@ -106,12 +106,15 @@ def work(cards: int = typer.Option(..., help="Stop when this many ideas in all h
     known, tried = home / "facts.json", home / "tried.txt"
     if not known.exists():
         known.write_text(json.dumps(facts(Scorer(Panel.load(_panel())))))
-    got = Work(home, asker(writer, home / "logs"), asker(critic, home / "logs"),
+    batch = Work(home, asker(writer, home / "logs"), asker(critic, home / "logs"),
                JailedFunnel(_panel(), ledger_path(), home), Sheet(DriveClient.from_env()),
                json.loads(known.read_text()), tried.read_text().split() if tried.exists() else (),
                Themes(_found_links(home), lambda: _next_reading(home)),
-               lambda line: typer.echo(line, err=True)).run(cards)
-    emit(ok(got))
+               lambda line: typer.echo(line, err=True))
+    try:
+        emit(ok(batch.run(cards)))
+    except NoModel as exc:  # a usage limit: the next run goes on from here
+        emit(ok({"waiting": str(exc)}))
 
 
 @funnel_app.command("check")

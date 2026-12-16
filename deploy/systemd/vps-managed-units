@@ -3,6 +3,8 @@
 # not listed keep their host-specific drop-ins and are installed by hand (deploy/systemd/README.md).
 algua-deploy.service
 algua-deploy.timer
+algua-funnel.service
+algua-funnel.timer
 algua-futures-ideas.service
 algua-futures-ideas.timer
 algua-futures-watchdog.service

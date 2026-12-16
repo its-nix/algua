@@ -1,0 +1,11 @@
+[Unit]
+Description=Algua funnel — go on with the batch half an hour after it last stopped (a model's limit, a restart)
+
+[Timer]
+OnBootSec=10min
+OnActiveSec=1min
+OnUnitInactiveSec=30min
+Unit=algua-funnel.service
+
+[Install]
+WantedBy=timers.target

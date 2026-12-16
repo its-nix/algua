@@ -52,11 +52,13 @@ that needs to weaken one is the owner's decision: stop and ask.
 10. **One code path from test to trade.** The strategy logic that was tested is exactly what runs
     on paper and live.
 11. **Health is measured in exchange sessions, not clock time.**
-12. **Research agents only add idea files.** The futures worker writes new files under
-    `algua/futures/ideas/` inside a bwrap write wall (`.opencode/scripts/run_agent.sh`). It never
-    edits the scorer, the data, the rules or the ledger.
-13. **One research memory.** Every result, including failures, is written up under
-    `docs/research/` with its evidence and limitations.
+12. **Research agents only supply ideas.** In the funnel, models answer questions with every tool
+    switched off (`.opencode/scripts/run_agent.sh --mode funnel`); trusted code files their answers and
+    runs an idea's code in a jail without network (`algua/funnel/jail.py`). They never edit the
+    scorer, the data, the rules or the ledger. An idea's code is frozen at its first test.
+13. **One research memory.** Ideas live in the owner's private Ideas sheet, scores in the funnel's
+    ledger. Every batch's counts and lessons, and every other result, failures included, are
+    written up under `docs/research/` with their evidence and limitations.
 
 **Data and secrets.** Licensed market data (Databento files) never enters the repo, a prompt or
 chat. API keys stay in the owner's Keychain or the VPS env files, never in the repo. Each data

@@ -24,6 +24,19 @@ sudo install -m 0644 deploy/systemd/algua-deploy.{service,timer} /etc/systemd/sy
 sudo systemctl daemon-reload && sudo systemctl enable --now algua-deploy.timer
 ```
 
+## The funnel's batch
+
+`algua-funnel.timer` runs `algua funnel work` until the batch in `algua-funnel.service` is full; when a model
+is at its limit it stops and goes on half an hour later. One-time host setup, as `algua`:
+
+- the research panel in `~/algua-data/funnel/panel` (`algua funnel build-panel`; it ends at the sealed start);
+- `~/.config/algua/drive.json`, the Google sign-in, and `~/.config/algua/funnel.env` with
+  `ALGUA_DRIVE_FOLDER_ID`, `ALGUA_FUNNEL_WRITER` and `ALGUA_FUNNEL_CRITIC` (`provider/model`, first that
+  answers; the two lists may not overlap). Both files mode 0600, neither in this repository;
+- in `~/algua-data/funnel/work`: `tried.txt`, names of older ideas, and `links.json` from `algua funnel links`.
+
+How far the batch is: the Ideas sheet, or `algua funnel report`.
+
 ## Blind holdout judge (futures)
 
 `algua-futures-judge.timer` runs `algua funnel judge` every 15 minutes as `algua-judge`, the only
