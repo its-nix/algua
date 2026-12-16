@@ -9,6 +9,7 @@ from collections.abc import Container, Mapping
 from typing import Any, Protocol
 
 NAME, TAB = "Ideas", "ideas"
+CELL = 40_000  # Google refuses a cell above 50,000 characters
 HEADER = ("id", "pitch", "who pays us", "from", "markets", "card", "step", "result", "lesson",
           "frozen copy", "updated")
 
@@ -78,9 +79,10 @@ def sheet_row(idea: dict[str, Any]) -> dict[str, str]:
     kept = [f["fix"] for f in idea.get("fixes", []) if f["kept"]]
     if kept:
         result += f" [fixes kept: {', '.join(kept)}]"
-    return {"id": idea["id"], "pitch": idea["pitch"],
-            "who pays us": card.get("who_pays") or idea["who_pays"], "from": idea["from"],
-            "markets": ", ".join(card.get("markets", [])), "card": card_text(idea),
-            "step": "finished" if idea["step"] == "done" else idea["step"],
-            "result": result.strip(), "lesson": idea["lesson"],
-            "frozen copy": idea.get("link", ""), "updated": idea["updated"]}
+    row = {"id": idea["id"], "pitch": idea["pitch"],
+           "who pays us": card.get("who_pays") or idea["who_pays"], "from": idea["from"],
+           "markets": ", ".join(card.get("markets", [])), "card": card_text(idea),
+           "step": "finished" if idea["step"] == "done" else idea["step"],
+           "result": result.strip(), "lesson": idea["lesson"],
+           "frozen copy": idea.get("link", ""), "updated": idea["updated"]}
+    return {k: v[:CELL] for k, v in row.items()}

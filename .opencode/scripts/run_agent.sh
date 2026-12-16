@@ -85,17 +85,17 @@ mkdir -p "${XDG_DIR}/opencode"
 
 ENVV=(
   "XDG_CONFIG_HOME=${XDG_DIR}"
-  # OpenCode looks for agents from --dir upwards. The funnel works in an empty temporary folder,
-  # where it would not find ours and would fall back to its own agent, which has tools.
-  "OPENCODE_CONFIG_DIR=${REPO_ROOT}/.opencode"
   # Usage telemetry writes generated JSON under this source-pinned XDG tree; experiment
   # tracking is separate and remains enabled.
   "MLFLOW_DISABLE_TELEMETRY=true"
   "OPENCODE_DISABLE_EXTERNAL_SKILLS=1"
   "OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1"
 )
-# The funnel's questions need no tool. This also holds for the fallback agent (see LOST_RE).
-[ "$MODE" = "funnel" ] && ENVV+=('OPENCODE_PERMISSION={"*":"deny"}')
+# The funnel works in an empty temporary folder. OpenCode looks for agents from --dir upwards, so
+# there it would not find ours and would fall back to its own agent, which has tools. Its questions
+# need no tool; the permission also holds for the fallback agent (see LOST_RE).
+[ "$MODE" = "funnel" ] && ENVV+=("OPENCODE_CONFIG_DIR=${REPO_ROOT}/.opencode"
+                                 'OPENCODE_PERMISSION={"*":"deny"}')
 CMD=(opencode run --pure --agent "$MODE" --dir "$WORKDIR")
 [ -n "$MODEL" ]   && CMD+=(-m "$MODEL")
 [ -n "$VARIANT" ] && CMD+=(--variant "$VARIANT")
@@ -175,7 +175,8 @@ FATAL_RE='Monthly usage limit reached|usage limit|quota exceeded|Token refresh f
 REJECT_RE='level=ERROR .*message="stream error" .*small=false .*AI_APICallError: (Bad Request|Unauthorized|Forbidden|Not Found)'
 
 # OpenCode replaces an agent it cannot find by its default one and carries on.
-LOST_RE='agent "[^"]*" not found'
+# Only its own line counts, not a file or an answer that quotes it.
+LOST_RE='^.{0,16}agent "[^"]*" not found\. Falling back'
 
 "${FULL[@]}" >"$LOGFILE" 2>&1 &
 AGENT_PID=$!

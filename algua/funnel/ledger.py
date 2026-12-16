@@ -41,6 +41,10 @@ class Attempt:
     result: dict[str, Any]
 
 
+class Refused(ValueError):
+    """The funnel will not take this idea or step, however often it is asked."""
+
+
 class Ledger:
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -59,7 +63,7 @@ class Ledger:
                                (idea, sha)).fetchall()
             for known, code in found:
                 if (known, code) != (idea, sha):
-                    raise ValueError(f"{idea}: already tested as {known} with "
+                    raise Refused(f"{idea}: already tested as {known} with "
                                      f"{'the same' if code == sha else 'other'} code; "
                                      "a changed idea needs a new name")
             if not found:

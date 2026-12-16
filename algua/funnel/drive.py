@@ -15,6 +15,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
+from uuid import uuid4
 
 from algua.observability.log import get_logger
 
@@ -179,7 +180,7 @@ class DriveClient:
 
     def add_file(self, name: str, text: str) -> str:
         """A new plain-text file in the folder; its link. Never replaces one."""
-        mark = "algua-part-7d1f3c"
+        mark = f"algua-{uuid4().hex}"  # nothing in ``text`` can end its part
         about = json.dumps({"name": name, "mimeType": "text/plain", "parents": [self._folder]})
         body = (f"--{mark}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{about}\r\n"
                 f"--{mark}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n{text}\r\n--{mark}--")

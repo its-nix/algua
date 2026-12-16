@@ -27,12 +27,14 @@ def _registry() -> list[tuple[type[BaseException], str]]:
 
     from algua.data.manifest import ManifestLockReplacedError
     from algua.data.store import SnapshotNotFound
+    from algua.funnel.ledger import Refused
     from algua.primitives.ssh_signature import SignatureError
 
     return [
         (SnapshotNotFound, "not_found"),
         (SignatureError, "bad_signature"),
         (ManifestLockReplacedError, "manifest_lock_replaced"),
+        (Refused, "idea_refused"),
         (FileNotFoundError, "file_not_found"),
         (sqlite3.OperationalError, "db_unavailable"),
         # generic buckets (last)

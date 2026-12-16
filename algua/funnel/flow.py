@@ -15,8 +15,8 @@ from pathlib import Path
 from typing import Any
 
 from algua.funnel import exam, steps
-from algua.funnel.fixes import FIRST, MENU, NAMES, refine
-from algua.funnel.ledger import Attempt, Ledger
+from algua.funnel.fixes import FIRST, MENU, NAMES, SIGNALS, refine
+from algua.funnel.ledger import Attempt, Ledger, Refused
 from algua.funnel.panel import synthetic
 from algua.funnel.score import IdeaFault, Rule, Score, Scorer
 from algua.markets.specs import TRADED
@@ -102,16 +102,19 @@ class Flow:
         """A tested idea that has not been screened, its kept fixes and all it tried."""
         done = self.ledger.attempts(name, ("test", "fix", "screen"))
         if not done or not done[0].result["passed"]:
-            raise ValueError(f"{name}: has not passed the first test")
+            raise Refused(f"{name}: has not passed the first test")
         if done[-1].step == "screen":
-            raise ValueError(f"{name}: already screened; a changed idea needs a new name")
+            raise Refused(f"{name}: already screened; a changed idea needs a new name")
         tried = [a for a in done if a.step == "fix"]
         return self._idea(name), [a.fixes[-1] for a in tried if a.result["kept"]], tried
 
     def test(self, name: str, source: str, link: bool = False) -> dict[str, Any]:
         """Step 4. Freezes the code, whatever the outcome. Asked again, it gives the same answer.
         ``link``: the idea came from the link search, which saw these same years."""
-        idea = Idea.load(name, source)
+        try:
+            idea = Idea.load(name, source)
+        except (Exception, SystemExit) as exc:
+            raise Refused(f"{name}: {exc}") from exc
         self.ledger.freeze(name, source)
         if done := self.ledger.attempts(name, ("test",)):
             return done[0].result
@@ -139,10 +142,11 @@ class Flow:
         """Try one fix from the menu. A refused one uses up a try too."""
         idea, kept, tried = self._refinable(name)
         if len(tried) >= MAX_FIXES:
-            raise ValueError(f"{name}: all {MAX_FIXES} tries are used")
+            raise Refused(f"{name}: all {MAX_FIXES} tries are used")
         if fix in {a.fixes[-1] for a in tried}:
-            raise ValueError(f"{name}: {fix} was tried")
-        refine(idea.rule, [fix], idea.signal)  # refuses a fix that is unknown or does not fit
+            raise Refused(f"{name}: {fix} was tried")
+        if fix not in NAMES or (fix in SIGNALS and idea.signal is None):
+            raise Refused(f"{name}: {fix} is not on its menu")
         link = self._link(name)
         try:
             got = steps.judge_fix(self._score(idea, kept), self._score(idea, [*kept, fix]), link)
@@ -197,10 +201,10 @@ class Flow:
         """Step 7: the refined idea to the judge's mailbox, with its evidence from the ledger."""
         done = self.ledger.attempts(name, ("screen",))
         if not done or not done[0].result["passed"]:
-            raise ValueError(f"{name}: has not passed the screen")
+            raise Refused(f"{name}: has not passed the screen")
         idea, last = self._idea(name), done[0]
         if last.result["research"] is None:
-            raise ValueError(f"{name}: no evidence for the exam, its rule breaks after the "
+            raise Refused(f"{name}: no evidence for the exam, its rule breaks after the "
                              "training years; a repaired idea needs a new name")
         return exam.submit(inbox, name, idea.refined_source(last.fixes), {
             "params": idea.params, "markets": list(idea.markets),

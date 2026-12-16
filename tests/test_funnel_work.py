@@ -2,10 +2,18 @@
 
 import json
 import re
+from dataclasses import replace
+from datetime import date
 
 import pytest
+from typer.testing import CliRunner
 
-from algua.funnel import ask, jail, sheet, themes, work
+from algua.cli import funnel_cmd
+from algua.cli.main import app
+from algua.funnel import ask, drive, facts, jail, panel, sheet, steps, themes, work
+from algua.funnel.drive import DriveError
+from algua.funnel.ledger import Refused
+from algua.funnel.score import Scorer
 
 CARD = {"name": "gold_gap", "markets": ["GC"], "who_pays": "hedgers", "signal": "a gap",
         "entry": "08:00, against it", "exit": "stop, target, close", "stop_pct": 20,
@@ -262,6 +270,43 @@ def test_an_idea_that_crashes_the_machine_is_put_aside(desk):
         w.run(0)
 
 
+def test_a_refusal_ends_the_idea_at_once_and_is_no_crash(desk):
+    class Strict(Pretend):
+        def test(self, file, link):
+            raise Refused("PARAMS must be 4411.25")
+
+    idea, model, _ = _one(desk, funnel=Strict())
+    assert idea["stopped"] == "test: the funnel refused it" and "faults" not in idea
+    assert "4411.25" not in str(model.asked)  # nothing the idea said on real prices
+
+
+def test_google_refusing_one_idea_counts_and_google_away_does_not(desk):
+    class Away(Book):
+        code = "drive_unavailable"
+
+        def add_file(self, name, text):
+            raise DriveError(self.code)
+
+    book = Away()
+    book.rows.append({"pitch": "buy gold at eight"})
+    w, _, _ = desk(book=book)
+    for _ in range(4):
+        with pytest.raises(DriveError):
+            w.run(0)
+    assert "faults" not in w.ideas()[0]
+    book.code = "drive_http"
+    for _ in range(work.FAULTS - 1):
+        with pytest.raises(DriveError):
+            w.run(0)
+    w.run(0)
+    assert w.ideas()[0]["stopped"] == "machine: crashed 3 times at test"
+
+
+def test_a_long_text_fits_its_cell(desk):
+    idea, _, book = _one(desk, model=Model(card=CARD | {"signal": "x" * 60_000}))
+    assert len(book.rows[0]["card"]) == sheet.CELL and len(idea["card"]["signal"]) == 60_000
+
+
 def test_models_that_never_make_a_card_stop_the_batch(desk):
     w, model, _ = desk(model=Model(card="no json"))
     with pytest.raises(RuntimeError, match="no card"):
@@ -393,6 +438,8 @@ def test_the_jail_reads_the_commands_own_answer(tmp_path, monkeypatch):
     assert say('{"ok": false, "error": "x"}', 1).check(tmp_path)["error"] == "x"
     with pytest.raises(RuntimeError, match="no panel"):
         say('{"ok": false, "error": "no panel"}', 1).screen("x")
+    with pytest.raises(Refused, match="new name"):
+        say('{"ok": false, "error": "a new name", "code": "idea_refused"}', 1).test(tmp_path, False)
     with pytest.raises(RuntimeError, match="exit 137"):
         say("", 137).losses("x")
     monkeypatch.setattr(jail, "SECONDS", 0.1)
@@ -401,3 +448,63 @@ def test_the_jail_reads_the_commands_own_answer(tmp_path, monkeypatch):
     assert "ran longer" in box.check(tmp_path)["error"]  # the writer can make it faster
     with pytest.raises(RuntimeError, match="ran longer"):  # a slow server is not the idea's fault
         box.test(tmp_path, False)
+
+
+# --- what writers see, and the command ------------------------------------------------------------
+def test_writers_facts_stop_before_2019():
+    whole = panel.synthetic(160, date(2018, 9, 3))
+    early = sum(d < steps.EARLY[1] for d in whole.days)
+    assert 60 < early < 100  # the panel goes on into 2019
+    cut = replace(whole, days=whole.days[:early],
+                  bars={k: v[:early] for k, v in whole.bars.items()},
+                  contract={k: v[:early] for k, v in whole.contract.items()})
+    got = facts.facts(Scorer(whole))
+    assert got == facts.facts(Scorer(cut)) and set(got) == set(work.TRADED)
+    gold = got["GC"]
+    assert gold["cost"] > 0 and set(gold["range"]) == {"night", "open", "midday", "afternoon"}
+
+
+def test_the_work_command_puts_the_parts_together(tmp_path, monkeypatch):
+    home, book, made = tmp_path / "work", Book(), []
+    home.mkdir()
+    (home / "tried.txt").write_text("old_one\n")
+    (home / "links.json").write_text(json.dumps({"links": [{"text": f"link {x}"} for x in "ABC"]}))
+    pitches = [{"pitch": f"idea {n}", "who_pays": "x", "link": n % 3 + 1} for n in range(20)]
+    model = Model(pitch=json.dumps(pitches), pick="[1, 2, 3]")
+    for name, value in (("WORK", home), ("LEDGER", tmp_path / "ledger" / "ledger.db"),
+                        ("WRITER", "x/one"), ("CRITIC", "x/two")):
+        monkeypatch.setenv(f"ALGUA_FUNNEL_{name}", str(value))
+    monkeypatch.setattr(panel.Panel, "load",
+                        classmethod(lambda cls, path: panel.synthetic(60, date(2018, 6, 1))))
+    monkeypatch.setattr(ask, "asker", lambda models, logs: made.append(list(models)) or model)
+    monkeypatch.setattr(drive.DriveClient, "from_env", classmethod(lambda cls: book))
+    monkeypatch.setattr(jail, "JailedFunnel", lambda panel, ledger: Pretend())
+    got = CliRunner().invoke(app, ["funnel", "work", "--cards", "2"])
+    assert got.exit_code == 0 and json.loads(got.stdout)["cards"] == 2
+    assert made == [["x/one"], ["x/two"]] and (tmp_path / "ledger").is_dir()
+    assert book.rows[0]["pitch"] == "idea 0 [From this link: link A]"
+    assert "old_one" in [q for k, q in model.asked if k == "pick"][0]
+
+    book.rows.append({"pitch": "one more"})
+    model.say["card"] = ask.NoModel("x/one: exit 3")  # the next run goes on from here
+    got = CliRunner().invoke(app, ["funnel", "work", "--cards", "2"])
+    assert got.exit_code == 0 and "exit 3" in json.loads(got.stdout)["waiting"]
+    model.say["card"] = ask.NoAgent("exit 2")  # a person has to look
+    assert CliRunner().invoke(app, ["funnel", "work", "--cards", "2"]).exit_code == 1
+    monkeypatch.setenv("ALGUA_FUNNEL_CRITIC", "x/one")
+    assert CliRunner().invoke(app, ["funnel", "work", "--cards", "2"]).exit_code == 1
+
+
+def test_reading_is_fetched_when_none_waits_and_may_fail(tmp_path, monkeypatch):
+    from algua.futures import idea_sources
+
+    waiting = [None, {"title": "T", "url": "u", "text": "body"}, None, None]
+    monkeypatch.setattr(idea_sources, "take", lambda base, who: waiting.pop(0))
+    monkeypatch.setattr(idea_sources, "fetch_arxiv", lambda base, sources: None)
+    assert funnel_cmd._next_reading(tmp_path) == "T\nu\n\nbody"
+
+    def down(base, sources):
+        raise OSError("no network")
+
+    monkeypatch.setattr(idea_sources, "fetch_arxiv", down)
+    assert funnel_cmd._next_reading(tmp_path) is None

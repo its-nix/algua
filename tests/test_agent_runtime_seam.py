@@ -224,7 +224,7 @@ def test_a_fallback_agent_fails_the_run(tmp_path: Path):
 def test_the_agents_are_found_from_any_folder_and_the_funnel_has_no_tools(tmp_path: Path):
     for mode in MODES:
         out = _dry(mode, ALGUA_AGENT_SANDBOX="none")
-        assert f"OPENCODE_CONFIG_DIR={REPO}/.opencode" in out, mode
+        assert (f"OPENCODE_CONFIG_DIR={REPO}/.opencode" in out) == (mode == "funnel"), mode
         assert ("OPENCODE_PERMISSION=" in out) == (mode == "funnel"), mode
 
 

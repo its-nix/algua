@@ -18,6 +18,7 @@ from typing import Any, Protocol
 
 from algua.funnel.ask import Ask, BadAnswer, NoAgent, NoModel, ask_json
 from algua.funnel.drive import DriveError
+from algua.funnel.ledger import Refused
 from algua.funnel.pitches import pick
 from algua.funnel.progress import BROKEN, FAULTS, count_cards, refuse, summary
 from algua.funnel.sheet import Sheet, card_text, sheet_row
@@ -205,14 +206,14 @@ class Work:
             if x["fix"] is not None and (x["fix"] not in seen["menu"] or not x["reason"].strip()):
                 raise ValueError(f"fix is null or one of {seen['menu']}, with a reason")
 
-        pick = ask_json(self.writer, prompt(
+        choice = ask_json(self.writer, prompt(
             "fix", card=idea["card"], kept=", ".join(seen["kept"]) or "none",
             left=str(seen["tries_left"]), tried=idea["fixes"], trades=seen["trades"],
             menu=", ".join(seen["menu"])), on_menu)
-        if pick["fix"] is None:
+        if choice["fix"] is None:
             idea["step"] = "screen"
             return
-        idea["fixes"].append(pick | self.funnel.fix(idea["card"]["name"], pick["fix"]))
+        idea["fixes"].append(choice | self.funnel.fix(idea["card"]["name"], choice["fix"]))
 
     def screen(self, idea: dict[str, Any]) -> None:
         got = self.funnel.screen(idea["card"]["name"])
@@ -246,9 +247,14 @@ class Work:
                 idea["step"] = "done"
             else:
                 self.stop(idea, f"{step}: the model gave no usable answer")
-        except (NoModel, NoAgent, DriveError):  # not this idea's doing
+        except (NoModel, NoAgent):  # not this idea's doing
             raise
+        except Refused as exc:
+            self.log(f"{idea['id']} {step}: {exc}")  # not for writers: it may quote the idea
+            self.stop(idea, f"{step}: the funnel refused it")
         except Exception as exc:
+            if isinstance(exc, DriveError) and exc.code != "drive_http":
+                raise  # Google is away or the sign-in is bad; a refused request is this idea's
             idea = next(i for i in self.ideas() if i["id"] == idea["id"])  # as before the step
             idea["faults"] = idea.get("faults", 0) + 1
             self.log(f"{idea['id']} {step}: crash {idea['faults']}: {type(exc).__name__}: {exc}")

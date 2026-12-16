@@ -19,6 +19,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from algua.funnel.ledger import Refused
+
 SECONDS = 1800
 ROOT = Path(__file__).resolve().parents[2]
 SYSTEM = ("/usr", "/etc/passwd", "/etc/localtime", "/etc/ld.so.cache")
@@ -67,6 +69,8 @@ class JailedFunnel:
         except ValueError:
             raise RuntimeError(f"funnel {args[0]}: exit {done.returncode}: "
                                f"{done.stderr[-500:]}") from None
+        if answer.get("code") == "idea_refused":
+            raise Refused(answer["error"])
         if done.returncode and args[0] != "check":
             raise RuntimeError(f"funnel {args[0]}: {answer.get('error')}")
         return answer
