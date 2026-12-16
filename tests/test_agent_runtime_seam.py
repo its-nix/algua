@@ -25,7 +25,7 @@ SEAM = REPO / ".opencode" / "scripts" / "run_agent.sh"
 CONFIG = REPO / ".opencode" / "opencode.json"
 AGENTS_DIR = REPO / ".opencode" / "agents"
 
-MODES = ("futures",)
+MODES = ("futures", "funnel")
 
 
 def _dry(mode: str, **env: str) -> str:
@@ -212,6 +212,20 @@ def test_a_clean_run_still_exits_zero(tmp_path: Path):
 def test_a_title_agent_error_alone_does_not_fail_the_run(tmp_path: Path):
     proc = _run_seam(tmp_path, _TITLE_ONLY, runtime_rc=0)
     assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+@pytest.mark.slow
+def test_a_fallback_agent_fails_the_run(tmp_path: Path):
+    """Measured on opencode 1.19.5: it answers with its own agent, which has tools, and exits 0."""
+    proc = _run_seam(tmp_path, '! agent "futures" not found. Falling back to default agent\nhi\n')
+    assert proc.returncode == 2, proc.stdout + proc.stderr
+
+
+def test_the_agents_are_found_from_any_folder_and_the_funnel_has_no_tools(tmp_path: Path):
+    for mode in MODES:
+        out = _dry(mode, ALGUA_AGENT_SANDBOX="none")
+        assert (f"OPENCODE_CONFIG_DIR={REPO}/.opencode" in out) == (mode == "funnel"), mode
+        assert ("OPENCODE_PERMISSION=" in out) == (mode == "funnel"), mode
 
 
 def test_drive_credentials_never_reach_the_agent(tmp_path):

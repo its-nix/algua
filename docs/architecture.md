@@ -54,7 +54,7 @@ The lab follows the same shape with `algua lab run` (score every unseen variant)
 | 5 Identity | Ledger rows key on the idea file's content hash and settings. |
 | 7 Honesty checks | `scoring/score.summary` reports net t, gross t, double-cost t, best-days-removed t and the halves for every shared-layer result; `scoring/checks.py` holds the placebo, deflated Sharpe, alpha, plateau and look-ahead checks, used by both the lab and `algua/studies`. |
 | 8 Owner signature | `primitives/ssh_signature.py`; `approvers/allowed_signers` is the trust anchor. |
-| 12 Agent write wall | `run_agent.sh` (bwrap) plus the driver's new-file-only import. |
+| 12 Agents only supply ideas | `run_agent.sh --mode funnel` (no tools, bwrap, refuses a fallback agent); `funnel/jail.py` runs idea code without network, sign-ins or price files; `funnel/ledger.py` freezes the code at its first test. |
 | Layering | `lint-imports` contracts in `pyproject.toml`. |
 
 Rules 6, 9, 10, 11 and 13 are design rules for the shared scorer and the
@@ -63,7 +63,8 @@ desk that are not yet built (see "Next" below).
 ## Operations
 
 The research VPS runs the units in `deploy/systemd/vps-managed-units`: `algua-deploy.timer`
-(fast-forwards to CI-green `main`), `algua-futures-ideas.timer` (the idea loop),
+(fast-forwards to CI-green `main`), `algua-funnel.timer` (one batch of ideas, then nothing until the
+batch in the unit file grows), `algua-futures-ideas.timer` (the old idea loop, off),
 `algua-futures-watchdog.timer` and `algua-futures-judge.timer`. See `deploy/systemd/README.md`.
 
 ## Adding things

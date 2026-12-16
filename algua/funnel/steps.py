@@ -68,10 +68,11 @@ class FixResult:
         return self.early and self.late
 
 
-def judge_fix(before: Score, after: Score) -> FixResult:
-    """Step 5. The refiner may see ``early_t``; of the late years it learns yes or no only."""
+def judge_fix(before: Score, after: Score, link: bool = False) -> FixResult:
+    """Step 5. The refiner may see ``early_t``; of the late years it learns yes or no only. For an
+    idea from a link the late years stay shut until the screen."""
     helps = []
-    for window in (EARLY, LATE):
+    for window in (EARLY, EARLY if link else LATE):
         on = inside(after, window)
         was, now = (t_stat(s.total()[on]) for s in (before, after))
         helps.append((now > was and _active(after, on), now))
@@ -87,9 +88,10 @@ def nearby(params: dict[str, int]) -> list[dict[str, int]]:
 
 
 def screen(score: Score, around: Callable[[], Sequence[Score]], regime: str | None = None,
-           bar: float = BAR) -> dict[str, Any]:
+           bar: float = BAR, link_bar: float | None = None) -> dict[str, Any]:
     """Step 6 on all training years after costs. ``around`` scores the nearby settings, and is only
-    called for an idea that reaches the bar."""
+    called for an idea that reaches the bar. An idea from a link was found in the early years, so
+    it must also reach ``link_bar`` on the late ones alone."""
     if not bar >= BAR:
         raise ValueError(f"the bar never goes below {BAR}")  # owner decision, 2026-12-15
     on = inside(score, TRAINING)
@@ -119,6 +121,9 @@ def screen(score: Score, around: Callable[[], Sequence[Score]], regime: str | No
         "profit_without_best_market": len(by_market) == 1
         or total > float(by_market.sum(axis=1).max()),
     }
+    if link_bar is not None:
+        result["late_t"] = t_stat(score.total()[inside(score, LATE)])
+        checks["link_holds_later"] = result["late_t"] >= link_bar
     return {"passed": all(checks.values()), "checks": checks, **result}
 
 

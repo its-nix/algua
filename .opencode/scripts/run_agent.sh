@@ -4,7 +4,7 @@
 # this and nothing else; runtime invocation stays here and model defaults live in opencode.json.
 #
 # Usage:
-#   run_agent.sh --mode futures --workdir DIR --prompt-file FILE
+#   run_agent.sh --mode futures|funnel --workdir DIR --prompt-file FILE
 #                [--model PROVIDER/MODEL] [--variant high|max|minimal] [--timeout DUR]
 #                [--log FILE] [--dry-run]
 #
@@ -56,9 +56,9 @@ while [ $# -gt 0 ]; do
 done
 
 case "$MODE" in
-  futures) ;;
+  futures|funnel) ;;
   "") die "--mode is required" ;;
-  *)  die "unknown --mode: $MODE (expected futures)" ;;
+  *)  die "unknown --mode: $MODE (expected futures or funnel)" ;;
 esac
 [ -n "$WORKDIR" ] || die "--workdir is required"
 [ -d "$WORKDIR" ] || die "--workdir does not exist: $WORKDIR"
@@ -91,6 +91,11 @@ ENVV=(
   "OPENCODE_DISABLE_EXTERNAL_SKILLS=1"
   "OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1"
 )
+# The funnel works in an empty temporary folder. OpenCode looks for agents from --dir upwards, so
+# there it would not find ours and would fall back to its own agent, which has tools. Its questions
+# need no tool; the permission also holds for the fallback agent (see LOST_RE).
+[ "$MODE" = "funnel" ] && ENVV+=("OPENCODE_CONFIG_DIR=${REPO_ROOT}/.opencode"
+                                 'OPENCODE_PERMISSION={"*":"deny"}')
 CMD=(opencode run --pure --agent "$MODE" --dir "$WORKDIR")
 [ -n "$MODEL" ]   && CMD+=(-m "$MODEL")
 [ -n "$VARIANT" ] && CMD+=(--variant "$VARIANT")
@@ -159,7 +164,7 @@ LOGS=("$LOGFILE")
 # the moment one appears rather than letting it burn the whole --timeout doing nothing. They cover
 # the providers a loop may fall back to (OpenAI, OpenCode, xAI, Google): usage limits, exhausted
 # credits and bad auth. A plain 429 is retried by opencode and is deliberately not listed.
-FATAL_RE='Monthly usage limit reached|usage limit|quota exceeded|Token refresh failed|AI_RetryError|insufficient_quota|401 Unauthorized|is not supported when using Codex with a ChatGPT account|RESOURCE_EXHAUSTED|402 Payment Required|[Ii]nsufficient (credits|balance)'
+FATAL_RE='Monthly usage limit reached|usage limit|quota exceeded|Token refresh failed|AI_RetryError|insufficient_quota|401 Unauthorized|is not supported when using Codex with a ChatGPT account|RESOURCE_EXHAUSTED|402 Payment Required|[Ii]nsufficient (credits|balance)|spending-limit|run out of credits'
 
 # A provider REJECTION the runtime reports without failing. On 2026-10-16 the subscription stopped
 # serving one loop's model: opencode logged a primary-agent `stream error ... AI_APICallError: Bad
@@ -168,6 +173,10 @@ FATAL_RE='Monthly usage limit reached|usage limit|quota exceeded|Token refresh f
 # agent's small=true errors are not fatal) and to non-retryable 4xx text, so a retried 5xx that
 # recovers cannot flip a good run.
 REJECT_RE='level=ERROR .*message="stream error" .*small=false .*AI_APICallError: (Bad Request|Unauthorized|Forbidden|Not Found)'
+
+# OpenCode replaces an agent it cannot find by its default one and carries on.
+# Only its own line counts, not a file or an answer that quotes it.
+LOST_RE='^.{0,16}agent "[^"]*" not found\. Falling back'
 
 "${FULL[@]}" >"$LOGFILE" 2>&1 &
 AGENT_PID=$!
@@ -197,6 +206,10 @@ fi
 if [ "$rc" -eq 0 ] && grep -qE "$REJECT_RE" "${LOGS[@]}" 2>/dev/null; then
   echo "run_agent.sh: the provider rejected the primary agent's request but the runtime exited 0; reporting failure" >>"$LOGFILE"
   rc=3
+fi
+if [ "$rc" -eq 0 ] && grep -qE "$LOST_RE" "$LOGFILE" 2>/dev/null; then
+  echo "run_agent.sh: another agent answered instead of ${MODE}; refusing the run" >>"$LOGFILE"
+  rc=2
 fi
 cat "$LOGFILE"
 exit "$rc"

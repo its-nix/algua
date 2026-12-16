@@ -29,7 +29,7 @@ create table if not exists attempts (
 
 def ledger_path() -> Path:
     return Path(os.environ.get("ALGUA_FUNNEL_LEDGER")
-                or Path.home() / "algua-data" / "funnel" / "ledger.db")
+                or Path.home() / "algua-data" / "funnel" / "ledger" / "ledger.db")
 
 
 @dataclass(frozen=True)
@@ -39,6 +39,10 @@ class Attempt:
     fixes: tuple[str, ...]
     params: dict[str, int]
     result: dict[str, Any]
+
+
+class Refused(ValueError):
+    """The funnel will not take this idea or step, however often it is asked."""
 
 
 class Ledger:
@@ -59,7 +63,7 @@ class Ledger:
                                (idea, sha)).fetchall()
             for known, code in found:
                 if (known, code) != (idea, sha):
-                    raise ValueError(f"{idea}: already tested as {known} with "
+                    raise Refused(f"{idea}: already tested as {known} with "
                                      f"{'the same' if code == sha else 'other'} code; "
                                      "a changed idea needs a new name")
             if not found:

@@ -9,7 +9,7 @@ import pytest
 from typer.testing import CliRunner
 
 from algua.cli.main import app
-from algua.funnel import exam, fakes, flow, panel, steps
+from algua.funnel import exam, fakes, flow, jail, panel, steps
 from algua.funnel.engine import Trade, net_r
 from algua.funnel.ledger import Ledger, count
 from algua.funnel.score import Scorer
@@ -39,14 +39,20 @@ def run(scorer, tmp_path, monkeypatch):
     """A flow with three fixes, in which every decision is yes unless a test says otherwise."""
     monkeypatch.setattr(flow, "MAX_FIXES", 3)
     monkeypatch.setattr(steps, "first_test", lambda s: {"passed": True})
-    monkeypatch.setattr(steps, "judge_fix", lambda a, b: steps.FixResult(True, True, 1.0))
+    monkeypatch.setattr(steps, "judge_fix",
+                        lambda a, b, link: steps.FixResult(True, not link, 1.0))
 
-    def screen(score, around, regime):
+    seen = []
+
+    def screen(score, around, regime, link_bar):
         around()
+        seen.append(link_bar)
         return {"passed": True, "t": 3.0, "checks": {"t_at_bar": True}}
 
     monkeypatch.setattr(steps, "screen", screen)
-    return flow.Flow(scorer, Ledger(tmp_path / "funnel" / "ledger.db"))
+    out = flow.Flow(scorer, Ledger(tmp_path / "funnel" / "ledger.db"))
+    out.link_bars = seen
+    return out
 
 
 def test_an_idea_goes_through_every_step_once(run, scorer, tmp_path):
@@ -59,8 +65,7 @@ def test_an_idea_goes_through_every_step_once(run, scorer, tmp_path):
     run.screen("gold_gap")
     with pytest.raises(ValueError, match="already screened"):
         run.fix("gold_gap", "only_calm")
-    with pytest.raises(ValueError, match="already screened"):
-        run.screen("gold_gap")
+    assert run.screen("gold_gap") == {"passed": True, "t": 3.0, "checks": {"t_at_bar": True}}
 
     sent = run.submit("gold_gap", tmp_path / "inbox")
     doc = json.loads((tmp_path / "inbox" / f"{sent['ticket']}.json").read_text())
@@ -74,6 +79,31 @@ def test_an_idea_goes_through_every_step_once(run, scorer, tmp_path):
         t.stop for _, t, _ in got.fills} == {45}
 
 
+def test_the_jail_lets_every_real_answer_through(run, scorer, monkeypatch):
+    run.test("gold_gap", IDEA)
+    answers = [run.losses("gold_gap"), run.fix("gold_gap", "only_open")]
+    monkeypatch.undo()
+    monkeypatch.setattr(steps, "BAR", -99.0)
+    idea = flow.Idea.load("gold_gap", IDEA)
+    got = scorer.score(idea.rule, idea.params, idea.markets, *steps.TRAINING)
+    answers += [steps.first_test(got), steps.screen(got, lambda: [got], bar=-99.0, link_bar=1.0)]
+    for answer in answers:
+        text = json.dumps(answer, default=lambda x: x.item())
+        assert jail._known(json.loads(text)) == json.loads(
+            text, parse_float=lambda x: round(float(x), 3))
+    assert set(answers[0]["trades"]["hours"]) and "late_t" in answers[3]
+
+
+def test_a_link_idea_keeps_the_late_years_shut_until_the_screen(run):
+    run.test("from_link", IDEA, link=True)
+    got = run.fix("from_link", "only_open")  # ``judge_fix`` was told, and the refiner is not
+    assert got["helps_late"] is None and not got["kept"]
+    run.screen("from_link")
+    run.test("not_from_link", IDEA + "# other")
+    run.screen("not_from_link")
+    assert run.link_bars == [2.2, None]  # the bar for three fixes
+
+
 def test_every_setting_counts_and_nothing_is_rewritten(run, tmp_path):
     run.test("gold_gap", IDEA)
     run.fix("gold_gap", "only_open")
@@ -82,8 +112,10 @@ def test_every_setting_counts_and_nothing_is_rewritten(run, tmp_path):
     got = flow.report(run.ledger)
     assert got["passed_screen"] == 1
     assert got["passes_by_luck_if_all_worthless"] == {"seen": 0.04, "at_most": 0.05}  # 3 fixes
-    with pytest.raises(ValueError, match="already tested"):
-        run.test("gold_gap", IDEA)
+    run.test("from_link", IDEA + "# link", link=True)
+    got = flow.report(run.ledger)["passes_by_luck_if_all_worthless"]
+    assert got == {"seen": 0.05, "at_most": 0.07}  # 3.7% and 1.0%; 4.84% and 1.69%
+    assert run.test("gold_gap", IDEA) == {"passed": True} and count(run.ledger.path) == 7
     with pytest.raises(ValueError, match="needs a new name"):
         run.test("gold_gap", IDEA + "# changed")
     with pytest.raises(ValueError, match="needs a new name"):
@@ -98,7 +130,7 @@ def test_every_setting_counts_and_nothing_is_rewritten(run, tmp_path):
 
 def test_three_tries_and_a_refused_one_counts(run, monkeypatch):
     run.test("gold_gap", IDEA)
-    monkeypatch.setattr(steps, "judge_fix", lambda a, b: steps.FixResult(False, True, 0.5))
+    monkeypatch.setattr(steps, "judge_fix", lambda a, b, link: steps.FixResult(False, True, 0.5))
     got = run.fix("gold_gap", "only_calm")
     assert got["kept"] is False and got["helps_late"] is None  # nothing about the late years
     with pytest.raises(ValueError, match="was tried"):
@@ -136,8 +168,7 @@ def test_a_rule_that_breaks_later_still_ends_its_step(run):
     assert got == {"passed": False, "t": None, "checks": {"runs": False}}
     assert "ZeroDivisionError" in run.ledger.attempts("wide_breaks", ("screen",))[0].result["error"]
     assert flow.report(run.ledger)["by_idea"]["wide_breaks"]["failed"] == ["runs"]
-    with pytest.raises(ValueError, match="already screened"):
-        run.screen("wide_breaks")
+    assert run.screen("wide_breaks") == got  # asked again, the same answer
 
 
 def test_a_break_in_the_late_years_says_nothing_of_them(run):
@@ -145,7 +176,9 @@ def test_a_break_in_the_late_years_says_nothing_of_them(run):
     got = run.test("breaks_late", late)
     assert got == {"passed": False, "error": "the rule breaks on some day after the early years"}
     early = IDEA.replace('p["gap"] < 100', "day.missing")
-    assert "missing" in run.test("breaks_early", early)["error"]
+    got = run.test("breaks_early", early)["error"]
+    assert got.endswith("AttributeError")  # not its text, which could quote prices
+    assert "missing" in flow.check("breaks_early", early)["error"]  # invented prices: its text too
 
 
 def test_the_year_after_training_never_decides_the_screen(run, tmp_path, monkeypatch):
@@ -184,6 +217,15 @@ def test_a_malformed_idea_is_refused_before_it_is_frozen(run, old, new):
     with pytest.raises(ValueError):
         run.test("gold_gap", IDEA.replace(old, new))
     assert flow.report(run.ledger)["ideas"] == 0
+
+
+def test_check_runs_the_code_on_invented_prices():
+    got = flow.check("gold_gap", IDEA)
+    assert got["ok"] and got["signals"] > 500 and got["markets"] == ["GC", "HG"]
+    peeks = IDEA.replace('p["gap"] < 100', "day.bars[m][i + 5, 3] > day.bars[m][i, 3]")
+    for bad in (peeks, "import sys; sys.exit()", "def rule(:", "PARAMS = {}"):
+        got = flow.check("gold_gap", bad)
+        assert not got["ok"] and got["error"]
 
 
 def test_commands(scorer, tmp_path, monkeypatch):

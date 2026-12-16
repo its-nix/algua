@@ -1,0 +1,30 @@
+[Unit]
+Description=Algua funnel — ideas from a pitch to the screen, until the batch is full (algua funnel work)
+# Continues the batch where it stopped; does nothing once it has its cards, so a new batch is a
+# change of --cards here, reviewed like any other. Models only answer questions, with every tool
+# off (run_agent.sh --mode funnel); an idea's code runs without network in a jail that shows it the
+# research panel and the ledger (algua/funnel/jail.py). No broker credentials, no sealed years.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=algua
+WorkingDirectory=/home/algua/Projects/algua
+Environment=HOME=/home/algua
+# The AppArmor-approved bwrap (/usr/local/libexec/algua) must come first.
+Environment=PATH=/usr/local/libexec/algua:/home/algua/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=ALGUA_FUNNEL_PANEL=/home/algua/algua-data/funnel/panel
+Environment=ALGUA_DRIVE_CREDENTIALS=/home/algua/.config/algua/drive.json
+Environment=ALGUA_AGENT_SANDBOX=bwrap
+Environment=ALGUA_AGENT_HIDE=/home/algua/algua-data
+# ALGUA_DRIVE_FOLDER_ID, ALGUA_FUNNEL_WRITER and ALGUA_FUNNEL_CRITIC: this host's own.
+EnvironmentFile=/home/algua/.config/algua/funnel.env
+Nice=10
+CPUWeight=20
+IOWeight=20
+MemoryMax=4G
+# An idea that needs more is killed alone; the run counts it as a crash of that idea.
+OOMPolicy=continue
+TimeoutStartSec=6h
+ExecStart=/home/algua/Projects/algua/.venv/bin/algua funnel work --cards 50

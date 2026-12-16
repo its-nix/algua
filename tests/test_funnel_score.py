@@ -110,8 +110,9 @@ def test_a_rule_cannot_change_history(scorer):
         day.history["GC"][:] = 0
         return []
 
-    with pytest.raises(s.IdeaFault, match="read-only"):
+    with pytest.raises(s.IdeaFault, match="ValueError$") as got:  # without the rule's own text
         scorer.score(rule, {}, ("GC",), *ALL)
+    assert "read-only" in str(got.value.__cause__)
 
 
 def test_trading_a_market_outside_the_card_is_refused(scorer):

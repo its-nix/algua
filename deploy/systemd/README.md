@@ -24,6 +24,38 @@ sudo install -m 0644 deploy/systemd/algua-deploy.{service,timer} /etc/systemd/sy
 sudo systemctl daemon-reload && sudo systemctl enable --now algua-deploy.timer
 ```
 
+## The funnel's batch
+
+`algua-funnel.timer` runs `algua funnel work` until the batch in `algua-funnel.service` is full; when a model
+is at its limit it stops and goes on half an hour later. One-time host setup, as `algua`:
+
+- the research panel in `~/algua-data/funnel/panel` (`algua funnel build-panel`; it ends at the sealed start);
+- `~/.config/algua/drive.json`, the Google sign-in, and `~/.config/algua/funnel.env` with
+  `ALGUA_DRIVE_FOLDER_ID`, `ALGUA_FUNNEL_WRITER` and `ALGUA_FUNNEL_CRITIC` (`provider/model`, first that
+  answers; the two lists may not overlap). Both files mode 0600, neither in this repository;
+- in `~/algua-data/funnel/work`: `tried.txt`, names of older ideas, and `links.json` from `algua funnel links`.
+
+How far the batch is: the Ideas sheet, or `algua funnel report` with
+`ALGUA_FUNNEL_LEDGER=~/algua-data/funnel/ledger/ledger.db` (the default). Once the batch is full the timer still
+fires, reads the sheet and does nothing.
+
+When it stands still, `journalctl -u algua-funnel` says why:
+
+- `{"waiting": ...}` with each model's exit code (3: at its limit; 124: too slow): it tries again by itself;
+- "the agent script fails": a failed unit that needs repair;
+- `drive_unavailable`, `drive_auth` or `drive_schema`: a failed unit too; the next run tries again, but a refused
+  sign-in or a deleted column (`id`, `pitch`) needs repair;
+- three ideas that each crashed three times ("machine:" in the sheet), or six ideas in a row without a card: it
+  refuses to go on until someone has looked. Deleting those files under `work/ideas` lets the sheet's rows bring
+  the ideas back. A run that is cut off (a reboot, the six hours) counts as a crash of the idea it was at;
+- six batches of pitches in a row that could not be used: the same; delete `work/unusable_pitches` to go on;
+- "Google refused its row": only that row of the sheet is behind, the batch goes on.
+
+An idea's code can read the research panel (2010 to 2023) and the ledger in its jail, and could forge its own result
+there. So read the code of an idea at "review" before you approve it for the judge, which scores it again.
+After a rebuild of the research panel, delete `work/facts.json`: it is made once from the panel.
+A run by hand and the timer's never overlap: the second one stops with "lock is held by another process".
+
 ## Blind holdout judge (futures)
 
 `algua-futures-judge.timer` runs `algua funnel judge` every 15 minutes as `algua-judge`, the only
@@ -33,8 +65,7 @@ That is no full jail, so it runs only submissions that someone other than their 
 and research evidence both: candidates reach its mailbox through `algua/funnel/exam.submit`, and wait
 there until the reviewer adds the ticket (the mailbox file's name without `.json`, a hash of the whole
 submission) to the judge's own list:
-`echo <ticket> | sudo -u algua-judge tee -a /var/lib/algua-judge/state/approved.txt`. Submissions are
-paused until part 2 of the one-funnel spec, so nothing is to be approved before then.
+`echo <ticket> | sudo -u algua-judge tee -a /var/lib/algua-judge/state/approved.txt`.
 
 Full records stay private to the judge. The owner reads pass / fail / inconclusive with
 `sudo cat /var/lib/algua-judge/state/owner.json`; aggregate counts come from
