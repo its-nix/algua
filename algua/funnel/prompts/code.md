@@ -5,7 +5,7 @@ $card
 
 **The file** holds, in this order:
 - `from algua.funnel.engine import Trade`, and numpy if needed; nothing else may be imported, except from
-  the standard modules `datetime`, `calendar` and `math`.
+  the standard modules `datetime`, `calendar`, `zoneinfo` (clocks of other countries) and `math`.
 - `PARAMS`: 2 to 4 whole numbers above zero, the settings that matter. Each is also tried at two thirds and
   three halves, so every value in between must make sense. Use percent or minutes.
 - `MARKETS`: the card's markets, a tuple of strings.
