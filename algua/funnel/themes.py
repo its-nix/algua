@@ -49,7 +49,7 @@ class Themes:
             if theme == "links" and len(free) >= PICKED:
                 text = prompt("links", links="\n".join(f"{k}. {x}" for k, x in enumerate(free, 1)))
             elif theme == "reading" and (found := self.reading()):
-                text = prompt("reading", text=found)
+                text = prompt("reading", text=found.replace("reading>", "reading"))  # no early end
             if text:
                 return theme, text, free
         raise BadAnswer("no theme gave usable pitches")

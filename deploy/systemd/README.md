@@ -47,7 +47,7 @@ When it stands still, `journalctl -u algua-funnel` says why:
   sign-in or a deleted column (`id`, `pitch`) needs repair;
 - three ideas that each crashed three times ("machine:" in the sheet), or six ideas in a row without a card: it
   refuses to go on until someone has looked. Deleting those files under `work/ideas` lets the sheet's rows bring
-  the ideas back;
+  the ideas back. A run that is cut off (a reboot, the six hours) counts as a crash of the idea it was at;
 - six batches of pitches in a row that could not be used: the same; delete `work/unusable_pitches` to go on;
 - "Google refused its row": only that row of the sheet is behind, the batch goes on.
 

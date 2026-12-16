@@ -36,11 +36,12 @@ time_exit force_flat expired cutoff early_t helps_early helps_late""".split()))
 
 
 def _known(x: Any) -> Any:
-    """``x`` with only our own words and plain numbers left in it."""
+    """``x`` with only our own words and plain numbers left in it; of a list, only words. The idea
+    can forge ``x``, so no form of it may raise."""
     if isinstance(x, dict):
         return {k: _known(v) for k, v in x.items() if k in WORDS}
     if isinstance(x, list):
-        return [w for w in x if w in WORDS]
+        return [w for w in x if isinstance(w, str) and w in WORDS]
     return round(x, 3) if isinstance(x, float) else x if isinstance(x, int) or x in WORDS else None
 
 

@@ -71,7 +71,7 @@ def _next_reading(home: Path) -> str | None:
         try:
             idea_sources.fetch_arxiv(base, idea_sources.load_sources(
                 Path(__file__).resolve().parents[2] / "deploy" / "futures" / "sources.yaml"))
-        except (OSError, ValueError, SyntaxError) as exc:  # SyntaxError: broken XML
+        except Exception as exc:  # noqa: BLE001 - reading is optional: another theme goes on
             typer.echo(f"no reading: {type(exc).__name__}", err=True)
         doc = idea_sources.take(base, "funnel")
     return None if doc is None else f"{doc['title']}\n{doc['url']}\n\n{doc['text']}"
@@ -130,7 +130,8 @@ def work(cards: int = typer.Option(..., help="Stop when this many ideas in all h
 @funnel_app.command("check")
 @json_errors
 def check(file: Path) -> None:
-    """Run an idea file on invented prices: no data, no trial, nothing frozen."""
+    """Run an idea file on invented prices: no data, no trial, nothing frozen. Like ``test`` and the
+    steps after it, this runs the file's code: ``work`` does so in a jail, by hand read it first."""
     from algua.funnel.flow import check as on_invented
 
     got = on_invented(file.stem, file.read_text())

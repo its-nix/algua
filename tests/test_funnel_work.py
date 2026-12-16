@@ -1,5 +1,6 @@
 """Steps 1 to 6 with scripted models, an in-memory sheet and a pretend funnel."""
 
+import http.client
 import json
 import re
 import subprocess
@@ -538,6 +539,9 @@ def test_the_jail_reads_the_commands_own_answer(tmp_path, monkeypatch):
     assert say(glued).screen("x")["checks"] == {"runs": False}
     with pytest.raises(RuntimeError, match="no panel"):
         say('{"ok": false, "error": "no panel"}', 1).screen("x")
+    for odd in ([{}], [[1], None, "trades"], {"trades": [{"trades": {}}]}, "x", 1e999, None):
+        got = say(json.dumps({"passed": False, "checks": odd, "link": odd})).test(tmp_path, False)
+        assert got["passed"] is False  # no forged form is a crash of the machine
     with pytest.raises(Refused, match="new name"):
         say('{"ok": false, "error": "a new name", "code": "idea_refused"}', 1).test(tmp_path, False)
     with pytest.raises(RuntimeError, match="exit 137"):
@@ -619,8 +623,10 @@ def test_reading_is_fetched_when_none_waits_and_may_fail(tmp_path, monkeypatch):
     monkeypatch.setattr(idea_sources, "fetch_arxiv", lambda base, sources: None)
     assert funnel_cmd._next_reading(tmp_path) == "T\nu\n\nbody"
 
-    def down(base, sources):
-        raise OSError("no network")
+    for error in (OSError("no network"), http.client.IncompleteRead(b"")):
+        def down(base, sources, error=error):
+            raise error
 
-    monkeypatch.setattr(idea_sources, "fetch_arxiv", down)
-    assert funnel_cmd._next_reading(tmp_path) is None
+        waiting[:] = [None, None]
+        monkeypatch.setattr(idea_sources, "fetch_arxiv", down)
+        assert funnel_cmd._next_reading(tmp_path) is None
