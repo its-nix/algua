@@ -163,11 +163,11 @@ def test_a_case_that_fails_arithmetic_is_never_coded(desk, change, why):
     assert "code" not in {k for k, _ in model.asked}
 
 
-def test_a_card_without_a_number_is_sent_back(desk):
-    cards = [json.dumps(CARD | {"expected_gain_pct": None}), json.dumps(CARD)]
+def test_a_card_without_its_numbers_is_sent_back(desk):
+    cards = [json.dumps(CARD | {"expected_gain_pct": x}) for x in (None, 0, 5.0)]
     idea, model, _ = _one(desk, model=Model(card=cards))
     assert idea["card"]["expected_gain_pct"] == 5.0
-    assert "your honest estimate" in [q for k, q in model.asked if k == "card"][1]
+    assert "if the cause is right" in [q for k, q in model.asked if k == "card"][1]
 
 
 def test_only_a_proven_defect_stops_an_idea(desk):

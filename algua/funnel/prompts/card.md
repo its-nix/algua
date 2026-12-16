@@ -11,9 +11,13 @@ Rules of the desk:
 - Distances are percent of the market's average daily range over the last 20 sessions.
 - Data: one-minute prices and volume of these markets, earlier sessions, and calendars published in advance.
 
-**The case must hold by arithmetic:** the average gain per trade, before costs, must be at least 3 times the
-cost, in every market you name, and the idea must trade on at least 20 days a year. If the pitch cannot
-reach that honestly, change the size, hours or markets, not the cause. Say what you expect, not what is needed.
+**The size must be worth a test.** "expected_gain_pct" answers one question: **if the cause is right**, how far
+does the price move our way on an average trade, before costs? It is your estimate of size, not a claim of
+proof. Nobody has evidence yet, and the test decides whether the cause is right, so "unproven" is no reason
+for a zero. Work it out from how much is traded, how long it lasts and how far the market moves in those hours.
+- It must be at least 3 times the cost in every market you name, and the idea must trade on at least 20 days
+  a year. If the pitch falls short, change the hours, the size, the markets or how often it happens, and keep the cause.
+- If even a true cause would move the price too little, give that small number: the idea then stops here.
 
 Costs and movement (percent of the average daily range, 2010 to 2018):
 $facts

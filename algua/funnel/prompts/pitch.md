@@ -11,6 +11,10 @@ Be as creative as you can. Strange is good: nobody will reject an idea because i
 is bad: no textbook indicator with new numbers. Each idea must say **who pays us and why they keep paying**
 (someone forced to trade, slow to react, or paying for something other than profit).
 
+Two limits decide whether an idea is worth a test: if its cause is right, the average trade must gain at least
+3 times its cost, and it must trade on at least 20 days a year. So look for causes that move a price far or
+last for hours, and that come back often.
+
 What a trade costs and how the markets move (percent of the average daily range, 2010 to 2018):
 $facts
 
