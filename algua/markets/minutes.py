@@ -113,17 +113,22 @@ def _write(path: Path, frame: pd.DataFrame) -> None:
 
 def _os_user() -> str:
     """The account this process runs as, from the kernel: environment variables cannot fake it."""
-    return pwd.getpwuid(os.geteuid()).pw_name
+    try:
+        return pwd.getpwuid(os.geteuid()).pw_name
+    except KeyError:  # an account without a name, as in some containers
+        return ""
+
+
+def check_seal(through: date, judge: bool) -> None:
+    """Refuse a read past the sealed start, except by the judge as its own system user (rule 3)."""
+    if through > SEALED and not (judge and _os_user() == JUDGE_USER):
+        raise ValueError(f"research reads stop at the sealed start {SEALED}")
 
 
 def read(raw: Path, data: str, through: date = SEALED, cache: Path | None = None,
          judge: bool = False) -> Minutes:
-    """Every bar of ``data`` before 00:00 CT on ``through`` (at most the sealed start).
-
-    Only the blind judge passes ``judge``, and only its own operating-system user may (rule 3).
-    """
-    if through > SEALED and not (judge and _os_user() == JUDGE_USER):
-        raise ValueError(f"research reads stop at the sealed start {SEALED}")
+    """Every bar of ``data`` before 00:00 CT on ``through`` (at most the sealed start)."""
+    check_seal(through, judge)
     end = cutoff(through)
     frames, files = [], []
     for path in source_files(raw, data, through):

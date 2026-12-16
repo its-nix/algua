@@ -26,7 +26,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from algua.markets.minutes import read
+from algua.markets.minutes import check_seal, read
 from algua.markets.rolls import front_expiry, label
 from algua.markets.specs import CT, MES_START, SEALED, TRADED, TRAIN_START
 
@@ -114,6 +114,7 @@ def _fill(days: list[date], bars: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]
 def build(raw: Path, out: Path, through: date = SEALED, first: date = TRAIN_START,
           cache: Path | None = None, judge: bool = False) -> dict[str, Any]:
     """Write the panel of sessions in ``[first, through)`` and return its description."""
+    check_seal(through, judge)  # before the old panel's description goes
     out.mkdir(parents=True, exist_ok=True)
     (out / "panel.json").unlink(missing_ok=True)  # never a description of half-written arrays
     days: list[date] = []

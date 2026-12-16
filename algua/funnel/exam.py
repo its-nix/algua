@@ -13,11 +13,15 @@ markets traded on one day are close to one bet.
 Full records stay in the judge's private ``verdicts.jsonl``, which also holds the verdicts of the
 earlier single-market judge. The owner reads pass / fail / inconclusive per idea, everyone else
 aggregate counts (``summary.json``). Research never learns the numbers.
+
+Only the idea's own faults (code that does not load, raises or looks ahead) use up its exam as an
+``error``. A fault of the judge or its data records nothing, so the exam is still there afterwards.
 """
 
 import hashlib
 import importlib.util
 import json
+import math
 import sys
 import tempfile
 from datetime import UTC, date, datetime, timedelta
@@ -27,7 +31,7 @@ from typing import Any
 import numpy as np
 
 from algua.funnel.panel import Panel
-from algua.funnel.score import Scorer
+from algua.funnel.score import IdeaFault, Rule, Scorer
 from algua.markets.specs import SEALED, TRADED
 from algua.scoring.exam import exam
 
@@ -39,10 +43,7 @@ JUDGE_VERSION = "funnel-1"
 
 def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any]) -> dict[str, Any]:
     """Queue one idea. ``evidence`` holds ``params``, ``markets`` and ``research``."""
-    if set(evidence) != {"params", "markets", "research"}:
-        raise ValueError("evidence needs exactly params, markets and research")
-    if not evidence["markets"] or not set(evidence["markets"]) <= set(TRADED):
-        raise ValueError(f"markets must be among {list(TRADED)}")  # a typo would waste the exam
+    _check_evidence(evidence)
     sha = hashlib.sha256(source.encode()).hexdigest()
     inbox.mkdir(parents=True, exist_ok=True)
     for path in inbox.glob("*.json"):
@@ -52,6 +53,24 @@ def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any]) -> dic
            "submitted_at": datetime.now(UTC).isoformat(timespec="seconds")}
     _write(inbox / f"{sha}.json", json.dumps(doc), 0o644)
     return {"submitted": True, "sha": sha, "id": idea}
+
+
+def _check_evidence(evidence: Any) -> None:
+    """Refuse evidence the judge could not score."""
+    if not isinstance(evidence, dict) or set(evidence) != {"params", "markets", "research"}:
+        raise ValueError("evidence needs exactly params, markets and research")
+    params, markets, research = (evidence[k] for k in ("params", "markets", "research"))
+    if not isinstance(params, dict) or not all(
+            isinstance(k, str) and type(v) is int for k, v in params.items()):
+        raise ValueError("params must map names to whole numbers")
+    if not isinstance(markets, list | tuple) or not markets or not all(
+            isinstance(m, str) and m in TRADED for m in markets) or len(set(markets)) < len(
+            markets):
+        raise ValueError(f"markets must be among {list(TRADED)}, each once")
+    if not isinstance(research, list | tuple) or len(research) != 3 or not all(
+            type(x) in (int, float) and math.isfinite(x) for x in research) or (
+            research[0] < 2 or research[0] != int(research[0]) or research[2] <= 0):
+        raise ValueError("research must be sessions (2 or more), sum and sum of squares of daily R")
 
 
 def _name(path: Path) -> str | None:
@@ -95,6 +114,7 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
     done = {json.loads(x)["sha"] for x in record.read_text().splitlines() if x.strip()}
     docs, unreadable = _mailbox(inbox)
     todo = [d for d in docs if d["sha"] not in done]
+    faults = []
     if todo:
         panel = Panel.load(panel_path, END)
         if not panel.days or panel.days[0] > FIRST + timedelta(days=30) or panel.through != END:
@@ -102,12 +122,19 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
             raise ValueError(f"the judge's panel must run from {FIRST} through {END}")
         scorer = Scorer(panel)
         for doc in todo:
+            try:
+                got = _one(scorer, doc)
+            except Exception as exc:  # noqa: BLE001 - the judge's fault: reported below, no verdict
+                faults.append(type(exc).__name__)  # the message could hold sealed values
+                continue
             row = {"id": doc["id"], "sha": doc["sha"], "judge": JUDGE_VERSION,
-                   "judged_at": datetime.now(UTC).isoformat(timespec="seconds"),
-                   **_one(scorer, doc)}
+                   "judged_at": datetime.now(UTC).isoformat(timespec="seconds"), **got}
             with record.open("a") as fh:
                 fh.write(json.dumps(row) + "\n")
-    return _publish(record, state) | {"unreadable_submissions": unreadable}
+    summary = _publish(record, state) | {"unreadable_submissions": unreadable}
+    if faults:
+        raise RuntimeError(f"{len(faults)} submissions not judged, judge fault: {sorted(faults)}")
+    return summary
 
 
 def _mailbox(inbox: Path) -> tuple[list[dict[str, Any]], int]:
@@ -122,6 +149,7 @@ def _mailbox(inbox: Path) -> tuple[list[dict[str, Any]], int]:
             if not {"id", "sha", "source", "exam"} <= set(doc) or doc["sha"] != hashlib.sha256(
                     doc["source"].encode()).hexdigest():
                 raise ValueError("incomplete or altered submission")
+            _check_evidence(doc["exam"])
         except (OSError, ValueError, AttributeError):
             unreadable += 1
             continue
@@ -130,13 +158,22 @@ def _mailbox(inbox: Path) -> tuple[list[dict[str, Any]], int]:
 
 
 def _one(scorer: Scorer, doc: dict[str, Any]) -> dict[str, Any]:
+    e = doc["exam"]
     try:
-        e = doc["exam"]
-        got = scorer.score(load_rule(doc["source"]).rule, e["params"], e["markets"],
-                           SEALED, END, restate=False)
-        return verdict(e["research"], got.total(), int((got.trades.sum(axis=0) > 0).sum()))
-    except Exception as exc:  # noqa: BLE001 - a broken submission is a recorded failure
+        rule = _rule(doc["source"])
+        got = scorer.score(rule, e["params"], e["markets"], SEALED, END, restate=False)
+    except IdeaFault as exc:
         return {"verdict": "error", "error": f"{type(exc).__name__}: {exc}"[:300]}
+    return verdict(e["research"], got.total(), int((got.trades.sum(axis=0) > 0).sum()))
+
+
+def _rule(source: str) -> Rule:
+    try:
+        return load_rule(source).rule
+    except (MemoryError, OSError):  # the machine's fault, not the idea's
+        raise
+    except Exception as exc:
+        raise IdeaFault(f"does not load: {type(exc).__name__}: {exc}") from exc
 
 
 def _publish(record: Path, state: Path) -> dict[str, Any]:

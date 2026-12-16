@@ -40,8 +40,50 @@ def test_one_exam_per_code_and_per_name(tmp_path):
     assert not exam.submit(inbox, "demo", IDEA + "# tweak\n", EVIDENCE)["submitted"]
     with pytest.raises(ValueError, match="evidence"):
         exam.submit(inbox, "third", "x", {"params": {}})
-    with pytest.raises(ValueError, match="markets"):
-        exam.submit(inbox, "third", "x", EVIDENCE | {"markets": ["NQ"]})
+
+
+@pytest.mark.parametrize("wrong", [
+    {"markets": ["NQ"]}, {"markets": []}, {"markets": "GC"}, {"markets": ["GC", "GC"]},
+    {"params": {"stop": 1.5}}, {"params": [30]}, {"research": [3000, 300.0]},
+    {"research": [1, 1.0, 1.0]}, {"research": [3000, float("nan"), 3000.0]},
+    {"research": [3000, 300.0, 0.0]}, {"research": ["3000", 300.0, 3000.0]}])
+def test_evidence_the_judge_could_not_score_is_refused(tmp_path, sealed, wrong):
+    with pytest.raises(ValueError, match=next(iter(wrong))):
+        exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE | wrong)
+    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)  # written by hand, it is not judged
+    path = next((tmp_path / "inbox").glob("*.json"))
+    path.write_text(json.dumps(json.loads(path.read_text()) | {"exam": EVIDENCE | wrong}))
+    got = _judge(tmp_path)
+    assert got["judged"] == 0 and got["unreadable_submissions"] == 1
+
+
+@pytest.mark.parametrize("broken", [
+    "def rule(:", "x = 1", "def rule(day, p):\n    return [1 / 0]",
+    "def rule(day, p):\n    return None"])
+def test_an_ideas_own_fault_is_its_verdict(tmp_path, sealed, broken):
+    exam.submit(tmp_path / "inbox", "demo", broken, EVIDENCE)
+    assert _judge(tmp_path)["error"] == 1
+
+
+def test_a_judge_fault_spends_no_exam_and_stops_nobody(tmp_path, sealed, monkeypatch):
+    inbox = tmp_path / "inbox"
+    exam.submit(inbox, "faulty", IDEA + "#", EVIDENCE | {"markets": ["CL"]})
+    exam.submit(inbox, "demo", IDEA, EVIDENCE)
+    real = s.Scorer.score
+
+    def score(self, rule, params, markets, *window, **kwargs):
+        if "CL" in markets:
+            raise KeyError("sealed price 123")
+        return real(self, rule, params, markets, *window, **kwargs)
+
+    monkeypatch.setattr(s.Scorer, "score", score)
+    with pytest.raises(RuntimeError, match="1 submissions not judged.*KeyError") as caught:
+        _judge(tmp_path)
+    assert "123" not in str(caught.value)
+    summary = json.loads((tmp_path / "state" / "summary.json").read_text())
+    assert summary["judged"] == 1 and summary["error"] == 0
+    monkeypatch.setattr(s.Scorer, "score", real)
+    assert _judge(tmp_path)["judged"] == 2
 
 
 def test_verdict_needs_thirty_days_a_sealed_profit_and_t_three():
@@ -74,7 +116,7 @@ def test_judge_scores_once_and_publishes_counts_only(tmp_path, sealed):
     (inbox / ("b" * 64 + ".json")).write_text(json.dumps({"id": "old_style", "sha": "b" * 64}))
     exam.submit(inbox, "demo", IDEA, EVIDENCE)
     first = _judge(tmp_path)
-    assert first["judged"] == 2 and first["fail"] >= 1 and first["error"] == 0
+    assert (first["judged"], first["fail"]) == (2, 2)  # the old one and a coin flip
     assert first["unreadable_submissions"] == 0
     assert _judge(tmp_path) == first  # nothing is judged twice, old submissions are left alone
     assert set(json.loads((state / "summary.json").read_text())) == {

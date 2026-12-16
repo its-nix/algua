@@ -126,6 +126,10 @@ def test_only_the_judge_user_reads_sealed_files(tmp_path, monkeypatch):
         monkeypatch.setenv(name, minutes.JUDGE_USER)
     with pytest.raises(ValueError, match="sealed"):
         minutes.read(tmp_path, "CL", late, judge=True)
+    (tmp_path / "panel.json").write_text("{}")
+    with pytest.raises(ValueError, match="sealed"):
+        p.build(tmp_path, tmp_path, late, judge=True)
+    assert (tmp_path / "panel.json").exists()  # a refused build leaves the old panel alone
     monkeypatch.setattr(minutes, "_os_user", lambda: minutes.JUDGE_USER)
     assert len(minutes.read(tmp_path, "CL", late, judge=True).frame) == 1
     with pytest.raises(ValueError, match="sealed"):

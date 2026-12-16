@@ -105,6 +105,15 @@ def test_control_takes_the_same_minute_and_side_on_another_day(scorer):
     assert got.control[0, 50] == pytest.approx(want)
 
 
+def test_a_rule_cannot_change_history(scorer):
+    def rule(day, params):
+        day.history["GC"][:] = 0
+        return []
+
+    with pytest.raises(s.IdeaFault, match="read-only"):
+        scorer.score(rule, {}, ("GC",), *ALL)
+
+
 def test_trading_a_market_outside_the_card_is_refused(scorer):
     with pytest.raises(ValueError, match="not one of the idea's markets"):
         scorer.score(lambda day, p: [Trade(TEN, 1, 30, 30, "CL")], {}, ("SP",), *ALL)

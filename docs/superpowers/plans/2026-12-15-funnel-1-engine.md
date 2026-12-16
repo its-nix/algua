@@ -21,7 +21,7 @@ and 3 (Drive sheet, steps 1 to 3, link search) get their own plans.
   6E, 6J. No Nasdaq.
 - Research never reads a row on or after 2024-11-26. Only the OS user `algua-judge` may.
 - Fill rules are today's: limit at the decision minute's close, filled from the next minute only when price
-  trades through it; stop before target within a minute; last entry decision before 14:45, unfilled entries
+  trades through it; stop before target within a minute; last entry decision at 14:43, unfilled entries
   cancelled at 14:50, timed exit at 14:55.
 - Costs: the micro contract where one exists (it is dearer per unit), else full size. One tick of slippage
   on stops and timed exits, two ticks outside the market's main hours. Research restates costs at one price

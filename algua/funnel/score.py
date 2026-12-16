@@ -2,9 +2,11 @@
 
 A rule is a pure function ``rule(day, params) -> list[Trade]``. ``Day`` hands it whole sessions, so
 it could read past its own decision minute; ``score`` catches that by overwriting everything after
-the decision and asking again (rule 1, no look-ahead). Sizes are the rule's own, normally shares of
-``day.adr``. Every result is in R, the trade's own planned stop, and a group's result is the sum
-over its markets, so each market carries equal risk.
+the decision and asking again (rule 1, no look-ahead). The check samples days on a fixed schedule:
+it finds mistakes, not a rule written to hide from it, so an idea's code is also reviewed before
+its exam. Sizes are the rule's own, normally shares of ``day.adr``. Every result is in R, the
+trade's own planned stop, and a group's result is the sum over its markets, so each market carries
+equal risk.
 """
 
 import hashlib
@@ -24,7 +26,11 @@ CHECK_EVERY, CHECK_FIRST = 50, 20  # look-ahead check: every 50th scored day, an
 PEER_SEED = 20261215
 
 
-class LookAhead(ValueError):
+class IdeaFault(ValueError):
+    """The rule itself is at fault: it raised, or returned something that cannot be traded."""
+
+
+class LookAhead(IdeaFault):
     """The rule used data from after its own decision minute."""
 
 
@@ -45,6 +51,7 @@ def summarize(panel: Panel, key: str) -> Daily:
         traded = bars[bars[:, 4] > 0]
         rows[n] = (traded[0, 0], traded[:, 1].max(), traded[:, 2].min(), traded[-1, 3],
                    traded[:, 4].sum(), panel.contract[key][i])
+    rows.setflags(write=False)  # shared by every later day's ``history``
     total = np.concatenate([[0.0], np.cumsum(rows[:, 1] - rows[:, 2])])
     adr = np.full(len(at) + 1, np.nan)
     adr[ADR_DAYS:] = (total[ADR_DAYS:] - total[:-ADR_DAYS]) / ADR_DAYS
@@ -137,7 +144,7 @@ class Scorer:
             day = self.day(i, markets)
             if not day.markets:
                 continue
-            found = rule(day, dict(params))
+            found = _ask(rule, day, params)
             if found and (checked < CHECK_FIRST or col % CHECK_EVERY == 0):
                 checked += 1
                 _check(rule, params, day, found, i)
@@ -145,7 +152,7 @@ class Scorer:
             for trade in sorted(found, key=lambda t: t.index):
                 m = trade.market
                 if m not in where:
-                    raise ValueError(f"traded {m}, which is not one of the idea's markets")
+                    raise IdeaFault(f"traded {m}, which is not one of the idea's markets")
                 if m not in day.markets or not day.bars[m][trade.index, 4]:
                     continue
                 if trade.index + 1 < free[m]:
@@ -185,6 +192,18 @@ class Scorer:
         return net_r(there, replay(bars, there), restate)
 
 
+def _ask(rule: Rule, day: Day, params: dict[str, int]) -> list[Trade]:
+    try:
+        found = rule(day, dict(params))
+    except MemoryError:  # the machine's fault, not the idea's
+        raise
+    except Exception as exc:
+        raise IdeaFault(f"{day.date}: {type(exc).__name__}: {exc}") from exc
+    if not isinstance(found, list) or not all(isinstance(t, Trade) for t in found):
+        raise IdeaFault(f"{day.date}: a rule returns a list of Trade")
+    return found
+
+
 def _check(rule: Rule, params: dict[str, int], day: Day, found: list[Trade], seed: int) -> None:
     """Every trade must come back when all that follows its decision minute is invented."""
     for trade in found:
@@ -199,6 +218,6 @@ def _check(rule: Rule, params: dict[str, int], day: Day, found: list[Trade], see
                 [path, path + step, np.maximum(path - step, 1), path, rng.integers(1, 1000, n)],
                 axis=1)
             bars[key] = fake
-        if trade not in rule(replace(day, bars=bars), dict(params)):
+        if trade not in _ask(rule, replace(day, bars=bars), params):
             raise LookAhead(f"{day.date}: the {trade.market} trade at minute {trade.index} changes "
                             "with data from after its decision")
