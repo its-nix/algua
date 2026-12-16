@@ -1,0 +1,216 @@
+"""Worthless ideas through the real funnel: how often does luck pass the screen?
+
+Protocol: ``docs/research/2026-12-16-funnel-fake-ideas-preregistration.md``. A fake idea trades the
+real research panel with a coin for its side. Each trade's result is replaced by half the
+difference between its side and the other side, before costs, so its expected profit is exactly
+zero after costs whatever fix is applied. Its refiner always takes the best-looking fix.
+"""
+
+import json
+from collections.abc import Sequence
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from algua.funnel.engine import Trade, gross_r, net_r, replay
+from algua.funnel.fixes import NAMES, refine
+from algua.funnel.panel import Panel, index
+from algua.funnel.score import Day, Rule, Score, Scorer
+from algua.funnel.steps import (
+    RESEARCH,
+    TRAINING,
+    first_test,
+    judge_fix,
+    nearby,
+    screen,
+)
+from algua.markets.specs import GROUPS, TRADED
+from algua.scoring.exam import exam
+
+SEED = 20261216
+OFTEN = (0.1, 0.3, 1.0)
+SIZES = ((25, 25), (25, 50), (15, 60))  # stop and target, percent of the average range
+DAY, WHOLE = (index(8, 30), index(14)), (0, index(14))
+SIGNAL = ("threshold", 1)
+ROUNDS = 3
+SEALED_SESSIONS = 500
+
+
+@dataclass(frozen=True)
+class Fake:
+    """One worthless idea; ``edge`` R per filled trade makes it a good one, for the power run."""
+
+    seed: int
+    often: float
+    markets: tuple[str, ...]
+    sizes: tuple[int, int]
+    hours: tuple[int, int]
+    minute: int | None  # None: any minute of ``hours``
+    edge: float = 0.0
+
+    @classmethod
+    def draw(cls, seed: int, often: float, group: bool, edge: float = 0.0) -> "Fake":
+        rng = np.random.default_rng([SEED, seed])
+        names = list(GROUPS) if group else list(TRADED)
+        pick = names[int(rng.integers(len(names)))]
+        hours = WHOLE if rng.random() < 0.25 else DAY
+        fixed = int(rng.integers(*hours)) if rng.random() < 0.5 else None
+        return cls(seed, often, GROUPS[pick] if group else (pick,),
+                   SIZES[int(rng.integers(len(SIZES)))], hours, fixed, edge)
+
+    @property
+    def params(self) -> dict[str, int]:
+        # A day's strength is exponential, so a threshold of -100 ln(often) lets ``often`` through.
+        return {"stop": self.sizes[0], "target": self.sizes[1],
+                "threshold": max(round(-100 * float(np.log(self.often))), 10)}
+
+    def rule(self, day: Day, params: dict[str, int]) -> list[Trade]:
+        rng = np.random.default_rng([SEED, self.seed, day.date.toordinal()])
+        side = 1 if rng.random() < 0.5 else -1
+        strength = rng.exponential(100.0, len(TRADED))
+        minutes = rng.integers(*self.hours, len(TRADED))
+        out = []
+        for k, m in enumerate(TRADED):
+            if m in day.markets and strength[k] >= params["threshold"]:
+                stop, target = (max(round(day.adr[m] * params[x] / 100), 1)
+                                for x in ("stop", "target"))
+                at = int(minutes[k]) if self.minute is None else self.minute
+                out.append(Trade(at, side, stop, target, m))
+        return out
+
+
+def worthless(scorer: Scorer, got: Score, edge: float = 0.0) -> Score:
+    """``got`` with every trade's result replaced by a fair coin's, plus ``edge`` per fill."""
+    daily, gross = np.zeros_like(got.daily), np.zeros_like(got.gross)
+    row = {d: i for i, d in enumerate(scorer.panel.days)}
+    for col, trade, fill in got.fills:
+        bars = scorer.panel.bars[trade.market][row[got.days[col]]]
+        other = replace(trade, side=-trade.side)
+        mine = gross_r(trade, fill)
+        fair = (mine - gross_r(other, replay(bars, other))) / 2
+        if fill.entry_minute is not None:
+            fair += edge
+        k = got.markets.index(trade.market)
+        daily[k, col] += fair
+        gross[k, col] += fair + mine - net_r(trade, fill)
+    return replace(got, daily=daily, gross=gross)
+
+
+def run(scorer: Scorer, fake: Fake, menu: Sequence[str] = NAMES) -> dict[str, Any]:
+    """One fake idea through steps 4 to 6, screened after every number of refinement rounds."""
+
+    def score(rule: Rule, params: dict[str, int]) -> Score:
+        return worthless(scorer, scorer.score(rule, params, fake.markets, *TRAINING), fake.edge)
+
+    def screened(fixes: list[str], got: Score) -> dict[str, Any]:
+        regime = next((f[5:] for f in fixes if f in ("only_calm", "only_wild")), None)
+        rule = refine(fake.rule, fixes, SIGNAL)
+        result = screen(got, lambda: [score(rule, p) for p in nearby(fake.params)], regime)
+        return {"t": round(result["t"], 3), "passed": result["passed"],
+                "failed": [k for k, ok in result["checks"].items() if not ok]}
+
+    now = score(fake.rule, fake.params)
+    first = first_test(now)
+    out: dict[str, Any] = {"seed": fake.seed, "often": fake.often, "group": len(fake.markets) > 1,
+                           "edge": fake.edge, "first_test": first["passed"], "fixes": [],
+                           "screens": []}
+    if not first["passed"]:
+        return out
+    kept: list[str] = []
+    refused: set[str] = set()
+    out["screens"].append(screened(kept, now))
+    for _ in range(ROUNDS):
+        options = {f: score(refine(fake.rule, [*kept, f], SIGNAL), fake.params)
+                   for f in menu if f not in kept and f not in refused}
+        tried = {f: judge_fix(now, s) for f, s in options.items()}
+        good = [f for f, r in tried.items() if r.early]
+        if good:
+            best = max(good, key=lambda f: tried[f].early_t)
+            out["fixes"].append([best, tried[best].kept])
+            if tried[best].kept:
+                kept, now = [*kept, best], options[best]
+            else:
+                refused.add(best)
+        out["screens"].append(screened(kept, now))
+    if out["screens"][-1]["passed"]:
+        out["exam"] = _exam(scorer, fake, kept)
+    return out
+
+
+def _exam(scorer: Scorer, fake: Fake, kept: list[str]) -> bool:
+    """The exam imitated: the idea's own days with fresh coins stand in for the sealed ones."""
+    rule = refine(fake.rule, kept, SIGNAL)
+    got = scorer.score(rule, fake.params, fake.markets, *RESEARCH)
+    daily = worthless(scorer, got, fake.edge).total()
+    fair = worthless(scorer, got).total()
+    extra = daily - fair  # the edge stays, the luck is drawn again
+    rng = np.random.default_rng([SEED, fake.seed, 1])
+    days = rng.integers(0, len(daily), SEALED_SESSIONS)
+    sealed = fair[days] * rng.choice([-1, 1], SEALED_SESSIONS) + extra[days]
+    return bool(exam((len(daily), float(daily.sum()), float((daily**2).sum())), sealed)["passed"])
+
+
+def cells(ideas: int, power: int) -> list[Fake]:
+    """Every idea of the preregistered run: the worthless cells, then the power cells."""
+    out, cell = [], 0
+    for edge, n in ((0.0, ideas), (0.05, power), (0.10, power), (0.15, power)):
+        for often in OFTEN:
+            for group in (False, True):
+                out += [Fake.draw(cell * 100_000 + i, often, group, edge) for i in range(n)]
+                cell += 1
+    return out
+
+
+_scorer: Scorer | None = None
+
+
+def _open(panel: Path) -> None:
+    global _scorer
+    _scorer = Scorer(Panel.load(panel))
+
+
+def _work(fake: Fake) -> dict[str, Any]:
+    assert _scorer is not None
+    return run(_scorer, fake)
+
+
+def run_all(panel: Path, out: Path, fakes: Sequence[Fake], jobs: int) -> list[dict[str, Any]]:
+    """Run ``fakes`` in ``jobs`` processes, one line per idea in ``out``; a rerun goes on there."""
+    rows = [json.loads(x) for x in out.read_text().splitlines()] if out.exists() else []
+    done = {r["seed"] for r in rows}
+    todo = [f for f in fakes if f.seed not in done]
+    with ProcessPoolExecutor(jobs, initializer=_open, initargs=(panel,)) as pool, \
+            out.open("a") as fh:
+        for row in pool.map(_work, todo):
+            fh.write(json.dumps(row) + "\n")
+            fh.flush()
+            rows.append(row)
+    return rows
+
+
+def upper95(passed: int, n: int) -> float:
+    """One-sided 95% Clopper-Pearson upper bound on a pass rate."""
+    from scipy.stats import beta
+
+    return 1.0 if passed == n else float(beta.ppf(0.95, passed + 1, n - passed))
+
+
+def table(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Pass rates per cell, by the number of refinement rounds allowed."""
+    out = []
+    for key in sorted({(r["edge"], r["often"], r["group"]) for r in rows}):
+        cell = [r for r in rows if (r["edge"], r["often"], r["group"]) == key]
+        n = len(cell)
+        passes = [sum(r["first_test"] and r["screens"][k]["passed"] for r in cell)
+                  for k in range(ROUNDS + 1)]
+        out.append({"edge": key[0], "often": key[1], "group": key[2], "ideas": n,
+                    "first_test": round(sum(r["first_test"] for r in cell) / n, 4),
+                    "fix_kept": sum(ok for r in cell for _, ok in r["fixes"]),
+                    "fix_offered": sum(len(r["fixes"]) for r in cell),
+                    "screen": [round(p / n, 4) for p in passes],
+                    "screen_upper95": [round(upper95(p, n), 4) for p in passes],
+                    "exam": round(sum(bool(r.get("exam")) for r in cell) / n, 4)})
+    return out

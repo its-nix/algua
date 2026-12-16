@@ -42,6 +42,20 @@ def build_panel(
     emit(ok(about))
 
 
+@funnel_app.command("fakes")
+@json_errors
+def fakes(
+    out: Path = typer.Option(..., help="One line per fake idea; a rerun goes on where it stopped."),
+    ideas: int = typer.Option(1000, help="Worthless ideas in each of the six cells."),
+    power: int = typer.Option(200, help="Ideas with a real edge in each power cell."),
+    jobs: int = typer.Option(4, help="Processes."),
+) -> None:
+    """How often worthless ideas pass the funnel (preregistered 2026-12-16)."""
+    from algua.funnel import fakes as f
+
+    emit(ok({"cells": f.table(f.run_all(_panel(), out, f.cells(ideas, power), jobs))}))
+
+
 @funnel_app.command("judge")
 @json_errors
 def judge() -> None:
