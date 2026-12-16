@@ -180,13 +180,27 @@ def shifts(got: Measured, scrambles: int, seed: int) -> list[int]:
     return [int(x) for x in np.random.default_rng([seed, 77]).integers(60, n - 60, scrambles)]
 
 
+def size(got: Measured, link: Link, share: float = 0.1) -> float:
+    """The average move the link's way on its strongest ``share`` of early days, before costs, as
+    percent of the average range. Shown to writers, never used to choose."""
+    x, usual = got.known[link.fact, link.moment][got.early], 0.0
+    y = got.after[list(TRADED).index(link.market), link.ahead, link.moment][got.early]
+    if got.facts[link.fact].ratio:
+        usual = float(np.nanmedian(x))
+    both = ~np.isnan(x) & ~np.isnan(y) & (x != usual)
+    x, y = x[both] - usual, y[both]
+    strong = np.abs(x) >= np.quantile(np.abs(x), 1 - share)
+    return 100 * float((np.sign(x) * np.sign(link.t) * y)[strong].mean())
+
+
 def describe(got: Measured, link: Link) -> str:
     fact = got.facts[link.fact]
     high = "high" if fact.ratio else "up" if fact.about else "so"
     return (f"At {list(MOMENTS)[link.moment]}, when this is {high}: \"{fact.name}\", {link.market} "
             f"then tends to go {'up' if link.t > 0 else 'down'} over the next "
             f"{list(AHEAD)[link.ahead]}".replace("the next until", "the time until")
-            + f" (strength {abs(link.t):.1f}).")
+            + f" (strength {abs(link.t):.1f}; on its strongest tenth of days the move averaged "
+            f"{size(got, link):.1f}% of the average range).")
 
 
 def search(got: Measured, scrambles: int, seed: int) -> dict[str, Any]:

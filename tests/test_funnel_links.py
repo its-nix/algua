@@ -40,6 +40,12 @@ def test_a_planted_link_is_the_strongest_and_scrambling_breaks_it(got):
         assert links.strongest(links.strengths(got, shift))[0].t < 6
 
 
+def test_the_size_is_the_move_the_links_way(got):
+    best = links.strongest(links.strengths(got))[0]
+    assert links.size(got, best) > 50
+    assert links.size(got, replace(best, t=-best.t)) == -links.size(got, best)
+
+
 def test_what_is_known_uses_nothing_later(planted, got):
     later = {m: np.array(b) for m, b in planted.bars.items()}
     for b in later.values():  # the last session only: later ones use it as history

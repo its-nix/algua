@@ -35,3 +35,7 @@ ideas](2026-12-16-funnel-fake-ideas-preregistration.md). Two differences, as for
 fake-idea run sets. Every other check stays, with t of at least 2.70 on all training years.
 
 **No result of the real search changes these numbers.** Every link compared is counted and reported.
+
+## Added the same day, after the first real search
+Each link's text now also gives the average size of the move on its strongest tenth of days, because a card's
+arithmetic needs it. It is information for writers: the search, the 40 shown, the scrambled run and the rule are unchanged.
