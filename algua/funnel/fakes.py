@@ -194,7 +194,8 @@ def run_all(panel: Path, out: Path, fakes: Sequence[Fake], jobs: int) -> list[di
     if whole != text:  # a kill cut the last line short
         os.truncate(out, len(whole))
     wanted = {f.seed for f in fakes}  # a file may hold another run's ideas too
-    rows = [r for r in map(json.loads, whole.splitlines()) if r["seed"] in wanted]
+    rows = list({r["seed"]: r for r in map(json.loads, whole.splitlines())
+                 if r["seed"] in wanted}.values())
     done = {r["seed"] for r in rows}
     todo = [f for f in fakes if f.seed not in done]
     with ProcessPoolExecutor(jobs, initializer=_open, initargs=(panel,)) as pool, \
