@@ -96,6 +96,7 @@ def work(cards: int = typer.Option(..., help="Stop when this many ideas in all h
     from algua.funnel.sheet import Sheet
     from algua.funnel.themes import Themes
     from algua.funnel.work import Work
+    from algua.primitives.atomic_io import write_text_atomic
 
     writer, critic = models("ALGUA_FUNNEL_WRITER"), models("ALGUA_FUNNEL_CRITIC")
     if set(writer) & set(critic):
@@ -105,9 +106,10 @@ def work(cards: int = typer.Option(..., help="Stop when this many ideas in all h
     home.mkdir(parents=True, exist_ok=True)
     known, tried = home / "facts.json", home / "tried.txt"
     if not known.exists():
-        known.write_text(json.dumps(facts(Scorer(Panel.load(_panel())))))
+        write_text_atomic(json.dumps(facts(Scorer(Panel.load(_panel())))), known)
+    ledger_path().parent.mkdir(parents=True, exist_ok=True)  # the jail binds it
     batch = Work(home, asker(writer, home / "logs"), asker(critic, home / "logs"),
-               JailedFunnel(_panel(), ledger_path(), home), Sheet(DriveClient.from_env()),
+               JailedFunnel(_panel(), ledger_path()), Sheet(DriveClient.from_env()),
                json.loads(known.read_text()), tried.read_text().split() if tried.exists() else (),
                Themes(_found_links(home), lambda: _next_reading(home)),
                lambda line: typer.echo(line, err=True))
@@ -211,14 +213,15 @@ def links(out: Path = typer.Option(..., help="Where the found links go, for ``wo
 @json_errors
 def fake_links(
     out: Path = typer.Option(..., help="One line per idea; a rerun goes on where it stopped."),
-    rounds: int = typer.Option(3, help="Fixes allowed, as the fake-idea run set them."),
+    rounds: int | None = typer.Option(None, help="Fixes allowed; default: as many as now."),
     jobs: int = typer.Option(4, help="Processes."),
 ) -> None:
     """Links of scrambled data through the funnel: sets the 2019 to 2023 bar (preregistered)."""
     from algua.funnel import scrambled
+    from algua.funnel.flow import MAX_FIXES
 
     rows = scrambled.run_links(_panel(), out, scrambled.link_draws(), jobs)
-    emit(ok(scrambled.link_bar(rows, rounds)))
+    emit(ok(scrambled.link_bar(rows, MAX_FIXES if rounds is None else rounds)))
 
 
 @funnel_app.command("judge")

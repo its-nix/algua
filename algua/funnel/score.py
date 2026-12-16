@@ -217,7 +217,8 @@ def _ask(rule: Rule, day: Day, params: dict[str, int]) -> list[Trade]:
     except MemoryError:  # the machine's fault, not the idea's
         raise
     except (Exception, SystemExit) as exc:
-        raise IdeaFault(f"{day.date}: {type(exc).__name__}: {exc}") from exc
+        # Its own text could quote prices, and this one reaches models and the owner's sheet.
+        raise IdeaFault(f"{day.date}: {type(exc).__name__}") from exc
     if not isinstance(found, list) or not all(isinstance(t, Trade) for t in found):
         raise IdeaFault(f"{day.date}: a rule returns a list of Trade")
     return found

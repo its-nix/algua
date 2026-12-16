@@ -1,10 +1,12 @@
 """Where a batch of pitches looks (spec, "Where ideas come from"): five themes in equal shares."""
 
 import json
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Container, Iterable, Sequence
 from pathlib import Path
 from string import Template
 from typing import Any
+
+from algua.funnel.ask import BadAnswer
 
 PROMPTS = Path(__file__).with_name("prompts")
 PICKED = 3  # ideas taken from each batch of pitches
@@ -34,12 +36,15 @@ class Themes:
                  reading: Callable[[], str | None] = lambda: None) -> None:
         self.links, self.reading = list(links), reading
 
-    def next(self, made: Sequence[dict[str, Any]]) -> tuple[str, str, list[str]]:
+    def next(self, made: Sequence[dict[str, Any]], skip: Container[str] = ()
+             ) -> tuple[str, str, list[str]]:
         """The theme with the fewest of the ideas ``made`` so far that has something to offer, its
-        text, and the links still unused."""
+        text, and the links still unused. Not one of ``skip``."""
         free = [x for x in self.links if not any(x in i["pitch"] for i in made)]
         share = [i["from"] for i in made]
         for theme in sorted(THEMES, key=share.count):
+            if theme in skip:
+                continue
             text = THEMES[theme]
             if theme == "links" and len(free) >= PICKED:
                 text = prompt("links", links="\n".join(f"{k}. {x}" for k, x in enumerate(free, 1)))
@@ -47,4 +52,4 @@ class Themes:
                 text = prompt("reading", text=found)
             if text:
                 return theme, text, free
-        raise AssertionError("three themes always have a text")
+        raise BadAnswer("no theme gave usable pitches")

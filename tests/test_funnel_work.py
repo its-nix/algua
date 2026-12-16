@@ -109,8 +109,8 @@ def _one(desk, **kwargs):
 def test_a_batch_runs_to_the_number_of_cards_and_fills_the_sheet(desk, tmp_path):
     w, model, book = desk()
     got = w.run(4)
-    assert got == {"ideas": 6, "cards": 6, "ended_at": {"screen": 6}, "to_review": []}
-    assert [r["pitch"] for r in book.rows] == ["idea 1", "idea 4", "idea 8"] * 2
+    assert got == {"ideas": 4, "cards": 4, "ended_at": {"screen": 4}, "to_review": []}
+    assert [r["pitch"] for r in book.rows] == ["idea 1", "idea 4", "idea 8", "idea 1"]
     row = book.rows[0]
     assert row["id"] == "f0001" and row["step"] == "finished" and row["markets"] == "GC"
     assert row["result"].startswith("screen: failed t at bar [2010-2018: t 1.5 before costs, 0.9")
@@ -119,7 +119,7 @@ def test_a_batch_runs_to_the_number_of_cards_and_fills_the_sheet(desk, tmp_path)
     second = [q for k, q in model.asked if k == "pitch"][1]
     assert "Gaps in gold keep going." in second and "- idea 4" in second
     assert themes.THEMES["failures"][:20] in second
-    assert w.run(4)["ideas"] == 6  # nothing left to do
+    assert w.run(4)["ideas"] == 4  # nothing left to do
 
 
 def test_themes_take_turns_and_links_are_used_once(desk):
@@ -129,9 +129,9 @@ def test_themes_take_turns_and_links_are_used_once(desk):
     funnel = Pretend()
     w, model, _ = desk(model=Model(pitch=json.dumps(pitches)), funnel=funnel, themes=mine)
     w.run(7)
-    assert [i["from"] for i in w.ideas()] == ["links"] * 3 + ["reading"] * 3 + ["forced"] * 3
+    assert [i["from"] for i in w.ideas()] == ["links"] * 3 + ["reading"] * 3 + ["forced"]
     assert w.ideas()[0]["pitch"] == "idea 1 [From this link: link B]"
-    assert [c[2] for c in funnel.calls if c[0] == "test"] == [True] * 3 + [False] * 6
+    assert [c[2] for c in funnel.calls if c[0] == "test"] == [True] * 3 + [False] * 4
     asked = [q for k, q in model.asked if k == "pitch"]
     assert "2. link B" in asked[0] and "A paper" in asked[1]
     used = [{"pitch": f"x [From this link: {x}]", "from": "forced"} for x in mine.links]
@@ -200,9 +200,11 @@ def test_code_that_never_works_stops_before_any_test(desk):
 
 def test_fixes_go_on_until_none_is_chosen(desk):
     pick = {"fix": "only_wild", "reason": "forced sellers appear in wild markets"}
-    idea, _, book = _one(desk, model=Model(fix=[pick, {"fix": None, "reason": ""}]))
+    idea, model, book = _one(desk, model=Model(fix=[pick, {"fix": None, "reason": ""}]))
     assert [f["fix"] for f in idea["fixes"]] == ["only_wild"]
     assert "[fixes kept: only_wild]" in book.rows[0]["result"]
+    lesson = [q for k, q in model.asked if k == "lesson"][0]
+    assert "early_t" in lesson and "helps_late" not in lesson  # nothing of the late years
 
 
 def test_a_pass_waits_for_review(desk):
@@ -210,9 +212,51 @@ def test_a_pass_waits_for_review(desk):
     assert idea["step"] == "review" and "waiting for review" in book.rows[0]["result"]
 
 
-def test_a_useless_answer_ends_the_idea_and_a_dead_model_only_pauses_the_run(desk):
-    idea, _, _ = _one(desk, model=Model(attack="no json"))
-    assert idea["stopped"] == "attack: the model gave no usable answer"
+@pytest.mark.parametrize("kind, answer, at", [
+    ("attack", "no json", "attack"), ("attack", {"defect": "peeks", "proof": 5}, "attack"),
+    ("faithful", {"faithful": False, "difference": ""}, "code"), ("card", [1], "case")])
+def test_a_useless_answer_ends_the_idea(desk, kind, answer, at):
+    idea, _, _ = _one(desk, model=Model(**{kind: json.dumps(answer)}))
+    assert idea["stopped"] == f"{at}: the model gave no usable answer"
+
+
+def test_a_theme_without_usable_pitches_is_left_for_this_run(desk):
+    good = json.dumps([{"pitch": f"idea {n}", "who_pays": "x"} for n in range(20)])
+    w, _, _ = desk(model=Model(pitch=["no", "no", "no", good]))
+    w.run(3)
+    assert {i["from"] for i in w.ideas()} == {"failures"} and w.useless == {"forced"}
+    w, _, _ = desk(model=Model(pitch="no"))
+    with pytest.raises(ask.BadAnswer, match="no theme"):
+        w.run(6)
+
+
+def test_an_idea_that_crashes_the_machine_is_put_aside(desk):
+    class Broken(Pretend):
+        def test(self, file, link):
+            raise RuntimeError("funnel test: exit 137")
+
+    book = Book()
+    book.rows += [{"pitch": "too big"}]
+    w, _, _ = desk(funnel=Broken(), book=book)
+    for _ in range(work.FAULTS - 1):
+        with pytest.raises(RuntimeError, match="137"):
+            w.run(0)
+        assert w.ideas()[0]["step"] == "test"
+    assert w.run(0)["cards"] == 0  # it does not use up a card
+    idea = w.ideas()[0]
+    assert idea["step"] == "done" and idea["stopped"] == "machine: crashed 3 times at test"
+    assert not idea["lesson"] and book.rows[0]["result"] == idea["stopped"]
+    for n in range(2):  # three such ideas: not bad luck any more
+        w.save(idea | {"id": f"f000{n + 2}"})
+    with pytest.raises(RuntimeError, match="find out why"):
+        w.run(0)
+
+
+def test_an_idea_without_a_t_still_has_its_row_and_lesson(desk):
+    test = {"passed": False, "gross_t": None, "net_t": None, "trades": 0, "checks": {"x": False}}
+    _, model, book = _one(desk, funnel=Pretend(test=test))
+    assert "t none before costs, none after, 0 trades" in book.rows[0]["result"]
+    assert "helps_late" not in [q for k, q in model.asked if k == "lesson"][0]
 
 
 def test_a_run_goes_on_where_it_stopped(desk, tmp_path):
@@ -243,6 +287,12 @@ def test_the_next_model_answers_when_one_is_down(tmp_path):
         ask.asker(["x/first"], tmp_path / "logs", seam)("?")
 
 
+def test_a_timeout_or_a_crash_of_the_model_is_not_an_answer(tmp_path):
+    for code in (124, 2, 1):
+        with pytest.raises(ask.NoModel, match=f"exit {code}"):
+            ask.asker(["x/m"], tmp_path / "logs", _seam(tmp_path, f"exit {code}"))("?")
+
+
 def test_an_answer_without_marks_is_refused(tmp_path):
     with pytest.raises(ask.BadAnswer):
         ask.asker(["x/m"], tmp_path / "logs", _seam(tmp_path, "echo yes"))("?")
@@ -255,26 +305,50 @@ def test_every_prompt_takes_its_values():
 
 
 # --- the jail -----------------------------------------------------------------------------------
-def test_the_jail_hides_data_and_sign_ins_and_cuts_the_network(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
+def test_the_jail_shows_only_what_a_command_needs(tmp_path, monkeypatch):
     monkeypatch.setenv("ALGUA_DRIVE_CREDENTIALS", "secret-path")
     monkeypatch.setattr(jail.shutil, "which", lambda name: "/usr/bin/bwrap")
-    for d in (".config", "algua-data"):
-        (tmp_path / d).mkdir()
     data = tmp_path / "algua-data" / "funnel"
-    got = jail.JailedFunnel(data / "panel", data / "ledger" / "ledger.db", data / "work")
-    line = " ".join(got.command("test", "x.py"))
-    assert f"--tmpfs {tmp_path}/algua-data --ro-bind {data}/panel" in line
-    assert f"--tmpfs {tmp_path}/.config" in line and "--unshare-net" in line
-    assert line.count(" --bind ") == 1 and f"--bind {data}/ledger {data}/ledger" in line
-    assert "--clearenv" in line and "secret-path" not in line
+    box = jail.JailedFunnel(data / "panel", data / "ledger" / "ledger.db")
+    for args in (("check", "x.py"), ("test", "x.py", "--link"), ("screen", "gold_gap")):
+        got = box.command(*args)
+        shown = {got[i + 1] for i, x in enumerate(got) if x in ("--ro-bind", "--bind")}
+        wanted = {*jail.SYSTEM, str(jail.ROOT / "algua"), str(box.algua.parents[1])}
+        wanted |= {args[1]} if args[0] != "screen" else set()
+        wanted |= {str(data / "panel"), str(data / "ledger")} if args[0] != "check" else set()
+        assert wanted <= shown and len(shown - wanted) <= 1  # uv's own python, if it has one
+        assert "--unshare-net" in got and "--clearenv" in got and "secret-path" not in got
+        assert got.count("--bind") == (args[0] != "check")  # only the ledger is writable
+
+
+PROBE = """
+import os, socket
+try:
+    socket.create_connection(("1.1.1.1", 53), 2)
+    net = "open"
+except OSError:
+    net = "cut"
+raise ValueError(f"net {net}, env {sorted(os.environ)}, root {sorted(os.listdir('/'))}, "
+                 f"home {os.path.exists(HOME)}, package {os.access(PACKAGE, os.W_OK)}")
+"""
+
+
+@pytest.mark.skipif(not jail.shutil.which("bwrap"), reason="needs bwrap (the server has it)")
+def test_code_in_the_real_jail_sees_nothing_of_the_host(tmp_path):
+    (tmp_path / "secret").write_text("x")
+    idea = tmp_path / "probe.py"
+    idea.write_text(f"HOME = {str(tmp_path / 'secret')!r}\nPACKAGE = {str(jail.ROOT / 'algua')!r}\n"
+                    + PROBE)
+    got = jail.JailedFunnel(tmp_path / "panel", tmp_path / "l" / "ledger.db").check(idea)["error"]
+    assert "net cut" in got and "home False" in got and "package False" in got
+    assert "DRIVE" not in got and "'var'" not in got and "'root'" not in got
 
 
 def test_the_jail_reads_the_commands_own_answer(tmp_path, monkeypatch):
     def say(text, code=0):
         monkeypatch.setattr(jail.JailedFunnel, "command", lambda self, *a: [
             "/bin/sh", "-c", f"printf '%s' '{text}'; exit {code}"])
-        return jail.JailedFunnel(tmp_path, tmp_path / "l", tmp_path)
+        return jail.JailedFunnel(tmp_path, tmp_path / "l")
 
     assert say('noise {"a": 1}\n{"ok": true, "passed": true}').test(tmp_path, False)["passed"]
     assert say('{"ok": false, "error": "x"}', 1).check(tmp_path)["error"] == "x"

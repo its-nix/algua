@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 SEAM = Path(__file__).resolve().parents[2] / ".opencode" / "scripts" / "run_agent.sh"
-DOWN = 3  # the seam's exit code for a model that cannot answer now
 TIMEOUT = "15m"
 ANSWER = re.compile(r"<<<ANSWER\s*\n(.*?)\n\s*ANSWER>>>", re.S)
 
@@ -32,6 +31,7 @@ def asker(models: Sequence[str], logs: Path, seam: Path = SEAM) -> Ask:
     logs.mkdir(parents=True, exist_ok=True)
 
     def ask(question: str) -> str:
+        why = []
         for model in models:
             with tempfile.TemporaryDirectory() as tmp:
                 prompt = Path(tmp) / "question.md"
@@ -41,13 +41,14 @@ def asker(models: Sequence[str], logs: Path, seam: Path = SEAM) -> Ask:
                     [str(seam), "--mode", "funnel", "--workdir", tmp, "--prompt-file", str(prompt),
                      "--model", model, "--timeout", TIMEOUT, "--log", str(log)],
                     capture_output=True, text=True)
-            if done.returncode == DOWN:
+            if done.returncode:  # at its limit, a timeout or a crash: never the idea's fault
+                why.append(f"{model}: exit {done.returncode}")
                 continue
             found = ANSWER.findall(done.stdout)
-            if done.returncode == 0 and found:
+            if found:
                 return found[-1].strip()
-            raise BadAnswer(f"{model}: exit {done.returncode}, no answer between the marks")
-        raise NoModel(f"none of {list(models)} can answer now")
+            raise BadAnswer(f"{model}: no answer between the marks")
+        raise NoModel(f"no model can answer now ({', '.join(why)})")
 
     return ask
 
@@ -72,6 +73,6 @@ def ask_json(ask: Ask, question: str, check: Callable[[Any], None], tries: int =
             answer = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", text))
             check(answer)
             return answer
-        except (ValueError, KeyError, TypeError) as exc:  # BadAnswer and bad JSON are ValueErrors
+        except (ValueError, LookupError, TypeError, AttributeError) as exc:
             problem = f"\n\nYour last answer was refused: {type(exc).__name__}: {str(exc)[:300]}"
     raise BadAnswer(problem.strip())

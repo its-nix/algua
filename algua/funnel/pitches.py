@@ -1,0 +1,34 @@
+"""Step 1: twenty pitches from the writer, three of them picked by the critic."""
+
+from typing import Any
+
+from algua.funnel.ask import Ask, ask_json
+from algua.funnel.themes import PICKED, prompt
+
+PITCHES = 20
+
+
+def pick(writer: Ask, critic: Ask, theme: str, free: list[str], *, about: str, earlier: str,
+         facts: dict[str, Any], lessons: str, tried: str) -> list[dict[str, Any]]:
+    """``about`` is the theme's text, ``free`` the links it may use, ``earlier`` every pitch."""
+
+    def twenty(x: Any) -> None:
+        if len(x) < PICKED or not all(p["pitch"].strip() and p["who_pays"].strip() for p in x):
+            raise ValueError(f"a list of {PITCHES} pitches, each with who_pays")
+        if theme == "links" and not all(1 <= int(p["link"]) <= len(free) for p in x):
+            raise ValueError(f"each pitch needs its link, 1 to {len(free)}")
+
+    found = ask_json(writer, prompt("pitch", theme=about, facts=facts, lessons=lessons,
+                                    pitches=earlier), twenty)[:PITCHES]
+    if theme == "links":
+        for p in found:
+            p["pitch"] += f" [From this link: {free[int(p['link']) - 1]}]"
+
+    def three(x: Any) -> None:
+        if len(set(x)) != PICKED or not all(1 <= int(n) <= len(found) for n in x):
+            raise ValueError(f"{PICKED} different numbers from 1 to {len(found)}")
+
+    numbered = "\n".join(f"{n}. {p['pitch']} (Who pays: {p['who_pays']})"
+                         for n, p in enumerate(found, 1))
+    return [found[int(n) - 1] for n in ask_json(
+        critic, prompt("pick", pitches=numbered, earlier=earlier, tried=tried), three)]

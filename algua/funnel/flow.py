@@ -214,7 +214,8 @@ def check(name: str, source: str) -> dict[str, Any]:
         got = Scorer(synthetic(INVENTED)).score(idea.rule, idea.params, idea.markets,
                                                 date.min, date.max)
     except (Exception, SystemExit) as exc:  # noqa: BLE001 - the writer gets the reason back
-        return {"ok": False, "error": f"{type(exc).__name__}: {exc}"[:600]}
+        cause = f": {exc.__cause__}" if exc.__cause__ else ""  # on invented prices it may speak
+        return {"ok": False, "error": f"{type(exc).__name__}: {exc}{cause}"[:600]}
     return {"ok": True, "markets": list(idea.markets), "signals": len(got.fills),
             "sessions": len(got.days)}
 

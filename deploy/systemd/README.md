@@ -35,7 +35,13 @@ is at its limit it stops and goes on half an hour later. One-time host setup, as
   answers; the two lists may not overlap). Both files mode 0600, neither in this repository;
 - in `~/algua-data/funnel/work`: `tried.txt`, names of older ideas, and `links.json` from `algua funnel links`.
 
-How far the batch is: the Ideas sheet, or `algua funnel report`.
+How far the batch is: the Ideas sheet, or `algua funnel report` with
+`ALGUA_FUNNEL_LEDGER=~/algua-data/funnel/ledger/ledger.db` (the default). Once the batch is full the timer still
+fires, reads the sheet and does nothing.
+
+When it stands still, `journalctl -u algua-funnel` says why: `{"waiting": ...}` with each model's exit code (3: at its
+limit; 124: too slow) is tried again by itself; three ideas that each crashed three times ("machine:" in the sheet) make it
+refuse until someone has looked. Deleting their files under `work/ideas` lets the sheet's rows bring them back.
 
 ## Blind holdout judge (futures)
 

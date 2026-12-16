@@ -161,7 +161,9 @@ def test_a_break_in_the_late_years_says_nothing_of_them(run):
     got = run.test("breaks_late", late)
     assert got == {"passed": False, "error": "the rule breaks on some day after the early years"}
     early = IDEA.replace('p["gap"] < 100', "day.missing")
-    assert "missing" in run.test("breaks_early", early)["error"]
+    got = run.test("breaks_early", early)["error"]
+    assert got.endswith("AttributeError")  # not its text, which could quote prices
+    assert "missing" in flow.check("breaks_early", early)["error"]  # invented prices: its text too
 
 
 def test_the_year_after_training_never_decides_the_screen(run, tmp_path, monkeypatch):

@@ -15,17 +15,20 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from algua.funnel.ask import Ask, BadAnswer, ask_json
+from algua.funnel.ask import Ask, BadAnswer, NoModel, ask_json
+from algua.funnel.drive import DriveError
+from algua.funnel.pitches import pick
 from algua.funnel.sheet import Sheet, card_text, sheet_row
-from algua.funnel.themes import PICKED, Themes, prompt
+from algua.funnel.themes import Themes, prompt
 from algua.markets.specs import TRADED
 from algua.primitives.atomic_io import write_text_atomic
 
-PITCHES = 20
 COSTS, DAYS = 3.0, 20  # the case: gain against cost, and trading days a year
 CODE_TRIES = 3
 DEFECTS = ("peeks", "no_data", "repeat", "not_tradable", "contradiction")
+BROKEN = "machine:"
 LESSONS = 60  # the latest lessons shown to writers
+FAULTS = 3  # crashes at one idea before it is put aside, and ideas put aside before a run refuses
 
 
 class Funnel(Protocol):
@@ -45,6 +48,7 @@ class Work:
         self.home, self.writer, self.critic, self.funnel = home, writer, critic, funnel
         self.sheet, self.facts, self.log = sheet, facts, log
         self.old_names, self.themes = sorted(tried), themes or Themes()
+        self.useless: set[str] = set()  # themes whose pitches this run could not use
         (home / "ideas").mkdir(parents=True, exist_ok=True)
 
     # --- the record ---------------------------------------------------------------------------
@@ -84,33 +88,21 @@ class Work:
                 self.sheet.claim(row, id)
             self.new(row["pitch"].strip(), row.get("who pays us", "").strip(), "owner", id)
 
-    def pitch(self) -> None:
+    def pitch(self, room: int) -> None:
+        """At most ``room`` new ideas."""
         made = [i for i in self.ideas() if i["from"] != "owner"]
         earlier = _lines(i["pitch"] for i in self.ideas())
-        theme, text, free = self.themes.next(made)
-
-        def twenty(x: Any) -> None:
-            if len(x) < PICKED or not all(p["pitch"].strip() and p["who_pays"].strip() for p in x):
-                raise ValueError(f"a list of {PITCHES} pitches, each with who_pays")
-            if theme == "links" and not all(1 <= int(p["link"]) <= len(free) for p in x):
-                raise ValueError(f"each pitch needs its link, 1 to {len(free)}")
-
-        found = ask_json(self.writer, prompt(
-            "pitch", theme=text, facts=self.facts, lessons=self.lessons(),
-            pitches=earlier), twenty)[:PITCHES]
-        if theme == "links":
-            for p in found:
-                p["pitch"] += f" [From this link: {free[int(p['link']) - 1]}]"
-
-        def three(x: Any) -> None:
-            if len(set(x)) != PICKED or not all(1 <= int(n) <= len(found) for n in x):
-                raise ValueError(f"{PICKED} different numbers from 1 to {len(found)}")
-
-        numbered = "\n".join(f"{n}. {p['pitch']} (Who pays: {p['who_pays']})"
-                             for n, p in enumerate(found, 1))
-        for n in ask_json(self.critic, prompt("pick", pitches=numbered, earlier=earlier,
-                                              tried=", ".join(self.old_names) or "none"), three):
-            self.new(found[int(n) - 1]["pitch"], found[int(n) - 1]["who_pays"], theme)
+        theme, text, free = self.themes.next(made, self.useless)
+        try:
+            picked = pick(self.writer, self.critic, theme, free, earlier=earlier, about=text,
+                          facts=self.facts, lessons=self.lessons(),
+                          tried=", ".join(self.old_names) or "none")
+        except BadAnswer as exc:
+            self.log(f"{theme}: {exc}")
+            self.useless.add(theme)
+            return
+        for p in picked[:room]:
+            self.new(p["pitch"], p["who_pays"], theme)
 
     # --- steps 2 and 3 ------------------------------------------------------------------------
     def case(self, idea: dict[str, Any]) -> None:
@@ -194,7 +186,7 @@ class Work:
         source = self.file(idea).read_text()
         idea["first_test"] = got = self.funnel.test(self.file(idea), idea["from"] == "links")
         if "link" not in idea:
-            idea["link"] = self.sheet.client.add_file(
+            idea["link"] = self.sheet.add_copy(
                 f"{idea['id']} {idea['card']['name']}.txt", f"{card_text(idea)}\n\n{source}")
         idea |= {"step": "refine", "fixes": []}
         if not got["passed"]:
@@ -233,14 +225,17 @@ class Work:
             self.stop(idea, f"screen: failed {failed}")
 
     def lesson(self, idea: dict[str, Any]) -> None:
-        early = {k: idea[k] for k in ("first_test", "fixes") if k in idea}
+        early = {"first_test": idea["first_test"], "fixes": [
+            {k: v for k, v in f.items() if k != "helps_late"} for f in idea.get("fixes", [])]
+                 } if "first_test" in idea else {}
         line = self.writer(prompt("lesson", card=idea.get("card", idea["pitch"]),
                                   stopped=idea["stopped"], results=early or "not tested"))
         idea |= {"lesson": " ".join(line.split())[:300], "step": "done"}
 
     # --- the run ------------------------------------------------------------------------------
     def advance(self, idea: dict[str, Any]) -> None:
-        """One step of one idea. An unusable answer ends the idea, never the run."""
+        """One step of one idea. An unusable answer ends the idea, never the run. A crash ends the
+        run, and the next one tries again; after ``FAULTS`` crashes the idea is put aside."""
         step = idea["step"]
         try:
             getattr(self, step)(idea)
@@ -250,12 +245,24 @@ class Work:
                 idea["step"] = "done"
             else:
                 self.stop(idea, f"{step}: the model gave no usable answer")
+        except (NoModel, DriveError):
+            raise
+        except Exception as exc:
+            idea = next(i for i in self.ideas() if i["id"] == idea["id"])  # as before the step
+            idea["faults"] = idea.get("faults", 0) + 1
+            self.log(f"{idea['id']} {step}: crash {idea['faults']}: {type(exc).__name__}: {exc}")
+            if idea["faults"] < FAULTS:
+                self.save(idea)
+                raise
+            idea |= {"step": "done", "stopped": f"{BROKEN} crashed {FAULTS} times at {step}"}
         self.save(idea)
         self.sheet.write([sheet_row(idea)])
         self.log(f"{idea['id']} {step} -> {idea['stopped'] or idea['step']}")
 
     def run(self, cards: int) -> dict[str, Any]:
         """Until ``cards`` ideas in all have a card and every one of them is finished."""
+        if sum(_broken(i) for i in self.ideas()) >= FAULTS:
+            raise RuntimeError(f"{FAULTS} ideas crashed the machine: find out why before going on")
         self.sheet.write([sheet_row(i) for i in self.ideas()])  # whatever a stop left behind
         while True:
             self.take_in()
@@ -263,11 +270,20 @@ class Work:
             open_ = [i for i in ideas if i["step"] not in ("done", "review")]
             if open_:
                 self.advance(open_[0])
-            elif sum("card" in i for i in ideas) < cards:
-                self.pitch()
+            elif (room := cards - _cards(ideas)) > 0:
+                self.pitch(room)
             else:
                 break
         return summary(ideas)
+
+
+def _broken(idea: dict[str, Any]) -> bool:
+    return (idea["stopped"] or "").startswith(BROKEN)
+
+
+def _cards(ideas: list[dict[str, Any]]) -> int:
+    """Ideas that used up a card; one that only crashed the machine did not."""
+    return sum("card" in i and not _broken(i) for i in ideas)
 
 
 def summary(ideas: list[dict[str, Any]]) -> dict[str, Any]:
@@ -275,7 +291,7 @@ def summary(ideas: list[dict[str, Any]]) -> dict[str, Any]:
     for i in ideas:
         at = i["stopped"].split(":")[0] if i["stopped"] else i["step"]
         ended[at] = ended.get(at, 0) + 1
-    return {"ideas": len(ideas), "cards": sum("card" in i for i in ideas), "ended_at": ended,
+    return {"ideas": len(ideas), "cards": _cards(ideas), "ended_at": ended,
             "to_review": [i["card"]["name"] for i in ideas if i["step"] == "review"]}
 
 

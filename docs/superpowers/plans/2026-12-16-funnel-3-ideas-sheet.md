@@ -1,7 +1,8 @@
 # One funnel, part 3a: the Ideas sheet and steps 1 to 3
 
 **Goal:** `algua funnel work` takes ideas from a pitch to the screen on the server, with one row per idea in a
-private Google Sheet. Part 3b adds the unexpected-link search. Part 3c deletes the old idea engine.
+private Google Sheet. Part 3b adds the unexpected-link search. Part 3c deletes the old idea engine
+and moves its paper reader (`algua/futures/idea_sources.py`), which the funnel uses, out of `algua/futures`.
 Spec: [one funnel](../specs/2026-12-15-one-funnel-design.md).
 
 ## Decisions
@@ -13,8 +14,8 @@ Spec: [one funnel](../specs/2026-12-15-one-funnel-design.md).
   code against card). The script refuses to run with the same model in both roles.
 - **The script's own record is the truth.** One JSON file per idea next to the ledger. The sheet is the
   owner's view of it, plus an inbox: a row with a pitch and no id is taken in and starts at step 2.
-- **Idea code runs in a jail:** no network, and of the data folders only the research panel and
-  the ledger are visible. It runs on an invented panel first, so a typo is repaired before the code is frozen.
+- **Idea code runs in a jail** that starts empty: the system's programs, this package, the research panel (read-only)
+  and the ledger. No network. An error it raises on real prices is reported by its type only. It runs on an invented panel first, so a typo is repaired before the code is frozen.
 - **The case, checked by arithmetic, not by a model:** the card states stop, target and expected gain as shares
   of the average range; the script works out the cost and refuses less than 3 times, or fewer than 20 days.
 - **An attack must name its kind and show it:** peeks at later data, needs data we do not hold, repeats an idea

@@ -34,6 +34,10 @@ class Sheet:
     def claim(self, row: Mapping[str, str], idea: str) -> None:
         self.client.update_cells(NAME, TAB, int(row["_row"]), {"id": idea})
 
+    def add_copy(self, name: str, text: str) -> str:
+        """The frozen card and code, next to the sheet; its link."""
+        return self.client.add_file(name, text)
+
     def write(self, rows: list[dict[str, str]]) -> None:
         """Bring the sheet up to date with ``rows``; only cells that differ are sent."""
         there = {r["id"]: r for r in self.client.read_tab(NAME, TAB, ("id", "pitch")) if r["id"]}
@@ -60,12 +64,16 @@ def card_text(idea: dict[str, Any]) -> str:
         f"What would prove it wrong: {c.get('what_would_prove_it_wrong', '')}"])
 
 
+def _t(value: float | None) -> str:
+    return "none" if value is None else f"{value:.1f}"
+
+
 def sheet_row(idea: dict[str, Any]) -> dict[str, str]:
     card, test = idea.get("card", {}), idea.get("first_test", {})
     result = idea["stopped"] or {"review": "passed the screen; waiting for review"}.get(
         idea["step"], "")
     if "gross_t" in test:
-        result += (f" [2010-2018: t {test['gross_t']:.1f} before costs, {test['net_t']:.1f} after, "
+        result += (f" [2010-2018: t {_t(test['gross_t'])} before costs, {_t(test['net_t'])} after, "
                    f"{test['trades']} trades]")
     kept = [f["fix"] for f in idea.get("fixes", []) if f["kept"]]
     if kept:
