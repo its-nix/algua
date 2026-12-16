@@ -534,14 +534,22 @@ def test_the_jail_reads_the_commands_own_answer(tmp_path, monkeypatch):
 
     assert say('noise {"a": 1}\n{"ok": true, "passed": true}').test(tmp_path, False)["passed"]
     assert say('{"ok": false, "error": "x"}', 1).check(tmp_path)["error"] == "x"
-    glued = "noise" + json.dumps({"ok": True, "checks": {"a": 1}}, indent=2)
-    assert say(glued).screen("x")["checks"] == {"a": 1}
+    glued = "noise" + json.dumps({"ok": True, "checks": {"runs": False}}, indent=2)
+    assert say(glued).screen("x")["checks"] == {"runs": False}
     with pytest.raises(RuntimeError, match="no panel"):
         say('{"ok": false, "error": "no panel"}', 1).screen("x")
     with pytest.raises(Refused, match="new name"):
         say('{"ok": false, "error": "a new name", "code": "idea_refused"}', 1).test(tmp_path, False)
     with pytest.raises(RuntimeError, match="exit 137"):
         say("", 137).losses("x")
+    assert "exit 137" in say("", 137).check(tmp_path)["error"]  # the writer can repair it
+    with pytest.raises(RuntimeError, match="exit 1"):  # the jail itself is broken
+        say("", "$(echo bwrap: no >&2; echo 1)").check(tmp_path)
+    forged = {"passed": False, "checks": {"rose in March 2021": False, "trades_enough": False},
+              "error": "gold fell in 2022", "gross_t": "4411.25", "trades": 7, "hint": 2021}
+    assert say(json.dumps(forged)).test(tmp_path, False) == {
+        "passed": False, "checks": {"trades_enough": False}, "gross_t": None, "trades": 7,
+        "error": "its rule breaks"}  # nothing the idea's code says reaches writers or the sheet
     monkeypatch.setattr(jail, "SECONDS", 0.1)
     monkeypatch.setattr(jail.JailedFunnel, "command", lambda self, *a: ["/bin/sleep", "5"])
     box = jail.JailedFunnel(tmp_path, tmp_path / "l")

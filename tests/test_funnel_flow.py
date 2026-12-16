@@ -9,7 +9,7 @@ import pytest
 from typer.testing import CliRunner
 
 from algua.cli.main import app
-from algua.funnel import exam, fakes, flow, panel, steps
+from algua.funnel import exam, fakes, flow, jail, panel, steps
 from algua.funnel.engine import Trade, net_r
 from algua.funnel.ledger import Ledger, count
 from algua.funnel.score import Scorer
@@ -77,6 +77,21 @@ def test_an_idea_goes_through_every_step_once(run, scorer, tmp_path):
     assert squares == pytest.approx((got.total() ** 2).sum()) and got.trades.any()
     assert {t.index for _, t, _ in got.fills} == {1000} and {
         t.stop for _, t, _ in got.fills} == {45}
+
+
+def test_the_jail_lets_every_real_answer_through(run, scorer, monkeypatch):
+    run.test("gold_gap", IDEA)
+    answers = [run.losses("gold_gap"), run.fix("gold_gap", "only_open")]
+    monkeypatch.undo()
+    monkeypatch.setattr(steps, "BAR", -99.0)
+    idea = flow.Idea.load("gold_gap", IDEA)
+    got = scorer.score(idea.rule, idea.params, idea.markets, *steps.TRAINING)
+    answers += [steps.first_test(got), steps.screen(got, lambda: [got], bar=-99.0, link_bar=1.0)]
+    for answer in answers:
+        text = json.dumps(answer, default=lambda x: x.item())
+        assert jail._known(json.loads(text)) == json.loads(
+            text, parse_float=lambda x: round(float(x), 3))
+    assert set(answers[0]["trades"]["hours"]) and "late_t" in answers[3]
 
 
 def test_a_link_idea_keeps_the_late_years_shut_until_the_screen(run):

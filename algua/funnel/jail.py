@@ -8,7 +8,8 @@ the sealed years, and everything else on the host do not exist inside it.
 Known limit: an idea's code runs in the process that scores it, records it in the ledger and prints
 the answer, so code made to cheat could forge all three; a secret mark on the answer would sit in
 that same process. So no pass counts by itself: the judge takes only code that someone has read and
-approved, and scores it again in its own process.
+approved, and scores it again in its own process. And no text of an answer on real prices goes on to
+writers or the sheet: ``_known`` lets numbers and our own words through, nothing else.
 """
 
 import json
@@ -20,11 +21,27 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from algua.funnel.fixes import BLOCKS, NAMES
 from algua.funnel.ledger import Refused
 
 SECONDS = 1800
 ROOT = Path(__file__).resolve().parents[2]
 SYSTEM = ("/usr", "/etc/passwd", "/etc/localtime", "/etc/ld.so.cache")
+WORDS = frozenset((*NAMES, *BLOCKS, *"""
+passed checks link trades gross_t net_t net_r profit_before_costs trades_enough beats_random_timing
+t double_cost_t without_best_days_r late_t runs t_at_bar nearby_settings_profit no_single_quarter
+three_of_four_blocks calm_profit wild_profit profit_without_best_market link_holds_later
+kept tries_left menu hours day trend ended wild calm with against flat losing gross_r target stop
+time_exit force_flat expired cutoff early_t helps_early helps_late""".split()))
+
+
+def _known(x: Any) -> Any:
+    """``x`` with only our own words and plain numbers left in it."""
+    if isinstance(x, dict):
+        return {k: _known(v) for k, v in x.items() if k in WORDS}
+    if isinstance(x, list):
+        return [w for w in x if w in WORDS]
+    return round(x, 3) if isinstance(x, float) else x if isinstance(x, int) or x in WORDS else None
 
 
 @dataclass(frozen=True)
@@ -69,13 +86,18 @@ class JailedFunnel:
             at = max(done.stdout.rfind("\n{") + 1, done.stdout.rfind('{\n  "'))
             answer = json.loads(done.stdout[at:])
         except ValueError:
+            ours = "bwrap: " in done.stderr or "Traceback" in done.stderr
+            if args[0] == "check" and done.returncode and not ours:
+                return {"ok": False, "error": f"it ended the process (exit {done.returncode})"}
             raise RuntimeError(f"funnel {args[0]}: exit {done.returncode}: "
                                f"{done.stderr[-500:]}") from None
         if answer.get("code") == "idea_refused":
             raise Refused(answer["error"])
         if done.returncode and args[0] != "check":
             raise RuntimeError(f"funnel {args[0]}: {answer.get('error')}")
-        return answer
+        if args[0] == "check":  # on invented prices it may speak
+            return answer
+        return _known(answer) | ({"error": "its rule breaks"} if "error" in answer else {})
 
     def check(self, file: Path) -> dict[str, Any]:
         return self._run("check", str(file))
