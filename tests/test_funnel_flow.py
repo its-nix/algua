@@ -155,6 +155,14 @@ def test_a_rule_that_breaks_later_still_ends_its_step(run):
     assert run.screen("wide_breaks") == got  # asked again, the same answer
 
 
+def test_a_break_in_the_late_years_says_nothing_of_them(run):
+    late = IDEA.replace('p["gap"] < 100', 'day.date.year < 2019 or day.missing')
+    got = run.test("breaks_late", late)
+    assert got == {"passed": False, "error": "the rule breaks on some day after the early years"}
+    early = IDEA.replace('p["gap"] < 100', "day.missing")
+    assert "missing" in run.test("breaks_early", early)["error"]
+
+
 def test_steps_cannot_be_skipped(run, tmp_path, monkeypatch):
     for step in (run.losses, run.screen):
         with pytest.raises(ValueError, match="first test"):
@@ -176,7 +184,8 @@ def test_a_rule_that_breaks_is_a_recorded_failure(run):
 @pytest.mark.parametrize("old, new", [
     ('{"stop": 30, "gap": 10}', "{}"), ('"gap": 10', '"gap": 0.5'), ('("GC", "HG")', '("NQ",)'),
     ('("GC", "HG")', '("GC", "GC")'), ('("gap", 1)', '("size", 1)'),
-    ('("gap", 1)', "1"), ('("gap", 1)', '(["gap"], 1)'), ("SIGNAL", 'REGIME = "rainy"\nSIGNAL')])
+    ("MARKETS", "PLACES"), ('("gap", 1)', "1"), ('("gap", 1)', '(["gap"], 1)'),
+    ("SIGNAL", 'REGIME = "rainy"\nSIGNAL')])
 def test_a_malformed_idea_is_refused_before_it_is_frozen(run, old, new):
     with pytest.raises(ValueError):
         run.test("gold_gap", IDEA.replace(old, new))

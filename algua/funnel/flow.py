@@ -47,6 +47,8 @@ class Idea:
         if not re.fullmatch(r"[a-z][a-z0-9_]{2,60}", name):
             raise ValueError("an idea's name is 3 to 61 of a-z, 0-9 and _, from a letter")
         module = exam.load_rule(source)
+        if missing := [x for x in ("rule", "PARAMS", "MARKETS") if not hasattr(module, x)]:
+            raise ValueError(f"an idea's file needs {', '.join(missing)}")
         params, markets = dict(module.PARAMS), tuple(module.MARKETS)
         signal, regime = getattr(module, "SIGNAL", None), getattr(module, "REGIME", None)
         if signal is not None and not isinstance(signal, tuple | list):
@@ -83,6 +85,14 @@ class Flow:
         return self.scorer.score(refine(idea.rule, fixes, idea.signal), params or idea.params,
                                  idea.markets, *window)
 
+    def _fault(self, idea: Idea) -> str:
+        """Why its rule breaks, in words that tell nothing of the late years."""
+        try:
+            self._score(idea, [], window=steps.EARLY)
+        except IdeaFault as exc:
+            return str(exc)[:300]
+        return "the rule breaks on some day after the early years"
+
     def _add(self, idea: Idea, step: str, fixes: Sequence[str], result: dict[str, Any],
              before: Sequence[Attempt] = ()) -> None:
         self.ledger.add([*before, Attempt(idea.id, step, tuple(fixes), idea.params, result)],
@@ -107,8 +117,8 @@ class Flow:
             return done[0].result
         try:
             result = _plain(steps.first_test(self._score(idea, [])))
-        except IdeaFault as exc:
-            result = {"passed": False, "error": str(exc)[:300]}
+        except IdeaFault:
+            result = {"passed": False, "error": self._fault(idea)}
         if link:
             result["link"] = True
         self._add(idea, "test", [], result)
@@ -132,6 +142,7 @@ class Flow:
             raise ValueError(f"{name}: all {MAX_FIXES} tries are used")
         if fix in {a.fixes[-1] for a in tried}:
             raise ValueError(f"{name}: {fix} was tried")
+        refine(idea.rule, [fix], idea.signal)  # refuses a fix that is unknown or does not fit
         link = self._link(name)
         try:
             got = steps.judge_fix(self._score(idea, kept), self._score(idea, [*kept, fix]), link)
