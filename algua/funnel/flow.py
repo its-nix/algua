@@ -9,6 +9,7 @@ the early years, and for the late years only whether a fix helped.
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from math import isfinite
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +21,9 @@ from algua.markets.specs import TRADED
 
 VERSION = "funnel-1"  # engine, fixes and steps; a change that moves results needs a new one
 MAX_FIXES = 0  # set by the fake-idea run: with even one, over 2% of worthless ideas can pass
-LUCK = 0.004  # share of worthless ideas that pass the screen, in the worst cell of that run
+# Share of worthless ideas that pass the screen in that run's worst cell, for 0 to 3 fixes: as seen,
+# and its 95% upper bound (docs/research/2026-12-16-funnel-fake-ideas-result.md).
+LUCK = ((0.004, 0.0091), (0.019, 0.0278), (0.029, 0.0393), (0.037, 0.0484))
 
 
 @dataclass(frozen=True)
@@ -40,11 +43,13 @@ class Idea:
         module = exam.load_rule(source)
         params, markets = dict(module.PARAMS), tuple(module.MARKETS)
         signal, regime = getattr(module, "SIGNAL", None), getattr(module, "REGIME", None)
+        if signal is not None and not isinstance(signal, tuple | list):
+            raise ValueError("SIGNAL is one of PARAMS and +1 or -1")
         if not params or any(type(v) is not int or v <= 0 for v in params.values()):
             raise ValueError("PARAMS needs at least one setting, all whole numbers above zero")
         if not markets or not set(markets) <= set(TRADED) or len(set(markets)) < len(markets):
             raise ValueError(f"MARKETS must be among {list(TRADED)}, each once")
-        if signal is not None and (len(signal) != 2 or signal[0] not in params
+        if signal is not None and (len(signal) != 2 or signal[0] not in list(params)
                                    or signal[1] not in (1, -1)):
             raise ValueError("SIGNAL is one of PARAMS and +1 or -1")
         if regime not in (None, "calm", "wild"):
@@ -94,7 +99,7 @@ class Flow:
         if self.ledger.attempts(name, ("test",)):
             raise ValueError(f"{name}: already tested")
         try:
-            result = steps.first_test(self._score(idea, []))
+            result = _plain(steps.first_test(self._score(idea, [])))
         except IdeaFault as exc:
             result = {"passed": False, "error": str(exc)[:300]}
         self._add(idea, "test", [], result)
@@ -115,10 +120,15 @@ class Flow:
             raise ValueError(f"{name}: all {MAX_FIXES} tries are used")
         if fix in {a.fixes[-1] for a in tried}:
             raise ValueError(f"{name}: {fix} was tried")
-        got = steps.judge_fix(self._score(idea, kept), self._score(idea, [*kept, fix]))
-        seen = {"kept": got.kept, "early_t": got.early_t, "helps_early": got.early,
-                "helps_late": got.late if got.early else None}
+        try:
+            got = steps.judge_fix(self._score(idea, kept), self._score(idea, [*kept, fix]))
+            seen = _plain({"kept": got.kept, "early_t": got.early_t, "helps_early": got.early,
+                           "helps_late": got.late if got.early else None})
+        except IdeaFault as exc:
+            seen = {"kept": False, "early_t": None, "helps_early": False, "helps_late": None,
+                    "error": str(exc)[:300]}
         self._add(idea, "fix", [*kept, fix], seen)
+        seen.pop("error", None)  # its text could tell of the late years
         return seen | {"tries_left": MAX_FIXES - len(tried) - 1}
 
     def screen(self, name: str) -> dict[str, Any]:
@@ -129,15 +139,21 @@ class Flow:
         near: list[Attempt] = []
 
         def around() -> list[Score]:
-            grid = steps.nearby(idea.params)
-            out = [self._score(idea, kept, params) for params in grid]
-            near.extend(Attempt(idea.id, "nearby", tuple(kept), params,
-                                {"net_r": float(got.total().sum())})
-                        for params, got in zip(grid, out, strict=True))
+            out = []
+            for params in steps.nearby(idea.params):
+                out.append(self._score(idea, kept, params))
+                near.append(Attempt(idea.id, "nearby", tuple(kept), params,
+                                    {"net_r": float(out[-1].total().sum())}))
             return out
 
-        result = steps.screen(self._score(idea, kept), around, regime)
-        daily = self._score(idea, kept, window=steps.RESEARCH).total()
+        try:
+            result = _plain(steps.screen(self._score(idea, kept), around, regime))
+            daily = self._score(idea, kept, window=steps.RESEARCH).total()
+        except IdeaFault as exc:
+            result = {"passed": False, "t": None, "checks": {"runs": False},
+                      "error": str(exc)[:300]}
+            self._add(idea, "screen", kept, result, near)
+            return result
         research = [len(daily), float(daily.sum()), float((daily**2).sum())]
         self._add(idea, "screen", kept, result | {"research": research}, near)
         return result
@@ -153,6 +169,11 @@ class Flow:
             "research": last.result["research"]})
 
 
+def _plain(result: dict[str, Any]) -> dict[str, Any]:
+    """Strict JSON has no infinity: a t that does not exist is null."""
+    return {k: None if isinstance(v, float) and not isfinite(v) else v for k, v in result.items()}
+
+
 def report(ledger: Ledger) -> dict[str, Any]:
     """How far every idea came."""
     done = ledger.attempts()
@@ -164,10 +185,13 @@ def report(ledger: Ledger) -> dict[str, Any]:
         elif a.step == "fix" and a.result["kept"]:
             idea["fixes"].append(a.fixes[-1])
         elif a.step == "screen":
-            idea |= {"screen": a.result["passed"], "t": round(a.result["t"], 2),
+            t = a.result["t"]
+            idea |= {"screen": a.result["passed"], "t": None if t is None else round(t, 2),
                      "failed": [k for k, ok in a.result["checks"].items() if not ok]}
     return {"ideas": len(ideas), "passed_first_test": sum(bool(i["first_test"]) for i in
                                                           ideas.values()),
             "passed_screen": sum(bool(i["screen"]) for i in ideas.values()),
-            "passes_by_luck_if_all_worthless": round(LUCK * len(ideas), 2),
+            "passes_by_luck_if_all_worthless": {
+                k: round(share * len(ideas), 2)
+                for k, share in zip(("seen", "at_most"), LUCK[MAX_FIXES], strict=True)},
             "settings_scored": sum(a.step != "screen" for a in done), "by_idea": ideas}

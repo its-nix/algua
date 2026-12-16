@@ -7,6 +7,7 @@ zero after costs whatever fix is applied. Its refiner always takes the best-look
 """
 
 import json
+import os
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
@@ -185,7 +186,11 @@ def _work(fake: Fake) -> dict[str, Any]:
 
 def run_all(panel: Path, out: Path, fakes: Sequence[Fake], jobs: int) -> list[dict[str, Any]]:
     """Run ``fakes`` in ``jobs`` processes, one line per idea in ``out``; a rerun goes on there."""
-    rows = [json.loads(x) for x in out.read_text().splitlines()] if out.exists() else []
+    text = out.read_bytes() if out.exists() else b""
+    whole = text[: text.rfind(b"\n") + 1]
+    if whole != text:  # a kill cut the last line short
+        os.truncate(out, len(whole))
+    rows = [json.loads(x) for x in whole.splitlines()]
     done = {r["seed"] for r in rows}
     todo = [f for f in fakes if f.seed not in done]
     with ProcessPoolExecutor(jobs, initializer=_open, initargs=(panel,)) as pool, \

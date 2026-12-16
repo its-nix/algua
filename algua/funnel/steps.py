@@ -102,7 +102,7 @@ def screen(score: Score, around: Callable[[], Sequence[Score]], regime: str | No
     days = [d for d, x in zip(score.days, on, strict=True) if x]
     quarter = np.array([d.year * 4 + (d.month - 1) // 3 for d in days])
     quarters = np.bincount(quarter - quarter.min(), weights=daily)
-    blocks = [daily[n * i // 4 : n * (i + 1) // 4].sum() for i in range(4)]
+    blocks = [float(daily[n * i // 4 : n * (i + 1) // 4].sum()) for i in range(4)]
     wild = score.wild[:, on]
     others = [float(s.total()[on].sum()) > 0 for s in around()]
     checks = {
