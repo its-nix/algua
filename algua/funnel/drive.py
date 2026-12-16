@@ -57,7 +57,8 @@ class DriveClient(Google):
         return cls(folder, Path(path))
 
     def add_file(self, name: str, text: str) -> str:
-        """A new plain-text file in the folder; its link. Never replaces one."""
+        """A new plain-text file in the folder; its link. Never replaces one. The name goes into the
+        log; the link holds a file id, so it must not."""
         mark = f"algua-{uuid4().hex}"  # nothing in ``text`` can end its part
         about = json.dumps({"name": name, "mimeType": "text/plain", "parents": [self._folder]})
         body = (f"--{mark}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{about}\r\n"
@@ -108,7 +109,15 @@ class DriveClient(Google):
 
     def _header(self, sheet: str, tab: str) -> list[str]:
         """Read again for every write: the owner may move a column at any time."""
-        return [h.strip() for row in self._values(sheet, tab, "1:1")[:1] for h in row]
+        return self._names(sheet, tab, self._values(sheet, tab, "1:1"))
+
+    @staticmethod
+    def _names(sheet: str, tab: str, values: list[list[str]]) -> list[str]:
+        """The columns' names; two alike would be read from one and written to the other."""
+        names = [h.strip() for h in values[0]] if values else []
+        if twice := {h for h in names if h and names.count(h) > 1}:
+            raise DriveError("drive_schema", f"{sheet}/{tab}: header twice: {', '.join(twice)}")
+        return names
 
     @staticmethod
     def _has(sheet: str, tab: str, header: Sequence[str], needed: Iterable[str]) -> None:
@@ -122,7 +131,7 @@ class DriveClient(Google):
 
     def read_tab(self, sheet: str, tab: str, required: Sequence[str]) -> list[dict[str, str]]:
         values = self._values(sheet, tab)
-        header = [h.strip() for h in values[0]] if values else []
+        header = self._names(sheet, tab, values)
         self._has(sheet, tab, header, required)
         rows: list[dict[str, str]] = []
         for i, raw in enumerate(values[1:], start=2):

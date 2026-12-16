@@ -3,6 +3,7 @@ call logging that never leaks ids, and find-or-create of a spreadsheet inside th
 import http.client
 import json
 import logging
+import ssl
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -138,7 +139,7 @@ def test_a_rate_limit_told_as_403_is_waited_out(tmp_path):
     assert exc.value.code == "drive_http"
 
 
-@pytest.mark.parametrize("raw", [b"<html>proxy</html>", b"{}", b"[]"])
+@pytest.mark.parametrize("raw", [b"<html>proxy</html>", b"{}", b"[]", b'{"webViewLink": null}'])
 def test_an_answer_of_the_wrong_form_is_a_drive_error(tmp_path, raw):
     class Odd(FakeTransport):
         def __call__(self, method, url, headers, body):
@@ -150,13 +151,34 @@ def test_an_answer_of_the_wrong_form_is_a_drive_error(tmp_path, raw):
     assert exc.value.code == "drive_http"
 
 
-def test_a_cut_connection_is_unavailable(tmp_path):
+@pytest.mark.parametrize("error", [http.client.IncompleteRead(b""), ssl.SSLError("cut"), OSError()])
+def test_a_cut_connection_is_unavailable(tmp_path, error):
     def handler(method, url, body):
-        raise http.client.IncompleteRead(b"")
+        raise error
 
     with pytest.raises(DriveError) as exc:
         _client(tmp_path, FakeTransport(handler)).read_tab("S", "t", required=[])
     assert exc.value.code == "drive_unavailable"
+
+
+def test_a_sign_in_file_of_the_wrong_form_is_an_auth_error(tmp_path):
+    client = _client(tmp_path, FakeTransport(_sheet_router([["id"]])))
+    (tmp_path / "drive.json").write_text("[]")
+    with pytest.raises(DriveError) as exc:
+        client.read_tab("S", "t", required=[])
+    assert exc.value.code == "drive_auth"
+
+
+def test_a_new_sheet_is_not_made_twice_after_a_5xx(tmp_path):
+    sent = []
+
+    def handler(method, url, body):
+        sent.append(method)
+        return (503, {}) if method == "POST" else (200, {"files": []})
+
+    with pytest.raises(DriveError):
+        _client(tmp_path, FakeTransport(handler)).sheet_id("S", ["t"])
+    assert sent.count("POST") == 1
 
 
 def test_revoked_refresh_token_raises_auth(tmp_path):
@@ -196,7 +218,7 @@ def test_every_call_logs_drive_call_without_ids(tmp_path):
         fields = r.fields
         assert fields["event"] == "drive_call" and "op" in fields and "ms" in fields
         blob = r.getMessage() + json.dumps(fields, default=str)
-        assert FOLDER not in blob and SHEET not in blob
+        assert not any(x in blob for x in (FOLDER, SHEET, "Bearer", '"tok"'))
 
 
 def test_sheet_id_creates_missing_sheet_in_folder_and_caches(tmp_path):

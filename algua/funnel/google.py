@@ -26,7 +26,7 @@ _RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 _ATTEMPTS = 6
 _BACKOFF = 2.0
 _TIMEOUT_S = 30
-_NETWORK = (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException)
+_NETWORK = (OSError, http.client.HTTPException)  # URLError, timeouts and SSL errors are OSErrors
 
 _log = get_logger("algua.drive")
 
@@ -54,8 +54,10 @@ def part(answer: Any, *path: str | int) -> str:
     try:
         for key in path:
             answer = answer[key]
-    except (LookupError, TypeError) as exc:
-        raise DriveError("drive_http", f"an answer without {path[-1]}") from exc
+    except (LookupError, TypeError):
+        answer = None
+    if answer is None:
+        raise DriveError("drive_http", f"an answer without {path[-1]}")
     return str(answer)
 
 
@@ -81,7 +83,7 @@ class Google:
                               "client_secret": creds["client_secret"],
                               "refresh_token": creds["refresh_token"],
                               "grant_type": "refresh_token"}).encode()
-        except (OSError, ValueError, KeyError) as exc:
+        except (OSError, ValueError, KeyError, TypeError) as exc:
             raise DriveError("drive_auth", f"credentials unreadable: {type(exc).__name__}") from exc
         def send() -> tuple[int, bytes]:
             return self._transport(

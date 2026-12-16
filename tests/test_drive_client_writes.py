@@ -108,6 +108,14 @@ def test_a_column_moved_between_two_writes_is_followed(tmp_path):
     assert sim.values == [["status", "id"], ["two", "a"], ["", "b"]]
 
 
+def test_two_columns_of_one_name_are_refused(tmp_path):
+    c = _c(tmp_path, SheetSim([["id", "status", "status", "", ""], ["a", "x", "y"]]))
+    for call in (lambda: c.read_tab("S", "t", []), lambda: c.append_rows("S", "t", [{"id": "b"}]),
+                 lambda: c.update_cells("S", "t", 2, {"status": "z"})):
+        with pytest.raises(DriveError, match="header twice: status"):
+            call()
+
+
 def test_nothing_is_dropped_without_a_word(tmp_path):
     for header in ([], [["id"]]):
         c = _c(tmp_path, SheetSim(header))
@@ -134,6 +142,8 @@ def test_drive_secret_files_are_gitignored():
     import subprocess
     from pathlib import Path
     repo = Path(__file__).resolve().parents[1]
+    if not (repo / ".git").exists():
+        pytest.skip("not a git checkout")
     for name in ("drive.json", "client_secret.json", "client_secret_123.apps.json",
                  "scripts/drive.json"):
         proc = subprocess.run(["git", "check-ignore", "-q", name], cwd=repo)
