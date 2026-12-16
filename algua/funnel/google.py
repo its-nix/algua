@@ -85,6 +85,7 @@ class Google:
                               "grant_type": "refresh_token"}).encode()
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise DriveError("drive_auth", f"credentials unreadable: {type(exc).__name__}") from exc
+
         def send() -> tuple[int, bytes]:
             return self._transport(
                 "POST", _TOKEN_URL, {"Content-Type": "application/x-www-form-urlencoded"}, form)
@@ -157,7 +158,7 @@ class Google:
         if status in _RETRY_STATUS:
             raise DriveError("drive_unavailable", f"{op}: HTTP {status} after retries")
         if not 200 <= status < 300:
-            raise DriveError("drive_http", f"{op} {file}/{tab}: HTTP {status}")
+            raise DriveError("drive_http", f"{op} {file} {tab}: HTTP {status}")
         try:
             answer = json.loads(raw or b"{}")
         except ValueError:

@@ -108,12 +108,29 @@ def test_a_column_moved_between_two_writes_is_followed(tmp_path):
     assert sim.values == [["status", "id"], ["two", "a"], ["", "b"]]
 
 
-def test_two_columns_of_one_name_are_refused(tmp_path):
-    c = _c(tmp_path, SheetSim([["id", "status", "status", "", ""], ["a", "x", "y"]]))
+@pytest.mark.parametrize("error", [TimeoutError(), ConnectionResetError()])
+def test_an_append_cut_off_is_sent_once(tmp_path, error):
+    sim, sent = SheetSim([["id"]]), []
+
+    def cut(method, url, body):
+        if ":append" in url:
+            sent.append(url)
+            raise error
+        return sim(method, url, body)
+
+    with pytest.raises(DriveError) as exc:
+        _client(tmp_path, FakeTransport(cut)).append_rows("S", "t", [{"id": "a"}])
+    assert exc.value.code == "drive_unavailable" and len(sent) == 1
+
+
+@pytest.mark.parametrize("name", ["status", "_row"])
+def test_two_columns_of_one_name_are_refused(tmp_path, name):
+    c = _c(tmp_path, SheetSim([["id", name, name, "", ""], ["a", "x", "y"]]))
     for call in (lambda: c.read_tab("S", "t", []), lambda: c.append_rows("S", "t", [{"id": "b"}]),
                  lambda: c.update_cells("S", "t", 2, {"status": "z"})):
-        with pytest.raises(DriveError, match="header twice: status"):
+        with pytest.raises(DriveError, match="in columns B, C") as exc:
             call()
+        assert "status" not in str(exc.value)  # the owner's words stay out of logs
 
 
 def test_nothing_is_dropped_without_a_word(tmp_path):
@@ -123,6 +140,8 @@ def test_nothing_is_dropped_without_a_word(tmp_path):
             c.append_rows("S", "t", [{"status": "x"}])
         with pytest.raises(DriveError, match="missing header status"):
             c.update_cells("S", "t", 2, {"status": "x"})
+    with pytest.raises(DriveError, match="missing header"):  # a column without a name
+        _c(tmp_path, SheetSim([["id", ""]])).update_cells("S", "t", 2, {"": "x"})
     with pytest.raises(ValueError, match="header"):
         c.update_cells("S", "t", 1, {"id": "x"})
 

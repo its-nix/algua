@@ -279,6 +279,12 @@ def test_missing_settings_raise_auth(tmp_path, monkeypatch, folder, file):
     assert exc.value.code == "drive_auth"
 
 
+def test_a_copys_name_stays_out_of_the_error(tmp_path):
+    with pytest.raises(DriveError) as exc:
+        _client(tmp_path, FakeTransport(lambda *a: (400, {}))).add_file("gold_gap.txt", "x")
+    assert "gold_gap" not in str(exc.value)
+
+
 def test_add_file_puts_the_text_in_the_folder_and_returns_its_link(tmp_path):
     sent = []
 

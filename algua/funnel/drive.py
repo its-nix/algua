@@ -17,6 +17,7 @@ _DRIVE = "https://www.googleapis.com/drive/v3/files"
 _UPLOAD = "https://www.googleapis.com/upload/drive/v3/files"
 _SHEETS = "https://sheets.googleapis.com/v4/spreadsheets"
 _SHEET_MIME = "application/vnd.google-apps.spreadsheet"
+ROW = "_row"  # where a row read from a tab keeps its number
 
 
 def _col(index: int) -> str:
@@ -57,14 +58,14 @@ class DriveClient(Google):
         return cls(folder, Path(path))
 
     def add_file(self, name: str, text: str) -> str:
-        """A new plain-text file in the folder; its link. Never replaces one. The name goes into the
-        log; the link holds a file id, so it must not."""
+        """A new plain-text file in the folder; its link, which holds a file id and must not be
+        logged. Never replaces one."""
         mark = f"algua-{uuid4().hex}"  # nothing in ``text`` can end its part
         about = json.dumps({"name": name, "mimeType": "text/plain", "parents": [self._folder]})
         body = (f"--{mark}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{about}\r\n"
                 f"--{mark}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n{text}\r\n--{mark}--")
         got = self._call("POST", f"{_UPLOAD}?uploadType=multipart&fields=webViewLink",
-                         op="add_file", file=name, idempotent=False,
+                         op="add_file", idempotent=False,
                          raw_body=(f"multipart/related; boundary={mark}", body.encode()))
         return part(got, "webViewLink")
 
@@ -115,13 +116,15 @@ class DriveClient(Google):
     def _names(sheet: str, tab: str, values: list[list[str]]) -> list[str]:
         """The columns' names; two alike would be read from one and written to the other."""
         names = [h.strip() for h in values[0]] if values else []
-        if twice := {h for h in names if h and names.count(h) > 1}:
-            raise DriveError("drive_schema", f"{sheet}/{tab}: header twice: {', '.join(twice)}")
+        bad = [_col(i) for i, h in enumerate(names) if h == ROW or (h and names.count(h) > 1)]
+        if bad:  # where, not what: the owner's own words stay out of logs
+            raise DriveError("drive_schema", f"{sheet}/{tab}: one name twice, or {ROW}, in columns "
+                             f"{', '.join(bad)}")
         return names
 
     @staticmethod
     def _has(sheet: str, tab: str, header: Sequence[str], needed: Iterable[str]) -> None:
-        if missing := [h for h in needed if h not in header]:
+        if missing := [h for h in needed if not h or h not in header]:
             raise DriveError("drive_schema", f"{sheet}/{tab}: missing header {', '.join(missing)}")
 
     def _write_header(self, sheet: str, tab: str, header: list[str]) -> None:
@@ -138,7 +141,7 @@ class DriveClient(Google):
             if not any(c.strip() for c in raw):
                 continue
             row = {h: (raw[j] if j < len(raw) else "") for j, h in enumerate(header) if h}
-            row["_row"] = str(i)
+            row[ROW] = str(i)
             rows.append(row)
         return rows
 
