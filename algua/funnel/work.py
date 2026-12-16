@@ -199,7 +199,7 @@ class Work:
         idea |= {"step": "refine", "fixes": []}
         if not got["passed"]:
             failed = [k.replace("_", " ") for k, ok in got.get("checks", {}).items() if not ok]
-            self.stop(idea, f"first test: {', '.join(failed) or got.get('error', 'error')}")
+            self.stop(idea, f"first test: failed {', '.join(failed) or got.get('error', 'error')}")
 
     # --- steps 5 and 6 ------------------------------------------------------------------------
     def refine(self, idea: dict[str, Any]) -> None:
@@ -229,7 +229,7 @@ class Work:
         if got["passed"]:
             idea["step"] = "review"  # a person or another model reads the code before the exam
         else:
-            self.stop(idea, "screen: " + ", ".join(idea["screen"]["failed"]).replace("_", " "))
+            self.stop(idea, "screen: failed " + ", ".join(idea["screen"]["failed"]).replace("_", " "))
 
     def lesson(self, idea: dict[str, Any]) -> None:
         early = {k: idea[k] for k in ("first_test", "fixes") if k in idea}

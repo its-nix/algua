@@ -113,7 +113,7 @@ def test_a_batch_runs_to_the_number_of_cards_and_fills_the_sheet(desk, tmp_path)
     assert [r["pitch"] for r in book.rows] == ["idea 1", "idea 4", "idea 8"] * 2
     row = book.rows[0]
     assert row["id"] == "f0001" and row["step"] == "finished" and row["markets"] == "GC"
-    assert row["result"].startswith("screen: t at bar [2010-2018: t 1.5 before costs, 0.9 after")
+    assert row["result"].startswith("screen: failed t at bar [2010-2018: t 1.5 before costs, 0.9 after")
     assert row["lesson"] == "Gaps in gold keep going." and row["frozen copy"] == "link-1"
     assert "Signal: a gap" in book.files[0][1] and "PARAMS = {}" in book.files[0][1]
     second = [q for k, q in model.asked if k == "pitch"][1]

@@ -5,8 +5,8 @@ $card
 
 $desk
 
-The file must always trade the idea: never raise, and never return nothing because a detail cannot be
-had. Where the card asks for something an idea cannot know or the desk does by itself, code the nearest thing
+The file must trade the idea: never raise. On a day without enough history, return no trade; invent no
+stand-in for missing data. Where the card asks for something an idea cannot know or the desk does by itself, code the nearest thing
 that keeps the cause, and say so in one comment that starts with `# DIFFERS:`.
 
 **The file** holds, in this order:
