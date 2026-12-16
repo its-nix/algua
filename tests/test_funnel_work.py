@@ -6,6 +6,7 @@ import re
 import subprocess
 from dataclasses import replace
 from datetime import date
+from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
@@ -493,7 +494,9 @@ def test_the_jail_shows_only_what_a_command_needs(tmp_path, monkeypatch):
         wanted = {*jail.SYSTEM, str(jail.ROOT / "algua"), str(box.algua.parents[1])}
         wanted |= {args[1]} if args[0] != "screen" else set()
         wanted |= {str(data / "panel"), str(data / "ledger")} if args[0] != "check" else set()
-        assert wanted <= shown and len(shown - wanted) <= 1  # uv's own python, if it has one
+        assert wanted <= shown
+        for extra in shown - wanted:  # uv's own python, under its short name and its real one
+            assert (Path(extra) / "bin" / "python3").exists() and "cpython-3" in Path(extra).name
         assert "--unshare-net" in got and "--clearenv" in got and "secret-path" not in got
         assert got.count("--bind") == (args[0] != "check")  # only the ledger is writable
 
@@ -508,6 +511,18 @@ except OSError:
 raise ValueError(f"net {net}, env {sorted(os.environ)}, root {sorted(os.listdir('/'))}, "
                  f"home {os.path.exists(HOME)}, package {os.access(PACKAGE, os.W_OK)}")
 """
+
+
+def test_the_jail_finds_a_python_behind_uvs_short_name(tmp_path):
+    real = tmp_path / "cpython-3.12.16" / "bin"
+    real.mkdir(parents=True)
+    (real / "python3.12").write_text("")
+    (tmp_path / "cpython-3.12").symlink_to(real.parent)
+    env = tmp_path / ".venv" / "bin"
+    env.mkdir(parents=True)
+    (env / "python").symlink_to(tmp_path / "cpython-3.12" / "bin" / "python3.12")
+    found = jail._pythons(env / "python")
+    assert {str(tmp_path / "cpython-3.12"), str(real.parent.resolve())} <= set(found)
 
 
 def _bwrap_works():

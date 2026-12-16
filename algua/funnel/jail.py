@@ -45,6 +45,17 @@ def _known(x: Any) -> Any:
     return round(x, 3) if isinstance(x, float) else x if isinstance(x, int) or x in WORDS else None
 
 
+def _pythons(link: Path) -> list[str]:
+    """The folders of the environment's Python when uv brought its own: the one its link names,
+    which may be uv's short name for it, and the real one."""
+    homes = [Path(sys.base_prefix).resolve()]
+    while link.is_symlink():
+        link = Path(os.path.normpath(link.parent / os.readlink(link)))
+        homes.append(link.parents[1])
+    homes.append(link.resolve().parents[1])
+    return list(dict.fromkeys(str(h) for h in homes if not h.is_relative_to("/usr")))
+
+
 @dataclass(frozen=True)
 class JailedFunnel:
     panel: Path
@@ -55,9 +66,8 @@ class JailedFunnel:
         bwrap = shutil.which("bwrap")
         if bwrap is None:
             raise RuntimeError("the jail needs bwrap: run this on the server")
-        python = Path(sys.base_prefix).resolve()  # outside /usr when uv brought its own
-        seen = [*SYSTEM, *([str(python)] if not python.is_relative_to("/usr") else []),
-                str(ROOT / "algua"), str(self.algua.parents[1])]
+        seen = [*SYSTEM, *_pythons(self.algua.with_name("python")), str(ROOT / "algua"),
+                str(self.algua.parents[1])]
         if args[0] in ("check", "test"):
             seen.append(args[1])  # the idea's file
         if args[0] != "check":
