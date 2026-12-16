@@ -55,6 +55,53 @@ def build_panel(
     emit(ok(about))
 
 
+@funnel_app.command("work")
+@json_errors
+def work(cards: int = typer.Option(..., help="Stop when this many ideas in all have a card.")
+         ) -> None:
+    """Steps 1 to 6 for a batch of ideas, with the Ideas sheet (server only).
+
+    Needs ALGUA_FUNNEL_WRITER and ALGUA_FUNNEL_CRITIC (models, first that answers) and the Drive
+    settings. ``tried.txt`` in the work folder may hold names of older ideas, one per line.
+    """
+    from algua.funnel.ask import asker
+    from algua.funnel.drive import DriveClient
+    from algua.funnel.facts import facts
+    from algua.funnel.jail import JailedFunnel, models
+    from algua.funnel.ledger import ledger_path
+    from algua.funnel.panel import Panel
+    from algua.funnel.score import Scorer
+    from algua.funnel.sheet import Sheet
+    from algua.funnel.work import Work
+
+    writer, critic = models("ALGUA_FUNNEL_WRITER"), models("ALGUA_FUNNEL_CRITIC")
+    if set(writer) & set(critic):
+        raise ValueError("the writer and the critic must be different models")
+    home = Path(os.environ.get("ALGUA_FUNNEL_WORK")
+                or Path.home() / "algua-data" / "funnel" / "work")
+    home.mkdir(parents=True, exist_ok=True)
+    known, tried = home / "facts.json", home / "tried.txt"
+    if not known.exists():
+        known.write_text(json.dumps(facts(Scorer(Panel.load(_panel())))))
+    got = Work(home, asker(writer, home / "logs"), asker(critic, home / "logs"),
+               JailedFunnel(_panel(), ledger_path(), home), Sheet(DriveClient.from_env()),
+               json.loads(known.read_text()), tried.read_text().split() if tried.exists() else (),
+               lambda line: typer.echo(line, err=True)).run(cards)
+    emit(ok(got))
+
+
+@funnel_app.command("check")
+@json_errors
+def check(file: Path) -> None:
+    """Run an idea file on invented prices: no data, no trial, nothing frozen."""
+    from algua.funnel.flow import check as on_invented
+
+    got = on_invented(file.stem, file.read_text())
+    emit(got)
+    if not got["ok"]:
+        raise typer.Exit(code=1)
+
+
 @funnel_app.command("test")
 @json_errors
 def first_test(file: Path = typer.Argument(..., help="The idea; its file name is its name.")

@@ -55,8 +55,7 @@ def test_an_idea_goes_through_every_step_once(run, scorer, tmp_path):
     run.screen("gold_gap")
     with pytest.raises(ValueError, match="already screened"):
         run.fix("gold_gap", "only_calm")
-    with pytest.raises(ValueError, match="already screened"):
-        run.screen("gold_gap")
+    assert run.screen("gold_gap") == {"passed": True, "t": 3.0, "checks": {"t_at_bar": True}}
 
     sent = run.submit("gold_gap", tmp_path / "inbox")
     doc = json.loads((tmp_path / "inbox" / f"{sent['ticket']}.json").read_text())
@@ -76,8 +75,7 @@ def test_every_setting_counts_and_nothing_is_rewritten(run, tmp_path):
     run.screen("gold_gap")
     assert count(run.ledger.path) == 2 + 4  # base, one fix, two nearby values of two parameters
     assert flow.report(run.ledger)["passed_screen"] == 1
-    with pytest.raises(ValueError, match="already tested"):
-        run.test("gold_gap", IDEA)
+    assert run.test("gold_gap", IDEA) == {"passed": True} and count(run.ledger.path) == 6
     with pytest.raises(ValueError, match="needs a new name"):
         run.test("gold_gap", IDEA + "# changed")
     with pytest.raises(ValueError, match="needs a new name"):
@@ -130,6 +128,15 @@ def test_a_malformed_idea_is_refused_before_it_is_frozen(run, old, new):
     with pytest.raises(ValueError):
         run.test("gold_gap", IDEA.replace(old, new))
     assert flow.report(run.ledger)["ideas"] == 0
+
+
+def test_check_runs_the_code_on_invented_prices():
+    got = flow.check("gold_gap", IDEA)
+    assert got["ok"] and got["signals"] > 500 and got["markets"] == ["GC", "HG"]
+    peeks = IDEA.replace('p["gap"] < 100', "day.bars[m][i + 5, 3] > day.bars[m][i, 3]")
+    for bad in (peeks, "import sys; sys.exit()", "def rule(:", "PARAMS = {}"):
+        got = flow.check("gold_gap", bad)
+        assert not got["ok"] and got["error"]
 
 
 def test_commands(scorer, tmp_path, monkeypatch):

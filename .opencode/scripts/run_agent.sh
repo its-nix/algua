@@ -4,7 +4,7 @@
 # this and nothing else; runtime invocation stays here and model defaults live in opencode.json.
 #
 # Usage:
-#   run_agent.sh --mode futures --workdir DIR --prompt-file FILE
+#   run_agent.sh --mode futures|funnel --workdir DIR --prompt-file FILE
 #                [--model PROVIDER/MODEL] [--variant high|max|minimal] [--timeout DUR]
 #                [--log FILE] [--dry-run]
 #
@@ -56,9 +56,9 @@ while [ $# -gt 0 ]; do
 done
 
 case "$MODE" in
-  futures) ;;
+  futures|funnel) ;;
   "") die "--mode is required" ;;
-  *)  die "unknown --mode: $MODE (expected futures)" ;;
+  *)  die "unknown --mode: $MODE (expected futures or funnel)" ;;
 esac
 [ -n "$WORKDIR" ] || die "--workdir is required"
 [ -d "$WORKDIR" ] || die "--workdir does not exist: $WORKDIR"
@@ -159,7 +159,7 @@ LOGS=("$LOGFILE")
 # the moment one appears rather than letting it burn the whole --timeout doing nothing. They cover
 # the providers a loop may fall back to (OpenAI, OpenCode, xAI, Google): usage limits, exhausted
 # credits and bad auth. A plain 429 is retried by opencode and is deliberately not listed.
-FATAL_RE='Monthly usage limit reached|usage limit|quota exceeded|Token refresh failed|AI_RetryError|insufficient_quota|401 Unauthorized|is not supported when using Codex with a ChatGPT account|RESOURCE_EXHAUSTED|402 Payment Required|[Ii]nsufficient (credits|balance)'
+FATAL_RE='Monthly usage limit reached|usage limit|quota exceeded|Token refresh failed|AI_RetryError|insufficient_quota|401 Unauthorized|is not supported when using Codex with a ChatGPT account|RESOURCE_EXHAUSTED|402 Payment Required|[Ii]nsufficient (credits|balance)|spending-limit|run out of credits'
 
 # A provider REJECTION the runtime reports without failing. On 2026-10-16 the subscription stopped
 # serving one loop's model: opencode logged a primary-agent `stream error ... AI_APICallError: Bad

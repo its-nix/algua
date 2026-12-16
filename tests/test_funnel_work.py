@@ -1,0 +1,261 @@
+"""Steps 1 to 6 with scripted models, an in-memory sheet and a pretend funnel."""
+
+import json
+import re
+
+import pytest
+
+from algua.funnel import ask, jail, sheet, work
+
+CARD = {"name": "gold_gap", "markets": ["GC"], "who_pays": "hedgers", "signal": "a gap",
+        "entry": "08:00, against it", "exit": "stop, target, close", "stop_pct": 20,
+        "target_pct": 40, "expected_gain_pct": 5.0, "days_per_year": 60, "regime": None,
+        "why_it_lasts": "they must", "what_would_prove_it_wrong": "no reversal"}
+FACTS = {m: {"cost": 1.0} for m in work.TRADED}
+
+
+class Book:
+    """The sheet as the Drive client offers it, in memory."""
+
+    def __init__(self):
+        self.rows, self.files = [], []
+
+    def ensure_header(self, name, tab, header, required=()):
+        self.header = header
+
+    def read_tab(self, name, tab, required):
+        return [{**dict.fromkeys(self.header, ""), **r, "_row": str(i)}
+                for i, r in enumerate(self.rows, 2)]
+
+    def append_rows(self, name, tab, rows):
+        self.rows += [dict(r) for r in rows]
+
+    def update_cells(self, name, tab, row, values):
+        self.rows[row - 2] |= values
+
+    def add_file(self, name, text):
+        self.files.append((name, text))
+        return f"link-{len(self.files)}"
+
+
+STARTS = {"Pitch 20": "pitch", "Another model": "pick", "Make the": "card", "Try to": "attack",
+          "Write this": "code", "Does this": "faithful", "This trading": "fix",
+          "Write the one": "lesson"}
+
+
+class Model:
+    """Answers by what the question is about; ``say`` overrides one kind for one test."""
+
+    def __init__(self, **say):
+        self.say, self.asked, self.cards = say, [], 0
+
+    def __call__(self, question):
+        kind = next(k for start, k in STARTS.items() if question.startswith(start))
+        self.asked.append((kind, question))
+        if kind in self.say:
+            got = self.say[kind]
+            got = got.pop(0) if isinstance(got, list) else got
+            if isinstance(got, Exception):
+                raise got
+            return got if isinstance(got, str) else json.dumps(got)
+        if kind == "card":
+            self.cards += 1
+            return json.dumps(CARD | {"name": f"gold_gap_{self.cards}"})
+        return {"pitch": json.dumps([{"pitch": f"idea {n}", "who_pays": "x"} for n in range(20)]),
+                "pick": "[2, 5, 9]", "attack": '{"defect": null, "proof": ""}',
+                "code": "```python\nPARAMS = {}\n```", "lesson": "Gaps  in gold\nkeep going.",
+                "faithful": '{"faithful": true, "difference": ""}',
+                "fix": '{"fix": null, "reason": ""}'}[kind]
+
+
+class Pretend:
+    """The funnel's commands, with the answers a test wants."""
+
+    def __init__(self, **say):
+        self.say, self.calls = say, []
+
+    def __getattr__(self, name):
+        def call(*args):
+            self.calls.append((name, *args))
+            if name in self.say:
+                got = self.say[name]
+                return got.pop(0) if isinstance(got, list) else got
+            return {"check": {"ok": True, "markets": ["GC"]},
+                    "test": {"passed": True, "gross_t": 1.5, "net_t": 0.9, "trades": 300},
+                    "losses": {"kept": [], "tries_left": 3, "menu": ["only_wild"], "trades": {}},
+                    "fix": {"kept": True, "early_t": 1.2, "helps_late": True},
+                    "screen": {"passed": False, "checks": {"t_at_bar": False}}}[name]
+        return call
+
+
+@pytest.fixture
+def desk(tmp_path):
+    def make(model=None, funnel=None, book=None, tried=()):
+        model, book = model or Model(), book or Book()
+        return work.Work(tmp_path, model, model, funnel or Pretend(), sheet.Sheet(book), FACTS,
+                         tried), model, book
+    return make
+
+
+def _one(desk, **kwargs):
+    """One owner idea all the way."""
+    book = kwargs.setdefault("book", Book())
+    book.rows.append({"pitch": "buy gold at eight"})
+    w, model, book = desk(**kwargs)
+    w.run(0)
+    return w.ideas()[0], model, book
+
+
+def test_a_batch_runs_to_the_number_of_cards_and_fills_the_sheet(desk, tmp_path):
+    w, model, book = desk()
+    got = w.run(4)
+    assert got == {"ideas": 6, "cards": 6, "ended_at": {"screen": 6}, "to_review": []}
+    assert [r["pitch"] for r in book.rows] == ["idea 1", "idea 4", "idea 8"] * 2
+    row = book.rows[0]
+    assert row["id"] == "f0001" and row["step"] == "finished" and row["markets"] == "GC"
+    assert row["result"].startswith("screen: t at bar [2010-2018: t 1.5 before costs, 0.9 after")
+    assert row["lesson"] == "Gaps in gold keep going." and row["frozen copy"] == "link-1"
+    assert "Signal: a gap" in book.files[0][1] and "PARAMS = {}" in book.files[0][1]
+    second = [q for k, q in model.asked if k == "pitch"][1]
+    assert "Gaps in gold keep going." in second and "- idea 4" in second
+    assert work.THEMES["failures"][:20] in second
+    assert w.run(4)["ideas"] == 6  # nothing left to do
+
+
+def test_an_owner_row_enters_at_the_case_and_is_taken_once(desk):
+    idea, _, book = _one(desk)
+    assert idea["from"] == "owner" and idea["id"] == "f0001" and len(book.rows) == 1
+    assert book.rows[0]["card"].startswith("gold_gap_1")
+
+
+def test_a_row_claimed_just_before_a_crash_is_not_lost(desk):
+    idea, _, _ = _one(desk, book=_book_with({"id": "f0007", "pitch": "an old claim"}))
+    assert idea["id"] == "f0007" and idea["step"] == "done"
+
+
+def _book_with(row):
+    book = Book()
+    book.rows.append(row)
+    return book
+
+
+@pytest.mark.parametrize("change, why", [
+    ({"expected_gain_pct": 2.9}, "3 times the cost in GC"), ({"days_per_year": 12}, "under 20")])
+def test_a_case_that_fails_arithmetic_is_never_coded(desk, change, why):
+    idea, model, _ = _one(desk, model=Model(card=CARD | change))
+    assert why in idea["stopped"] and idea["step"] == "done"
+    assert "code" not in {k for k, _ in model.asked}
+
+
+def test_only_a_proven_defect_stops_an_idea(desk):
+    unlikely = {"defect": "unlikely", "proof": "I doubt it"}
+    idea, model, _ = _one(desk, model=Model(attack=[unlikely, {"defect": None, "proof": ""}]))
+    assert idea["stopped"].startswith("screen")  # sent back once, then accepted
+    assert "was refused" in [q for k, q in model.asked if k == "attack"][1]
+
+
+def test_a_repeat_must_name_a_real_idea(desk):
+    claim = {"defect": "repeat", "repeats": "made_up", "proof": "same"}
+    idea, _, _ = _one(desk, tried=["orb"], model=Model(attack=[claim, claim | {"repeats": "orb"}]))
+    assert idea["stopped"] == "attack: repeat. same"
+
+
+def test_code_is_repaired_with_the_reason_then_given_up(desk):
+    bad = {"ok": False, "error": "LookAhead: peeks"}
+    good = {"ok": True, "markets": ["GC"]}
+    idea, model, _ = _one(desk, funnel=Pretend(check=[bad, good]))
+    assert idea["stopped"].startswith("screen")
+    assert "LookAhead: peeks" in [q for k, q in model.asked if k == "code"][1]
+
+
+def test_code_that_never_works_stops_before_any_test(desk):
+    funnel = Pretend(check={"ok": True, "markets": ["CL"]})
+    idea, _, book = _one(desk, funnel=funnel)
+    assert idea["stopped"] == "code: MARKETS differ from the card's"
+    assert "test" not in {c[0] for c in funnel.calls} and not book.files
+
+
+def test_fixes_go_on_until_none_is_chosen(desk):
+    pick = {"fix": "only_wild", "reason": "forced sellers appear in wild markets"}
+    idea, _, book = _one(desk, model=Model(fix=[pick, {"fix": None, "reason": ""}]))
+    assert [f["fix"] for f in idea["fixes"]] == ["only_wild"]
+    assert "[fixes kept: only_wild]" in book.rows[0]["result"]
+
+
+def test_a_pass_waits_for_review(desk):
+    idea, _, book = _one(desk, funnel=Pretend(screen={"passed": True, "checks": {}}))
+    assert idea["step"] == "review" and "waiting for review" in book.rows[0]["result"]
+
+
+def test_a_useless_answer_ends_the_idea_and_a_dead_model_only_pauses_the_run(desk):
+    idea, _, _ = _one(desk, model=Model(attack="no json"))
+    assert idea["stopped"] == "attack: the model gave no usable answer"
+
+
+def test_a_run_goes_on_where_it_stopped(desk, tmp_path):
+    book = Book()
+    book.rows.append({"pitch": "buy gold at eight"})
+    w, _, _ = desk(model=Model(attack=ask.NoModel("down")), book=book)
+    with pytest.raises(ask.NoModel):
+        w.run(0)
+    assert w.ideas()[0]["step"] == "attack"
+    again, model, _ = desk(book=book)
+    again.run(0)
+    assert again.ideas()[0]["step"] == "done" and "card" not in {k for k, _ in model.asked}
+
+
+# --- one question -------------------------------------------------------------------------------
+def _seam(tmp_path, body):
+    path = tmp_path / "seam.sh"
+    path.write_text("#!/usr/bin/env bash\n" + body)
+    path.chmod(0o755)
+    return path
+
+
+def test_the_next_model_answers_when_one_is_down(tmp_path):
+    seam = _seam(tmp_path, '[[ "$*" == *first* ]] && exit 3\n'
+                 'printf "<<<ANSWER\\nyour answer\\nANSWER>>>\\n<<<ANSWER\\nyes\\nANSWER>>>\\n"')
+    assert ask.asker(["x/first", "x/second"], tmp_path / "logs", seam)("?") == "yes"
+    with pytest.raises(ask.NoModel):
+        ask.asker(["x/first"], tmp_path / "logs", seam)("?")
+
+
+def test_an_answer_without_marks_is_refused(tmp_path):
+    with pytest.raises(ask.BadAnswer):
+        ask.asker(["x/m"], tmp_path / "logs", _seam(tmp_path, "echo yes"))("?")
+
+
+def test_every_prompt_takes_its_values():
+    for path in work.PROMPTS.glob("*.md"):
+        names = set(re.findall(r"\$(\w+)", path.read_text()))
+        assert "$" not in work.prompt(path.stem, **dict.fromkeys(names, "x"))
+
+
+# --- the jail -----------------------------------------------------------------------------------
+def test_the_jail_hides_data_and_sign_ins_and_cuts_the_network(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("ALGUA_DRIVE_CREDENTIALS", "secret-path")
+    monkeypatch.setattr(jail.shutil, "which", lambda name: "/usr/bin/bwrap")
+    for d in (".config", "algua-data"):
+        (tmp_path / d).mkdir()
+    data = tmp_path / "algua-data" / "funnel"
+    got = jail.JailedFunnel(data / "panel", data / "ledger" / "ledger.db", data / "work")
+    line = " ".join(got.command("test", "x.py"))
+    assert f"--tmpfs {tmp_path}/algua-data --ro-bind {data}/panel" in line
+    assert f"--tmpfs {tmp_path}/.config" in line and "--unshare-net" in line
+    assert line.count(" --bind ") == 1 and f"--bind {data}/ledger {data}/ledger" in line
+    assert "--clearenv" in line and "secret-path" not in line
+
+
+def test_the_jail_reads_the_commands_own_answer(tmp_path, monkeypatch):
+    def say(text, code=0):
+        monkeypatch.setattr(jail.JailedFunnel, "command", lambda self, *a: [
+            "/bin/sh", "-c", f"printf '%s' '{text}'; exit {code}"])
+        return jail.JailedFunnel(tmp_path, tmp_path / "l", tmp_path)
+
+    assert say('noise {"a": 1}\n{"ok": true, "passed": true}').test(tmp_path)["passed"]
+    assert say('{"ok": false, "error": "x"}', 1).check(tmp_path)["error"] == "x"
+    with pytest.raises(RuntimeError, match="no panel"):
+        say('{"ok": false, "error": "no panel"}', 1).screen("x")
+    with pytest.raises(RuntimeError, match="exit 137"):
+        say("", 137).losses("x")

@@ -29,7 +29,7 @@ create table if not exists attempts (
 
 def ledger_path() -> Path:
     return Path(os.environ.get("ALGUA_FUNNEL_LEDGER")
-                or Path.home() / "algua-data" / "funnel" / "ledger.db")
+                or Path.home() / "algua-data" / "funnel" / "ledger" / "ledger.db")
 
 
 @dataclass(frozen=True)

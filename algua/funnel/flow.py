@@ -9,17 +9,20 @@ the early years, and for the late years only whether a fix helped.
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 from algua.funnel import exam, steps
 from algua.funnel.fixes import FIRST, MENU, NAMES, refine
 from algua.funnel.ledger import Attempt, Ledger
+from algua.funnel.panel import synthetic
 from algua.funnel.score import IdeaFault, Rule, Score, Scorer
 from algua.markets.specs import TRADED
 
 VERSION = "funnel-1"  # engine, fixes and steps; a change that moves results needs a new one
 MAX_FIXES = 3
+INVENTED = 320  # sessions of invented prices for ``check``
 
 
 @dataclass(frozen=True)
@@ -87,11 +90,11 @@ class Flow:
         return self._idea(name), [a.fixes[-1] for a in tried if a.result["kept"]], tried
 
     def test(self, name: str, source: str) -> dict[str, Any]:
-        """Step 4. Freezes the code, whatever the outcome."""
+        """Step 4. Freezes the code, whatever the outcome. Asked again, it gives the same answer."""
         idea = Idea.load(name, source)
         self.ledger.freeze(name, source)
-        if self.ledger.attempts(name, ("test",)):
-            raise ValueError(f"{name}: already tested")
+        if done := self.ledger.attempts(name, ("test",)):
+            return done[0].result
         try:
             result = steps.first_test(self._score(idea, []))
         except IdeaFault as exc:
@@ -121,7 +124,10 @@ class Flow:
         return seen | {"tries_left": MAX_FIXES - len(tried) - 1}
 
     def screen(self, name: str) -> dict[str, Any]:
-        """Step 6, once: it ends refinement. Also keeps the evidence the exam will need."""
+        """Step 6, once: it ends refinement. Also keeps the evidence the exam will need. Asked
+        again, it gives the same answer."""
+        if done := self.ledger.attempts(name, ("screen",)):
+            return {k: v for k, v in done[0].result.items() if k != "research"}
         idea, kept, _ = self._refinable(name)
         regime = next((f[5:] for f in kept if f in ("only_calm", "only_wild")), idea.regime)
 
@@ -150,6 +156,18 @@ class Flow:
         return exam.submit(inbox, name, idea.refined_source(last.fixes), {
             "params": idea.params, "markets": list(idea.markets),
             "research": last.result["research"]})
+
+
+def check(name: str, source: str) -> dict[str, Any]:
+    """An idea's code on invented prices: does it run, trade, and keep from peeking? No trial."""
+    try:
+        idea = Idea.load(name, source)
+        got = Scorer(synthetic(INVENTED)).score(idea.rule, idea.params, idea.markets,
+                                                date.min, date.max)
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 - the writer gets the reason back
+        return {"ok": False, "error": f"{type(exc).__name__}: {exc}"[:600]}
+    return {"ok": True, "markets": list(idea.markets), "signals": len(got.fills),
+            "sessions": len(got.days)}
 
 
 def report(ledger: Ledger) -> dict[str, Any]:
