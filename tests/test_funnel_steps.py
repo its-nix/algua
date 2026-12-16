@@ -61,6 +61,13 @@ def test_calm_and_wild_days_split_the_trades(scorer):
     assert not calm.trades[both.wild].any() and not wild.trades[~both.wild].any()
 
 
+def test_a_trade_on_an_absent_market_is_dropped_not_an_error(scorer):
+    day = scorer.day(60, ("GC",))
+    for name in fixes.MENU:
+        rule = fixes.refine(lambda d, p: [Trade(900, 1, 30, 30, "HG")], [name])
+        assert name not in ("only_calm", "only_wild") or rule(day, {}) == []
+
+
 def test_wild_uses_earlier_sessions_only(scorer):
     day = scorer.day(60, ("GC",))
     before = day.history["GC"]

@@ -1,8 +1,8 @@
 # Fake ideas through the one funnel: result
 
 Rules: [preregistration](2026-12-16-funnel-fake-ideas-preregistration.md), committed before the run. Command:
-`algua funnel fakes`, code at `af86c97b`, research panel 2010-06 to 2023-11. Later changes to this code do not move the
-result: 271 of the ideas, 152 of which had passed a screen, were run again with the code that was merged, and every row
+`algua funnel fakes`, code at `af86c97b`, research panel 2010-06 to 2023-11. The code changed
+after that, so a sample was run again with the later code: 271 ideas, 152 of which had passed a screen. Every row
 came back identical.
 
 **Outcome: no fixes are allowed. The screen's bar stays at 2.70.** With even one fix, the 95% upper bound is over 2% in

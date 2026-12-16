@@ -29,7 +29,8 @@ def _hours(name: str, inside: bool, trade: Trade, day: Day) -> Trade | None:
 
 
 def _days(wild: bool, trade: Trade, day: Day) -> Trade | None:
-    return trade if day.wild[trade.market] == wild else None
+    # A market absent today has no entry; the scorer would not take its trade either.
+    return trade if day.wild.get(trade.market) == wild else None
 
 
 def _resize(field: str, up: int, down: int, trade: Trade, day: Day) -> Trade:
