@@ -85,12 +85,17 @@ mkdir -p "${XDG_DIR}/opencode"
 
 ENVV=(
   "XDG_CONFIG_HOME=${XDG_DIR}"
+  # OpenCode looks for agents from --dir upwards. The funnel works in an empty temporary folder,
+  # where it would not find ours and would fall back to its own agent, which has tools.
+  "OPENCODE_CONFIG_DIR=${REPO_ROOT}/.opencode"
   # Usage telemetry writes generated JSON under this source-pinned XDG tree; experiment
   # tracking is separate and remains enabled.
   "MLFLOW_DISABLE_TELEMETRY=true"
   "OPENCODE_DISABLE_EXTERNAL_SKILLS=1"
   "OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1"
 )
+# The funnel's questions need no tool. This also holds for the fallback agent (see LOST_RE).
+[ "$MODE" = "funnel" ] && ENVV+=('OPENCODE_PERMISSION={"*":"deny"}')
 CMD=(opencode run --pure --agent "$MODE" --dir "$WORKDIR")
 [ -n "$MODEL" ]   && CMD+=(-m "$MODEL")
 [ -n "$VARIANT" ] && CMD+=(--variant "$VARIANT")
@@ -169,6 +174,9 @@ FATAL_RE='Monthly usage limit reached|usage limit|quota exceeded|Token refresh f
 # recovers cannot flip a good run.
 REJECT_RE='level=ERROR .*message="stream error" .*small=false .*AI_APICallError: (Bad Request|Unauthorized|Forbidden|Not Found)'
 
+# OpenCode replaces an agent it cannot find by its default one and carries on.
+LOST_RE='agent "[^"]*" not found'
+
 "${FULL[@]}" >"$LOGFILE" 2>&1 &
 AGENT_PID=$!
 
@@ -197,6 +205,10 @@ fi
 if [ "$rc" -eq 0 ] && grep -qE "$REJECT_RE" "${LOGS[@]}" 2>/dev/null; then
   echo "run_agent.sh: the provider rejected the primary agent's request but the runtime exited 0; reporting failure" >>"$LOGFILE"
   rc=3
+fi
+if grep -qE "$LOST_RE" "$LOGFILE" 2>/dev/null; then
+  echo "run_agent.sh: another agent answered instead of ${MODE}; refusing the run" >>"$LOGFILE"
+  rc=2
 fi
 cat "$LOGFILE"
 exit "$rc"
