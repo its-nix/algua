@@ -19,7 +19,8 @@ from algua.funnel.score import IdeaFault, Rule, Score, Scorer
 from algua.markets.specs import TRADED
 
 VERSION = "funnel-1"  # engine, fixes and steps; a change that moves results needs a new one
-MAX_FIXES = 3
+MAX_FIXES = 0  # set by the fake-idea run: with even one, over 2% of worthless ideas can pass
+LUCK = 0.004  # share of worthless ideas that pass the screen, in the worst cell of that run
 
 
 @dataclass(frozen=True)
@@ -103,7 +104,7 @@ class Flow:
         """Step 5's report on the early years, with the kept fixes on, and the fixes left to try."""
         idea, kept, tried = self._refinable(name)
         menu = [f for f in (NAMES if idea.signal else (*MENU, FIRST))
-                if f not in {a.fixes[-1] for a in tried}]
+                if len(tried) < MAX_FIXES and f not in {a.fixes[-1] for a in tried}]
         return {"kept": kept, "tries_left": MAX_FIXES - len(tried), "menu": menu,
                 "trades": steps.losses(self._score(idea, kept), self.scorer)}
 
@@ -168,4 +169,5 @@ def report(ledger: Ledger) -> dict[str, Any]:
     return {"ideas": len(ideas), "passed_first_test": sum(bool(i["first_test"]) for i in
                                                           ideas.values()),
             "passed_screen": sum(bool(i["screen"]) for i in ideas.values()),
+            "passes_by_luck_if_all_worthless": round(LUCK * len(ideas), 2),
             "settings_scored": sum(a.step != "screen" for a in done), "by_idea": ideas}

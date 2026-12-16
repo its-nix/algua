@@ -83,7 +83,8 @@ Every attempt is counted.
 2. Worthless fake ideas (zero profit after costs) and scrambled links run through steps 4 to 7, with
    a refiner that always takes the best-looking fix. At most 2% may pass the screen. If more do, we
    allow fewer fixes, and only then raise the bar. It never goes below 2.70. This run also sets the
-   2019 to 2023 bar for links.
+   2019 to 2023 bar for links. **Result, 2026-12-16:** [no fixes](../../research/2026-12-16-funnel-fake-ideas-result.md);
+   step 5 waits for a change the owner approves.
 
 **First batch: 50 cards, then stop.** The question is whether their average result before costs on
 2019 to 2023, as first written, beats random ideas (zero). If not, we change the approach instead of

@@ -33,7 +33,8 @@ def scorer():
 
 @pytest.fixture
 def run(scorer, tmp_path, monkeypatch):
-    """A flow in which every decision is yes unless a test says otherwise."""
+    """A flow with three fixes, in which every decision is yes unless a test says otherwise."""
+    monkeypatch.setattr(flow, "MAX_FIXES", 3)
     monkeypatch.setattr(steps, "first_test", lambda s: {"passed": True})
     monkeypatch.setattr(steps, "judge_fix", lambda a, b: steps.FixResult(True, True, 1.0))
 
@@ -75,7 +76,8 @@ def test_every_setting_counts_and_nothing_is_rewritten(run, tmp_path):
     run.fix("gold_gap", "only_open")
     run.screen("gold_gap")
     assert count(run.ledger.path) == 2 + 4  # base, one fix, two nearby values of two parameters
-    assert flow.report(run.ledger)["passed_screen"] == 1
+    got = flow.report(run.ledger)
+    assert got["passed_screen"] == 1 and got["passes_by_luck_if_all_worthless"] == 0.0
     with pytest.raises(ValueError, match="already tested"):
         run.test("gold_gap", IDEA)
     with pytest.raises(ValueError, match="needs a new name"):
@@ -102,6 +104,16 @@ def test_three_tries_and_a_refused_one_counts(run, monkeypatch):
     with pytest.raises(ValueError, match="tries are used"):
         run.fix("gold_gap", "not_open")
     assert run.losses("gold_gap")["kept"] == []
+
+
+def test_no_fixes_are_allowed_now(run, monkeypatch):
+    monkeypatch.undo()
+    monkeypatch.setattr(steps, "first_test", lambda s: {"passed": True})
+    run.test("gold_gap", IDEA)
+    got = run.losses("gold_gap")
+    assert got["tries_left"] == 0 and got["menu"] == [] and got["trades"]
+    with pytest.raises(ValueError, match="tries are used"):
+        run.fix("gold_gap", "only_open")
 
 
 def test_steps_cannot_be_skipped(run, tmp_path, monkeypatch):
