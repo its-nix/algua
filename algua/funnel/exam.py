@@ -17,7 +17,7 @@ aggregate counts (``summary.json``). Research never learns the numbers.
 Only the idea's own faults (code that does not load, raises, looks ahead or runs past ``LIMIT``)
 use up its exam as an ``error``. A fault of the judge or its data records nothing, so the exam is
 still there afterwards. If the whole process is killed, for memory say, the submission it was on
-goes to the back of the queue (``started.txt``), so it cannot keep the others waiting.
+goes to the back of the queue (``started.txt``); after ``MAX_KILLS`` such ends it is an ``error``.
 
 The idea's code runs as the judge. Until it runs in a jail, the control against a leak is the code
 review before ``submit``.
@@ -47,6 +47,9 @@ from algua.scoring.exam import exam
 
 END = date(2026, 11, 26)  # first date after the owned sealed data
 FIRST = date(2023, 9, 1)  # the judge's panel starts here: over 250 sessions of history
+ENDS = {"HG": date(2026, 1, 1)}  # owned data that stops before END
+MAX_GAP = timedelta(days=10)  # longer without a session means missing files
+MAX_KILLS = 3
 MIN_DAYS = 30
 LIMIT = 600  # seconds for one idea; an ordinary one takes a few
 BUDGET = 2700  # start no idea later than this in one run: the service is stopped after 3600
@@ -140,20 +143,23 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
     faults = []
     if todo:
         panel = Panel.load(panel_path, END)
-        if not panel.days or panel.days[0] > FIRST + timedelta(days=30) or panel.through != END:
-            # Judging on part of the sealed years would spend the idea's one exam.
-            raise ValueError(f"the judge's panel must run from {FIRST} through {END}")
+        _check_coverage(panel)
         scorer = Scorer(panel)
         for doc in todo:
             if time.monotonic() - begun > BUDGET:
                 break  # the next run goes on from here
-            with started.open("a") as fh:
-                fh.write(doc["sha"] + "\n")
-            try:
-                got = _one(scorer, doc)
-            except Exception as exc:  # noqa: BLE001 - the judge's fault: reported below, no verdict
-                faults.append(type(exc).__name__)  # the message could hold sealed values
-                continue
+            if tries.count(doc["sha"]) >= MAX_KILLS:
+                got = {"verdict": "error", "error": f"ended the judge {MAX_KILLS} times"}
+            else:
+                _write(started, "\n".join([*tries, doc["sha"]]), 0o600)
+                got = {}
+                try:
+                    got = _one(scorer, doc)
+                except Exception as exc:  # noqa: BLE001 - the judge's fault, reported below
+                    faults.append(type(exc).__name__)  # the message could hold sealed values
+                _write(started, "\n".join(tries), 0o600)  # not a kill, whatever it was
+                if not got:
+                    continue
             row = {"id": doc["id"], "sha": doc["sha"], "judge": JUDGE_VERSION,
                    "judged_at": datetime.now(UTC).isoformat(timespec="seconds"), **got}
             _append(record, json.dumps(row) + "\n")
@@ -161,6 +167,19 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
     if faults:
         raise RuntimeError(f"{len(faults)} submissions not judged, judge fault: {sorted(faults)}")
     return summary
+
+
+def _check_coverage(panel: Panel) -> None:
+    """Refuse a panel with any part of the years missing: it would spend the ideas' one exam."""
+    if panel.through != END:
+        raise ValueError(f"the judge's panel must run from {FIRST} through {END}")
+    for market, contract in panel.contract.items():
+        end = min(ENDS.get(market, END), END)
+        here = [d for d, c in zip(panel.days, contract, strict=True) if c > 0 and d < end]
+        marks = [FIRST, *here, end]
+        for a, b in zip(marks, marks[1:], strict=False):
+            if b - a > MAX_GAP:
+                raise ValueError(f"the judge's panel has no {market} between {a} and {b}")
 
 
 def _mailbox(inbox: Path) -> tuple[list[dict[str, Any]], int]:
@@ -172,7 +191,8 @@ def _mailbox(inbox: Path) -> tuple[list[dict[str, Any]], int]:
             doc = json.loads(path.read_text())
             if doc.get("judge") != JUDGE_VERSION:
                 continue
-            if not all(isinstance(doc.get(k), str) for k in ("id", "sha", "source", "submitted_at")):
+            texts = [doc.get(k) for k in ("id", "sha", "source", "submitted_at")]
+            if not all(isinstance(x, str) for x in texts):
                 raise ValueError("incomplete submission")
             if doc["sha"] != hashlib.sha256(doc["source"].encode()).hexdigest():
                 raise ValueError("altered submission")

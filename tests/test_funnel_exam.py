@@ -25,8 +25,9 @@ EVIDENCE = {"params": {"stop": 30}, "markets": ["GC", "HG"], "research": [3000, 
 @pytest.fixture
 def sealed(monkeypatch):
     """An invented panel from September 2023 on: about 320 sessions before the sealed start."""
-    got = replace(panel.synthetic(360, exam.FIRST), through=exam.END)
+    got = panel.synthetic(360, exam.FIRST)
     assert got.days[-1] > exam.SEALED
+    monkeypatch.setattr(exam, "END", got.through)
     monkeypatch.setattr(exam.Panel, "load", classmethod(lambda cls, path, end: got))
     return got
 
@@ -81,10 +82,36 @@ def test_an_idea_that_kills_the_judge_goes_to_the_back_of_the_queue(tmp_path, se
         raise KeyboardInterrupt  # stands in for a kill: nothing after it runs
 
     monkeypatch.setattr(exam, "_one", killed)
-    for _ in range(4):
+    for _ in range(3 * exam.MAX_KILLS):
         with pytest.raises(KeyboardInterrupt):
             _judge(tmp_path)
     assert set(seen[:3]) == {"one", "two", "three"} and seen[3] == seen[0]
+    got = _judge(tmp_path)  # enough: now it is the idea's own fault
+    assert got["error"] == got["judged"] == 3 and len(seen) == 3 * exam.MAX_KILLS
+
+
+def test_judge_faults_never_add_up_to_a_verdict(tmp_path, sealed, monkeypatch):
+    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
+    with monkeypatch.context() as patch:
+        patch.setattr(exam, "_one", lambda scorer, doc: 1 / 0)
+        for _ in range(exam.MAX_KILLS + 1):
+            with pytest.raises(RuntimeError, match="judge fault"):
+                _judge(tmp_path)
+    got = _judge(tmp_path)
+    assert got["judged"] == 1 and got["error"] == 0
+
+
+@pytest.mark.parametrize("market", ["SP", "CL"])
+@pytest.mark.parametrize("gone", [slice(0, 9), slice(200, 209), slice(-9, None)])
+def test_a_hole_in_the_sealed_data_spends_no_exam(tmp_path, sealed, monkeypatch, market, gone):
+    contract = sealed.contract[market].copy()
+    contract[gone] = 0
+    holed = replace(sealed, contract=sealed.contract | {market: contract})
+    monkeypatch.setattr(exam.Panel, "load", classmethod(lambda cls, path, end: holed))
+    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
+    with pytest.raises(ValueError, match=f"no {market} between"):
+        _judge(tmp_path)
+    assert (tmp_path / "state" / "verdicts.jsonl").read_text() == ""
 
 
 def test_the_judge_itself_gives_one_exam_per_code_and_per_name(tmp_path, sealed):
@@ -201,6 +228,7 @@ def test_copper_ending_early_leaves_the_group_running(tmp_path, sealed, monkeypa
     seen = []
     real = exam.verdict
     monkeypatch.setattr(exam, "verdict", lambda r, x, n: seen.append((x, n)) or real(r, x, n))
+    monkeypatch.setattr(exam, "ENDS", {"HG": exam.SEALED})
     exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
     assert _judge(tmp_path)["error"] == 0
     assert seen[0][1] > 0 and np.abs(seen[0][0]).sum() > 0
