@@ -50,7 +50,7 @@ def asker(models: Sequence[str], logs: Path, seam: Path = SEAM) -> Ask:
                 codes[model] = done.returncode
                 continue
             found = ANSWER.findall(done.stdout)
-            if found:
+            if found and found[-1].strip() != BLANK:
                 return found[-1].strip()
             raise BadAnswer(f"{model}: no answer between the marks")
         why = ", ".join(f"{model}: exit {code}" for model, code in codes.items())
@@ -61,13 +61,14 @@ def asker(models: Sequence[str], logs: Path, seam: Path = SEAM) -> Ask:
     return ask
 
 
-HOW = """
+BLANK = "your answer"  # our own example, if a model repeats it
+HOW = f"""
 
 ---
 Give your final answer exactly once, between these two marks, each on its own line:
 
 <<<ANSWER
-your answer
+{BLANK}
 ANSWER>>>
 """
 

@@ -113,6 +113,8 @@ class Flow:
         ``link``: the idea came from the link search, which saw these same years."""
         try:
             idea = Idea.load(name, source)
+        except MemoryError:  # the machine's fault
+            raise
         except (Exception, SystemExit) as exc:
             raise Refused(f"{name}: {exc}") from exc
         self.ledger.freeze(name, source)

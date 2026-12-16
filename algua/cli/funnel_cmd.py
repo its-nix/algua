@@ -97,6 +97,7 @@ def work(cards: int = typer.Option(..., help="Stop when this many ideas in all h
     from algua.funnel.themes import Themes
     from algua.funnel.work import Work
     from algua.primitives.atomic_io import write_text_atomic
+    from algua.primitives.flock import file_lock
 
     writer, critic = models("ALGUA_FUNNEL_WRITER"), models("ALGUA_FUNNEL_CRITIC")
     if set(writer) & set(critic):
@@ -114,7 +115,8 @@ def work(cards: int = typer.Option(..., help="Stop when this many ideas in all h
                Themes(_found_links(home), lambda: _next_reading(home)),
                lambda line: typer.echo(line, err=True))
     try:
-        emit(ok(batch.run(cards)))
+        with file_lock(home / "lock", blocking=False):  # the timer's run and one by hand
+            emit(ok(batch.run(cards)))
     except NoModel as exc:  # a usage limit: the next run goes on from here
         emit(ok({"waiting": str(exc)}))
 

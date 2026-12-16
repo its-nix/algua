@@ -2,6 +2,7 @@
 
 import json
 import re
+import subprocess
 from dataclasses import replace
 from datetime import date
 
@@ -14,12 +15,14 @@ from algua.funnel import ask, drive, facts, jail, panel, sheet, steps, themes, w
 from algua.funnel.drive import DriveError
 from algua.funnel.ledger import Refused
 from algua.funnel.score import Scorer
+from algua.markets.specs import TRADED
+from algua.primitives.flock import file_lock
 
 CARD = {"name": "gold_gap", "markets": ["GC"], "who_pays": "hedgers", "signal": "a gap",
         "entry": "08:00, against it", "exit": "stop, target, close", "stop_pct": 20,
         "target_pct": 40, "expected_gain_pct": 5.0, "days_per_year": 60, "regime": None,
         "why_it_lasts": "they must", "what_would_prove_it_wrong": "no reversal"}
-FACTS = {m: {"cost": 1.0} for m in work.TRADED}
+FACTS = {m: {"cost": 1.0} for m in TRADED}
 
 
 class Book:
@@ -248,6 +251,20 @@ def test_a_theme_without_usable_pitches_is_left_for_this_run(desk):
         w.run(6)
 
 
+def test_pitches_that_are_never_usable_stop_the_batch_across_runs(desk):
+    good = [{"pitch": f"idea {n}", "who_pays": "x"} for n in range(20)]
+    with pytest.raises(ask.BadAnswer, match="no theme"):
+        desk(model=Model(pitch="no"))[0].run(3)  # three themes
+    desk(model=Model(pitch=["no", "no", "no", good]))[0].run(3)  # a usable batch starts again
+    for why in ("no theme", "pitches in a row"):  # three themes, then the last three
+        with pytest.raises((ask.BadAnswer, RuntimeError), match=why):
+            desk(model=Model(pitch="no"))[0].run(6)
+    w, model, _ = desk(model=Model(pitch="no"))
+    with pytest.raises(RuntimeError, match="pitches in a row"):
+        w.run(6)
+    assert not model.asked
+
+
 def test_an_idea_that_crashes_the_machine_is_put_aside(desk):
     class Broken(Pretend):
         def test(self, file, link):
@@ -300,6 +317,29 @@ def test_google_refusing_one_idea_counts_and_google_away_does_not(desk):
             w.run(0)
     w.run(0)
     assert w.ideas()[0]["stopped"] == "machine: crashed 3 times at test"
+
+
+def test_a_row_google_refuses_stops_nothing(desk):
+    class Strict(Book):
+        def update_cells(self, name, tab, row, values):
+            if row == 2 and "step" in values:
+                raise DriveError("drive_http")
+            super().update_cells(name, tab, row, values)
+
+    book = Strict()
+    book.rows += [{"pitch": "buy gold at eight"}, {"pitch": "sell gold at nine"}]
+    w, _, _ = desk(book=book)
+    w.run(0)
+    assert {i["step"] for i in w.ideas()} == {"done"}
+    assert "step" not in book.rows[0] and book.rows[1]["step"] == "finished"
+
+
+def test_two_rows_with_one_id_are_two_ideas(desk):
+    book = Book()
+    book.rows += [{"id": "f0007", "pitch": "one"}, {"id": "f0007", "pitch": "two"}]
+    w, _, _ = desk(book=book)
+    w.take_in()
+    assert [(i["id"], i["pitch"]) for i in w.ideas()] == [("f0007", "one"), ("f0008", "two")]
 
 
 def test_a_long_text_fits_its_cell(desk):
@@ -380,6 +420,8 @@ def test_a_broken_agent_script_fails_the_run_and_spares_the_idea(desk):
 def test_an_answer_without_marks_is_refused(tmp_path):
     with pytest.raises(ask.BadAnswer):
         ask.asker(["x/m"], tmp_path / "logs", _seam(tmp_path, "echo yes"))("?")
+    with pytest.raises(ask.BadAnswer):  # our own example, sent back
+        ask.asker(["x/m"], tmp_path / "logs", _seam(tmp_path, 'cat "$6"'))("?")
 
 
 def test_every_prompt_takes_its_values():
@@ -417,7 +459,13 @@ raise ValueError(f"net {net}, env {sorted(os.environ)}, root {sorted(os.listdir(
 """
 
 
-@pytest.mark.skipif(not jail.shutil.which("bwrap"), reason="needs bwrap (the server has it)")
+def _bwrap_works():
+    """Some hosts have a bwrap that their security settings do not let run."""
+    return bool(jail.shutil.which("bwrap")) and not subprocess.run(
+        ["bwrap", "--ro-bind", "/", "/", "--unshare-net", "true"], capture_output=True).returncode
+
+
+@pytest.mark.skipif(not _bwrap_works(), reason="needs a working bwrap (the server has one)")
 def test_code_in_the_real_jail_sees_nothing_of_the_host(tmp_path):
     (tmp_path / "secret").write_text("x")
     idea = tmp_path / "probe.py"
@@ -459,7 +507,7 @@ def test_writers_facts_stop_before_2019():
                   bars={k: v[:early] for k, v in whole.bars.items()},
                   contract={k: v[:early] for k, v in whole.contract.items()})
     got = facts.facts(Scorer(whole))
-    assert got == facts.facts(Scorer(cut)) and set(got) == set(work.TRADED)
+    assert got == facts.facts(Scorer(cut)) and set(got) == set(TRADED)
     gold = got["GC"]
     assert gold["cost"] > 0 and set(gold["range"]) == {"night", "open", "midday", "afternoon"}
 
@@ -489,6 +537,9 @@ def test_the_work_command_puts_the_parts_together(tmp_path, monkeypatch):
     model.say["card"] = ask.NoModel("x/one: exit 3")  # the next run goes on from here
     got = CliRunner().invoke(app, ["funnel", "work", "--cards", "2"])
     assert got.exit_code == 0 and "exit 3" in json.loads(got.stdout)["waiting"]
+    with file_lock(home / "lock"):
+        got = CliRunner().invoke(app, ["funnel", "work", "--cards", "2"])
+    assert got.exit_code == 1 and "another process" in json.loads(got.stdout)["error"]
     model.say["card"] = ask.NoAgent("exit 2")  # a person has to look
     assert CliRunner().invoke(app, ["funnel", "work", "--cards", "2"]).exit_code == 1
     monkeypatch.setenv("ALGUA_FUNNEL_CRITIC", "x/one")

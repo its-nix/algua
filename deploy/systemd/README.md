@@ -43,9 +43,14 @@ When it stands still, `journalctl -u algua-funnel` says why:
 
 - `{"waiting": ...}` with each model's exit code (3: at its limit; 124: too slow): it tries again by itself;
 - "the agent script fails": a failed unit that needs repair;
+- `drive_unavailable` or `drive_auth`: a failed unit too; the next run tries again, a refused sign-in needs repair;
 - three ideas that each crashed three times ("machine:" in the sheet), or six ideas in a row without a card: it
   refuses to go on until someone has looked. Deleting those files under `work/ideas` lets the sheet's rows bring
-  the ideas back.
+  the ideas back;
+- six batches of pitches in a row that could not be used: the same; delete `work/unusable_pitches` to go on;
+- "Google refused its row": only that row of the sheet is behind, the batch goes on.
+
+A run by hand and the timer's never overlap: the second one stops with "lock is held by another process".
 
 ## Blind holdout judge (futures)
 

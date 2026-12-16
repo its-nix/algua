@@ -12,21 +12,26 @@ import json
 import re
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
-from math import inf
 from pathlib import Path
 from typing import Any, Protocol
 
 from algua.funnel.ask import Ask, BadAnswer, NoAgent, NoModel, ask_json
+from algua.funnel.card import check_card, too_small
 from algua.funnel.drive import DriveError
 from algua.funnel.ledger import Refused
 from algua.funnel.pitches import pick
-from algua.funnel.progress import BROKEN, FAULTS, count_cards, refuse, summary
+from algua.funnel.progress import (
+    BROKEN,
+    FAULTS,
+    count_cards,
+    note_pitches,
+    refuse,
+    summary,
+)
 from algua.funnel.sheet import Sheet, card_text, sheet_row
 from algua.funnel.themes import Themes, prompt
-from algua.markets.specs import TRADED
 from algua.primitives.atomic_io import write_text_atomic
 
-COSTS, DAYS = 3.0, 20  # the case: gain against cost, and trading days a year
 CODE_TRIES = 3
 DEFECTS = ("peeks", "no_data", "repeat", "not_tradable", "contradiction")
 LESSONS = 60  # the latest lessons shown to writers
@@ -84,7 +89,7 @@ class Work:
         between, the row has an id we do not know, and is taken in under it."""
         for row in self.sheet.new_rows({i["id"] for i in self.ideas()}):
             id = row["id"].strip()
-            if not re.fullmatch(r"f\d{4}", id):
+            if not re.fullmatch(r"f\d{4}", id) or (self.home / "ideas" / f"{id}.json").exists():
                 id = self.next_id()
                 self.sheet.claim(row, id)
             self.new(row["pitch"].strip(), row.get("who pays us", "").strip(), "owner", id)
@@ -101,46 +106,22 @@ class Work:
         except BadAnswer as exc:
             self.log(f"{theme}: {exc}")
             self.useless.add(theme)
+            note_pitches(self.home, False)
             return
+        note_pitches(self.home, True)
         for p in picked[:room]:
             self.new(p["pitch"], p["who_pays"], theme)
 
     # --- steps 2 and 3 ------------------------------------------------------------------------
     def case(self, idea: dict[str, Any]) -> None:
         names = set(self.names())
-
-        def holds(card: Any) -> None:
-            if not re.fullmatch(r"[a-z][a-z0-9_]{2,60}", card["name"]) or card["name"] in names:
-                raise ValueError(f"{card['name']}: needs a new name of a-z, 0-9 and _")
-            markets = card["markets"]
-            if not markets or not set(markets) <= set(TRADED) or len(set(markets)) < len(markets):
-                raise ValueError(f"markets must be among {list(TRADED)}, each once")
-            numbers = [card[k] for k in ("stop_pct", "target_pct", "expected_gain_pct",
-                                         "days_per_year")]
-            if not all(type(x) in (int, float) and 0 < x < inf for x in numbers):
-                raise ValueError("stop_pct, target_pct, expected_gain_pct and days_per_year "
-                                 "must be numbers above zero: the size if the cause is right")
-            if card["regime"] not in (None, "calm", "wild"):
-                raise ValueError('regime is null, "calm" or "wild"')
-            if not all(str(card[k]).strip() for k in ("signal", "entry", "exit", "who_pays")):
-                raise ValueError("signal, entry, exit and who_pays must be filled")
-
         idea["card"] = ask_json(self.writer, prompt(
             "card", pitch=idea["pitch"], who_pays=idea["who_pays"] or "for you to work out",
-            facts=self.facts, lessons=self.lessons(), objection=""), holds)
+            facts=self.facts, lessons=self.lessons(), objection=""),
+                                lambda card: check_card(card, names))
         idea["step"] = "attack"
-        if why := self.too_small(idea["card"]):
+        if why := too_small(idea["card"], self.facts):
             self.stop(idea, why)
-
-    def too_small(self, card: dict[str, Any]) -> str | None:
-        gain = float(card["expected_gain_pct"])
-        dear = [m for m in card["markets"] if gain < COSTS * self.facts[m]["cost"]]
-        if dear:
-            return (f"the case: expects {gain:g}% of a day's range per trade, under {COSTS:g} "
-                    f"times the cost in {', '.join(dear)}")
-        if float(card["days_per_year"]) < DAYS:
-            return f"the case: trades under {DAYS} days a year"
-        return None
 
     def attack(self, idea: dict[str, Any]) -> None:
         known = [n for n in self.names() if n != idea["card"]["name"]]
@@ -235,6 +216,11 @@ class Work:
         idea |= {"lesson": " ".join(line.split())[:300], "step": "done"}
 
     # --- the run ------------------------------------------------------------------------------
+    def show(self, ideas: list[dict[str, Any]]) -> None:
+        """The sheet is a view: a row Google refuses must not stop the batch."""
+        for idea in self.sheet.write([sheet_row(i) for i in ideas]):
+            self.log(f"{idea}: Google refused its row")
+
     def advance(self, idea: dict[str, Any]) -> None:
         """One step of one idea. An unusable answer ends the idea, never the run. A crash ends the
         run, and the next one tries again; after ``FAULTS`` crashes the idea is put aside."""
@@ -263,16 +249,16 @@ class Work:
                 raise
             idea |= {"step": "done", "stopped": f"{BROKEN} crashed {FAULTS} times at {step}"}
         self.save(idea)
-        self.sheet.write([sheet_row(idea)])
+        self.show([idea])
         self.log(f"{idea['id']} {step} -> {idea['stopped'] or idea['step']}")
 
     def run(self, cards: int) -> dict[str, Any]:
         """Until ``cards`` ideas in all have a card and every one of them is finished."""
-        self.sheet.write([sheet_row(i) for i in self.ideas()])  # whatever a stop left behind
+        self.show(self.ideas())  # whatever a stop left behind
         while True:
             self.take_in()
             ideas = self.ideas()
-            refuse(ideas)
+            refuse(ideas, self.home)
             open_ = [i for i in ideas if i["step"] not in ("done", "review")]
             if open_:
                 self.advance(open_[0])

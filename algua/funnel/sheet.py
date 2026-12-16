@@ -8,6 +8,8 @@ filter and add columns freely.
 from collections.abc import Container, Mapping
 from typing import Any, Protocol
 
+from algua.funnel.drive import DriveError
+
 NAME, TAB = "Ideas", "ideas"
 CELL = 40_000  # Google refuses a cell above 50,000 characters
 HEADER = ("id", "pitch", "who pays us", "from", "markets", "card", "step", "result", "lesson",
@@ -39,17 +41,23 @@ class Sheet:
         """The frozen card and code, next to the sheet; its link."""
         return self.client.add_file(name, text)
 
-    def write(self, rows: list[dict[str, str]]) -> None:
-        """Bring the sheet up to date with ``rows``; only cells that differ are sent."""
+    def write(self, rows: list[dict[str, str]]) -> list[str]:
+        """Bring the sheet up to date with ``rows``; only cells that differ are sent. Returns the
+        ids of rows that Google refused."""
         there = {r["id"]: r for r in self.client.read_tab(NAME, TAB, ("id", "pitch")) if r["id"]}
-        new = []
+        refused = []
         for row in rows:
             old = there.get(row["id"])
-            if old is None:
-                new.append(row)
-            elif changed := {k: v for k, v in row.items() if old.get(k, "") != v}:
-                self.client.update_cells(NAME, TAB, int(old["_row"]), changed)
-        self.client.append_rows(NAME, TAB, new)
+            try:
+                if old is None:
+                    self.client.append_rows(NAME, TAB, [row])
+                elif changed := {k: v for k, v in row.items() if old.get(k, "") != v}:
+                    self.client.update_cells(NAME, TAB, int(old["_row"]), changed)
+            except DriveError as exc:
+                if exc.code != "drive_http":
+                    raise
+                refused.append(row["id"])
+        return refused
 
 
 def card_text(idea: dict[str, Any]) -> str:
