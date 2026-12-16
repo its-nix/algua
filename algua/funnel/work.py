@@ -16,7 +16,7 @@ from math import inf
 from pathlib import Path
 from typing import Any, Protocol
 
-from algua.funnel.ask import Ask, BadAnswer, NoModel, ask_json
+from algua.funnel.ask import Ask, BadAnswer, NoAgent, NoModel, ask_json
 from algua.funnel.drive import DriveError
 from algua.funnel.pitches import pick
 from algua.funnel.progress import BROKEN, FAULTS, count_cards, refuse, summary
@@ -173,7 +173,7 @@ class Work:
                 got = {"ok": False, "error": "MARKETS differ from the card's"}
             if got["ok"]:
                 view = ask_json(self.critic, prompt("faithful", card=idea["card"], code=source),
-                                lambda x: x["faithful"] or x["difference"][0])
+                                _verdict)
                 if view["faithful"] is True:
                     idea["step"] = "test"
                     return
@@ -246,7 +246,7 @@ class Work:
                 idea["step"] = "done"
             else:
                 self.stop(idea, f"{step}: the model gave no usable answer")
-        except (NoModel, DriveError):
+        except (NoModel, NoAgent, DriveError):  # not this idea's doing
             raise
         except Exception as exc:
             idea = next(i for i in self.ideas() if i["id"] == idea["id"])  # as before the step
@@ -275,6 +275,11 @@ class Work:
             else:
                 break
         return summary(ideas)
+
+
+def _verdict(x: Any) -> None:
+    if x["faithful"] is not True and not x["difference"].strip():
+        raise ValueError("faithful is true, or difference says what differs")
 
 
 def _lines(items: Iterable[str]) -> str:

@@ -39,9 +39,13 @@ How far the batch is: the Ideas sheet, or `algua funnel report` with
 `ALGUA_FUNNEL_LEDGER=~/algua-data/funnel/ledger/ledger.db` (the default). Once the batch is full the timer still
 fires, reads the sheet and does nothing.
 
-When it stands still, `journalctl -u algua-funnel` says why: `{"waiting": ...}` with each model's exit code (3: at its
-limit; 124: too slow) is tried again by itself; three ideas that each crashed three times ("machine:" in the sheet) make it
-refuse until someone has looked, and so do six ideas in a row without a card. Deleting their files under `work/ideas` lets the sheet's rows bring them back.
+When it stands still, `journalctl -u algua-funnel` says why:
+
+- `{"waiting": ...}` with each model's exit code (3: at its limit; 124: too slow): it tries again by itself;
+- "the agent script fails": a failed unit that needs repair;
+- three ideas that each crashed three times ("machine:" in the sheet), or six ideas in a row without a card: it
+  refuses to go on until someone has looked. Deleting those files under `work/ideas` lets the sheet's rows bring
+  the ideas back.
 
 ## Blind holdout judge (futures)
 

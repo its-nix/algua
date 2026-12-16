@@ -5,7 +5,7 @@ from typing import Any
 from algua.funnel.ask import Ask, ask_json
 from algua.funnel.themes import PICKED, prompt
 
-PITCHES = 20
+PITCHES, LEAST = 20, 10  # asked for; fewer than ``LEAST`` leave the critic no choice
 
 
 def pick(writer: Ask, critic: Ask, theme: str, free: list[str], *, about: str, earlier: str,
@@ -13,7 +13,7 @@ def pick(writer: Ask, critic: Ask, theme: str, free: list[str], *, about: str, e
     """``about`` is the theme's text, ``free`` the links it may use, ``earlier`` every pitch."""
 
     def twenty(x: Any) -> None:
-        if len(x) < PICKED or not all(p["pitch"].strip() and p["who_pays"].strip() for p in x):
+        if len(x) < LEAST or not all(p["pitch"].strip() and p["who_pays"].strip() for p in x):
             raise ValueError(f"a list of {PITCHES} pitches, each with who_pays")
         if theme == "links" and not all(1 <= int(p["link"]) <= len(free) for p in x):
             raise ValueError(f"each pitch needs its link, 1 to {len(free)}")

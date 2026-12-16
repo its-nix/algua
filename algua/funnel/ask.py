@@ -13,6 +13,7 @@ from typing import Any
 
 SEAM = Path(__file__).resolve().parents[2] / ".opencode" / "scripts" / "run_agent.sh"
 TIMEOUT = "15m"
+PASSING = (3, 124)  # the seam's exits that pass by themselves: a model at its limit, a timeout
 ANSWER = re.compile(r"<<<ANSWER\s*\n(.*?)\n\s*ANSWER>>>", re.S)
 
 Ask = Callable[[str], str]
@@ -20,6 +21,10 @@ Ask = Callable[[str], str]
 
 class NoModel(RuntimeError):
     """No model of the list can answer now."""
+
+
+class NoAgent(RuntimeError):
+    """The agent script itself fails, for every model: a person has to repair it."""
 
 
 class BadAnswer(ValueError):
@@ -31,7 +36,7 @@ def asker(models: Sequence[str], logs: Path, seam: Path = SEAM) -> Ask:
     logs.mkdir(parents=True, exist_ok=True)
 
     def ask(question: str) -> str:
-        why = []
+        codes = {}
         for model in models:
             with tempfile.TemporaryDirectory() as tmp:
                 prompt = Path(tmp) / "question.md"
@@ -42,13 +47,16 @@ def asker(models: Sequence[str], logs: Path, seam: Path = SEAM) -> Ask:
                      "--model", model, "--timeout", TIMEOUT, "--log", str(log)],
                     capture_output=True, text=True)
             if done.returncode:  # at its limit, a timeout or a crash: never the idea's fault
-                why.append(f"{model}: exit {done.returncode}")
+                codes[model] = done.returncode
                 continue
             found = ANSWER.findall(done.stdout)
             if found:
                 return found[-1].strip()
             raise BadAnswer(f"{model}: no answer between the marks")
-        raise NoModel(f"no model can answer now ({', '.join(why)})")
+        why = ", ".join(f"{model}: exit {code}" for model, code in codes.items())
+        if not set(codes.values()) & set(PASSING):
+            raise NoAgent(f"the agent script fails ({why}); its logs are in {logs}")
+        raise NoModel(f"no model can answer now ({why})")
 
     return ask
 

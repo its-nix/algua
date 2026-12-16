@@ -223,7 +223,8 @@ def test_a_pass_waits_for_review(desk):
 
 @pytest.mark.parametrize("kind, answer, at", [
     ("attack", "no json", "attack"), ("attack", {"defect": "peeks", "proof": 5}, "attack"),
-    ("faithful", {"faithful": False, "difference": ""}, "code"), ("card", [1], "case")])
+    ("faithful", {"faithful": False, "difference": ""}, "code"),
+    ("faithful", {"faithful": 1}, "code"), ("card", [1], "case")])
 def test_a_useless_answer_ends_the_idea(desk, kind, answer, at):
     idea, _, _ = _one(desk, model=Model(**{kind: json.dumps(answer)}))
     assert idea["stopped"] == f"{at}: the model gave no usable answer"
@@ -316,9 +317,19 @@ def test_the_next_model_answers_when_one_is_down(tmp_path):
 
 
 def test_a_timeout_or_a_crash_of_the_model_is_not_an_answer(tmp_path):
-    for code in (124, 2, 1):
-        with pytest.raises(ask.NoModel, match=f"exit {code}"):
+    for code, kind in ((124, ask.NoModel), (3, ask.NoModel), (2, ask.NoAgent), (1, ask.NoAgent)):
+        with pytest.raises(kind, match=f"exit {code}"):
             ask.asker(["x/m"], tmp_path / "logs", _seam(tmp_path, f"exit {code}"))("?")
+
+
+def test_a_broken_agent_script_fails_the_run_and_spares_the_idea(desk):
+    book = Book()
+    book.rows.append({"pitch": "buy gold at eight"})
+    w, _, _ = desk(model=Model(attack=ask.NoAgent("exit 2")), book=book)
+    for _ in range(4):
+        with pytest.raises(ask.NoAgent):
+            w.run(0)
+    assert w.ideas()[0]["step"] == "attack" and "faults" not in w.ideas()[0]
 
 
 def test_an_answer_without_marks_is_refused(tmp_path):
