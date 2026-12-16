@@ -229,7 +229,8 @@ class Work:
         if got["passed"]:
             idea["step"] = "review"  # a person or another model reads the code before the exam
         else:
-            self.stop(idea, "screen: failed " + ", ".join(idea["screen"]["failed"]).replace("_", " "))
+            failed = ", ".join(idea["screen"]["failed"]).replace("_", " ")
+            self.stop(idea, f"screen: failed {failed}")
 
     def lesson(self, idea: dict[str, Any]) -> None:
         early = {k: idea[k] for k in ("first_test", "fixes") if k in idea}
