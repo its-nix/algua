@@ -125,7 +125,10 @@ class Work:
             self.stop(idea, why)
 
     def attack(self, idea: dict[str, Any]) -> None:
-        known = [n for n in self.names() if n != idea["card"]["name"]]
+        # Ideas still waiting for their attack are left out: two of them could end each other. Only
+        # reopened ideas wait together; a new one is finished before the next is pitched.
+        waiting = {i["card"]["name"] for i in self.ideas() if i["step"] == "attack"}
+        known = [n for n in self.names() if n not in waiting]
 
         def proven(x: Any) -> None:
             if x["defect"] is not None and (x["defect"] not in DEFECTS or not x["proof"].strip()):

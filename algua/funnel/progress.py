@@ -1,8 +1,10 @@
 """How far a batch is, and when an unattended one must stop and wait for a person."""
 
+import json
 from pathlib import Path
 from typing import Any
 
+from algua.funnel.card import CASE
 from algua.primitives.atomic_io import write_text_atomic
 
 BROKEN = "machine:"  # how the reason of an idea put aside after crashes starts
@@ -49,3 +51,18 @@ def summary(ideas: list[dict[str, Any]]) -> dict[str, Any]:
         ended[at] = ended.get(at, 0) + 1
     return {"ideas": len(ideas), "cards": count_cards(ideas), "ended_at": ended,
             "to_review": [i["card"]["name"] for i in ideas if i["step"] == "review"]}
+
+
+def reopen(home: Path) -> list[str]:
+    """Send every idea that the case's arithmetic stopped on to the attack, once: that arithmetic
+    rests on the writer's own guesses (owner decision, 2026-12-17). What stopped it stays on record
+    under ``guess``; the attack, the tests and the screen are the same as for any idea."""
+    ids = []
+    for path in sorted((home / "ideas").glob("f*.json")):
+        idea = json.loads(path.read_text())
+        if idea["step"] == "done" and (idea["stopped"] or "").startswith(CASE):
+            idea |= {"guess": {"stopped": idea["stopped"], "lesson": idea["lesson"]},
+                     "step": "attack", "stopped": None, "lesson": ""}
+            write_text_atomic(json.dumps(idea, indent=1), path)
+            ids.append(idea["id"])
+    return ids
