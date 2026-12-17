@@ -9,8 +9,8 @@ any skill.
 **What runs.** `algua funnel reopen` sends those 40 on to the attack, once, with their cards unchanged (four of them
 also guess fewer than 20 trading days a year; that guess is set aside too). The attack, the code check, the first test,
 zero fixes, the screen at t 2.70, the exam, and the bar of link ideas on 2019 to 2023 stay as they are. For new ideas
-the size rule stays. An idea is compared with earlier ones for repeats only once those had their own attack; otherwise two waiting
-ideas could end each other.
+the size rule stays. When an idea is compared with the others for repeats, those that still wait for their own attack
+are left out; otherwise two waiting ideas could end each other.
 
 ## The question and its answer, fixed now
 
@@ -27,7 +27,7 @@ Do the ideas, as first written, beat zero on average before costs on 2019 to 202
   for several days.
 
 Passing ideas are a separate matter: each must clear the screen and the exam by itself, whatever the average says.
-With 40 worthless ideas, luck alone gives about 0.14 passes at t 2.70, before the other checks.
+With 40 worthless ideas, luck alone gives about 0.14 passes at t 2.70 (40 times the 0.35% chance of such a t), before the other checks.
 
 **What it can see.** Over five years t 1.65 needs a yearly Sharpe ratio of about 0.75 for the average of all ideas, before
 costs; to find it four times in five, the true one must be about 1.1. If 35 ideas were unrelated, that is about 0.2 each.

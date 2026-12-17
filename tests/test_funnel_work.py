@@ -201,10 +201,10 @@ def test_ideas_stopped_by_their_guess_are_tested_once_reopened(desk, tmp_path, m
     assert json.loads(got.stdout)["ideas"] == ["f0001", "f0002"]
     assert book.rows[0]["step"] == "finished"
     model.asked.clear()
-    assert w.run(0)["ended_at"] == {"screen": 3}
+    assert w.run(3) == {"ideas": 3, "cards": 3, "ended_at": {"screen": 3}, "to_review": []}
     attacks = [q for k, q in model.asked if k == "attack"]
     assert "small_1" not in attacks[0] and "small_2" in attacks[0]  # it waits for its own attack
-    assert "small_0" in attacks[1] and "card" not in {k for k, _ in model.asked}
+    assert "small_0" in attacks[1] and not {"pitch", "card"} & {k for k, _ in model.asked}
     assert [Path(c[1]).stem for c in funnel.calls if c[0] == "test"] == [
         "small_2", "small_0", "small_1"]
     assert [i.get("guess", {}).get("stopped") for i in w.ideas()] == [*stops[:2], None]
