@@ -56,6 +56,11 @@ def build_panel(
     emit(ok(about))
 
 
+def _work_home() -> Path:
+    return Path(os.environ.get("ALGUA_FUNNEL_WORK")
+                or Path.home() / "algua-data" / "funnel" / "work").resolve()  # the jail binds it
+
+
 def _found_links(home: Path) -> list[str]:
     path = home / "links.json"
     return [x["text"] for x in json.loads(path.read_text())["links"]] if path.exists() else []
@@ -118,13 +123,26 @@ def work(cards: int = typer.Option(..., help="Stop when this many ideas in all h
     writer, critic = models("ALGUA_FUNNEL_WRITER"), models("ALGUA_FUNNEL_CRITIC")
     if set(writer) & set(critic):
         raise ValueError("the writer and the critic must be different models")
-    home = Path(os.environ.get("ALGUA_FUNNEL_WORK")
-                or Path.home() / "algua-data" / "funnel" / "work").resolve()  # the jail binds it
+    home = _work_home()
     with file_lock(home / "lock", blocking=False):  # before all else: the timer's run, or by hand
         try:
             emit(ok(_batch(home, writer, critic).run(cards)))
         except NoModel as exc:  # a usage limit: the next run goes on from here
             emit(ok({"waiting": str(exc)}))
+
+
+@funnel_app.command("reopen")
+@json_errors
+def reopen() -> None:
+    """Let ``work`` test the ideas that stopped on the writer's guess of their size (server only;
+    preregistered 2026-12-17)."""
+    from algua.funnel.progress import reopen as send_on
+    from algua.primitives.flock import file_lock
+
+    home = _work_home()
+    with file_lock(home / "lock", blocking=False):
+        ids = send_on(home)
+    emit(ok({"reopened": len(ids), "ideas": ids}))
 
 
 @funnel_app.command("check")

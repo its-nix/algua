@@ -187,6 +187,30 @@ def test_a_case_that_fails_arithmetic_is_never_coded(desk, change, why):
     assert "code" not in {k for k, _ in model.asked}
 
 
+def test_ideas_stopped_by_their_guess_are_tested_once_reopened(desk, tmp_path, monkeypatch):
+    small = [json.dumps(CARD | {"name": f"small_{n}"} | change) for n, change in enumerate(
+        ({"expected_gain_pct": 2}, {"days_per_year": 9}, {}))]
+    book, funnel = Book(), Pretend()
+    book.rows += [{"pitch": f"idea {n}"} for n in range(3)]
+    w, model, _ = desk(model=Model(card=small), funnel=funnel, book=book)
+    w.run(0)
+    stops = [i["stopped"] for i in w.ideas()]
+    assert [s[:9] for s in stops] == ["the case:"] * 2 + ["screen: f"]
+    monkeypatch.setenv("ALGUA_FUNNEL_WORK", str(tmp_path))
+    got = CliRunner().invoke(app, ["funnel", "reopen"])
+    assert json.loads(got.stdout)["ideas"] == ["f0001", "f0002"]
+    assert book.rows[0]["step"] == "finished"
+    model.asked.clear()
+    assert w.run(0)["ended_at"] == {"screen": 3}
+    attacks = [q for k, q in model.asked if k == "attack"]
+    assert "small_1" not in attacks[0] and "small_2" in attacks[0]  # it waits for its own attack
+    assert "small_0" in attacks[1] and "card" not in {k for k, _ in model.asked}
+    assert [Path(c[1]).stem for c in funnel.calls if c[0] == "test"] == [
+        "small_2", "small_0", "small_1"]
+    assert [i.get("guess", {}).get("stopped") for i in w.ideas()] == [*stops[:2], None]
+    assert json.loads(CliRunner().invoke(app, ["funnel", "reopen"]).stdout)["reopened"] == 0
+
+
 def test_a_card_without_its_numbers_is_sent_back(desk):
     cards = [json.dumps(CARD | {"expected_gain_pct": x}) for x in (None, float("nan"), 5.0)]
     idea, model, _ = _one(desk, model=Model(card=cards))

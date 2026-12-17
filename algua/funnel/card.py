@@ -8,6 +8,7 @@ from typing import Any
 from algua.markets.specs import TRADED
 
 COSTS, DAYS = 3.0, 20  # the case: gain against cost, and trading days a year
+CASE = "the case:"  # how the reason of an idea stopped by that arithmetic starts
 
 
 def check_card(card: dict[str, Any], names: Container[str]) -> None:
@@ -32,8 +33,8 @@ def too_small(card: dict[str, Any], facts: dict[str, Any]) -> str | None:
     gain = float(card["expected_gain_pct"])
     dear = [m for m in card["markets"] if gain < COSTS * facts[m]["cost"]]
     if dear:
-        return (f"the case: expects {gain:g}% of a day's range per trade, under {COSTS:g} "
+        return (f"{CASE} expects {gain:g}% of a day's range per trade, under {COSTS:g} "
                 f"times the cost in {', '.join(dear)}")
     if float(card["days_per_year"]) < DAYS:
-        return f"the case: trades under {DAYS} days a year"
+        return f"{CASE} trades under {DAYS} days a year"
     return None

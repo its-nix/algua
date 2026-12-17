@@ -125,7 +125,9 @@ class Work:
             self.stop(idea, why)
 
     def attack(self, idea: dict[str, Any]) -> None:
-        known = [n for n in self.names() if n != idea["card"]["name"]]
+        # Only ideas that had their own attack: two that wait together must not end each other.
+        known = self.old_names + [i["card"]["name"] for i in self.ideas()
+                                  if "card" in i and i["step"] != "attack"]
 
         def proven(x: Any) -> None:
             if x["defect"] is not None and (x["defect"] not in DEFECTS or not x["proof"].strip()):
