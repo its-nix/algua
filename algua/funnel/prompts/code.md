@@ -23,6 +23,11 @@ that keeps the cause, and say so in one comment that starts with `# DIFFERS:`.
 
 **`day`**
 - `day.date`: the date the session ends. It runs from 17:00 the evening before to 15:00, Chicago time.
+- `day.events`: today's scheduled releases, each with the minute it comes out, such as `{"nfp": 870, "cpi": 870}`
+  (07:30 Chicago); empty on a day without one. The names are `"fomc"` (the statement), `"cpi"`, `"nfp"` (payrolls),
+  `"auction_7y"`, `"auction_10y"` and `"auction_30y"` (Treasury auctions, reopenings included). Use it for these
+  releases; never work their dates out from the date.
+- `day.month_end`: trading sessions left in the month after today: 0 on its last session, 1 on the one before.
 - `day.markets`: those of MARKETS that trade today. Loop over it.
 - `day.bars[m]`: an integer array of 1320 minutes x (open, high, low, close, volume). Prices are in ticks.
   Minute 0 is 17:00, 420 is 00:00, 840 is 07:00, 930 is 08:30, 1260 is 14:00. A minute without a trade has

@@ -21,7 +21,9 @@ from algua.funnel.panel import synthetic
 from algua.funnel.score import IdeaFault, Rule, Score, Scorer
 from algua.markets.specs import TRADED
 
-VERSION = "funnel-1"  # engine, fixes and steps; a change that moves results needs a new one
+# Engine, fixes, steps and what a rule sees; a change that moves results needs a new one. funnel-2
+# (2026-12-18) gives rules ``Day.events`` and ``Day.month_end``: a funnel-1 rule scores the same.
+VERSION = "funnel-2"
 MAX_FIXES = 0  # set by the fake-idea run: with even one, over 2% of worthless ideas can pass
 # Share of worthless ideas that pass the screen in that run's worst cell, for 0 to 3 fixes: as seen,
 # and its 95% upper bound (docs/research/2026-12-16-funnel-fake-ideas-result.md).
@@ -233,6 +235,11 @@ def _plain(result: dict[str, Any]) -> dict[str, Any]:
     return {k: None if isinstance(v, float) and not isfinite(v) else v for k, v in result.items()}
 
 
+def _shape(result: dict[str, Any], step: str) -> dict[str, Any]:
+    """The reporting fields of ``funnel.shape``; results before funnel-2 have none."""
+    return {f"{step}_{k}": result[k] for k in ("per_trade", "path") if k in result}
+
+
 def report(ledger: Ledger) -> dict[str, Any]:
     """How far every idea came."""
     done = ledger.attempts()
@@ -242,6 +249,7 @@ def report(ledger: Ledger) -> dict[str, Any]:
         idea = ideas.setdefault(a.idea, {"first_test": None, "fixes": [], "screen": None})
         if a.step == "test":
             idea["first_test"] = a.result["passed"]
+            idea |= _shape(a.result, "test")
             shares = (LINK_LUCK if a.result.get("link") else LUCK)[MAX_FIXES]
             luck = [x + share for x, share in zip(luck, shares, strict=True)]
         elif a.step == "fix" and a.result["kept"]:
@@ -249,7 +257,8 @@ def report(ledger: Ledger) -> dict[str, Any]:
         elif a.step == "screen":
             t = a.result["t"]
             idea |= {"screen": a.result["passed"], "t": None if t is None else round(t, 2),
-                     "failed": [k for k, ok in a.result["checks"].items() if not ok]}
+                     "failed": [k for k, ok in a.result["checks"].items() if not ok],
+                     **_shape(a.result, "screen")}
     return {"ideas": len(ideas), "passed_first_test": sum(bool(i["first_test"]) for i in
                                                           ideas.values()),
             "passed_screen": sum(bool(i["screen"]) for i in ideas.values()),

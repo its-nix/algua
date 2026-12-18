@@ -1,7 +1,8 @@
 """The funnel's decisions on a scored idea: first test, one fix, the screen, and the loss report.
 
 Pure functions of ``Score``: no files, no ledger. Real ideas and the worthless ones of ``fakes`` go
-through the same code. All results are daily net R over the idea's markets together.
+through the same code. Each test and screen result also carries the reporting fields of ``shape``,
+which decide nothing. All results are daily net R over the idea's markets together.
 """
 
 from collections.abc import Callable, Sequence
@@ -15,6 +16,7 @@ import numpy as np
 from algua.funnel.engine import gross_r, net_r
 from algua.funnel.fixes import block
 from algua.funnel.score import Score, Scorer
+from algua.funnel.shape import shape
 from algua.markets.specs import SEALED, TRAIN_START, VALIDATION_START
 from algua.scoring.score import BAR
 
@@ -54,7 +56,7 @@ def first_test(score: Score) -> dict[str, Any]:
               "beats_random_timing": float(net.sum()) > float(score.control[:, on].sum())}
     return {"passed": all(checks.values()), "checks": checks, "gross_t": gross,
             "net_t": t_stat(net), "net_r": float(net.sum()),
-            "trades": int(score.trades[:, on].sum())}
+            "trades": int(score.trades[:, on].sum()), **shape(score, on)}
 
 
 @dataclass(frozen=True)
@@ -100,7 +102,7 @@ def screen(score: Score, around: Callable[[], Sequence[Score]], regime: str | No
     result: dict[str, Any] = {
         "t": t, "net_r": total, "trades": int(score.trades[:, on].sum()),
         "double_cost_t": t_stat(2 * daily - score.gross.sum(axis=0)[on]),
-        "without_best_days_r": without_best_days(daily)}
+        "without_best_days_r": without_best_days(daily), **shape(score, on)}
     if not t >= bar:
         return {"passed": False, "checks": {"t_at_bar": False}, **result}
     days = [d for d, x in zip(score.days, on, strict=True) if x]
