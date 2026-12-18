@@ -37,6 +37,9 @@ Every note is `provisional` today.
 - Decisions
   - [Every strategy aims for at least 2R](decisions/2026-12-17-every-strategy-at-least-two-r.md)
 - Lessons, newest first
+  - [Plan a strategy's live profit at about half of a clean backtest, and treat its drawdown as a floor](lessons/2026-12-18-plan-live-at-half-the-backtest.md)
+  - [Funded CFD accounts fit only part of our leads: no bonds, a financing charge on long holds, and rules that void bots](lessons/2026-12-18-funded-cfd-accounts-fit-part-of-the-leads.md)
+  - [After 2009 slow trend's Sharpe reads about 0.4 to 0.8, and the fastest trend's almost nothing](lessons/2026-12-18-trend-after-2009-reads-0-4-to-0-8.md)
   - [Same-day price-pattern ideas written by AI: none passed and no edge was detected](lessons/2026-12-17-same-day-pattern-ideas-do-not-pay.md)
   - [Costs decide short holds: two known same-day effects were positive before costs here and lost after](lessons/2026-12-17-costs-decide-short-holds.md)
   - [Whether fixed profit targets cut off the winners that pay is not shown](lessons/2026-12-17-fixed-targets-not-shown-to-hurt.md)
