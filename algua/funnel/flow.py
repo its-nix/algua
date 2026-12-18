@@ -10,11 +10,13 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
+from functools import partial
 from math import isfinite
 from pathlib import Path
 from typing import Any
 
 from algua.funnel import exam, steps
+from algua.funnel.attacks import attack
 from algua.funnel.fixes import FIRST, MENU, NAMES, SIGNALS, refine
 from algua.funnel.ledger import Attempt, Ledger, Refused
 from algua.funnel.panel import synthetic
@@ -24,8 +26,10 @@ from algua.markets.specs import TRADED
 # Engine, fixes, steps and what a rule sees; a change that moves results needs a new one. funnel-2
 # (2026-12-18) gives rules ``Day.events`` and ``Day.month_end``: a funnel-1 rule scores the same.
 # funnel-3 (2026-12-19) enforces the owner's 2R rule: a trade under 2R stops the idea, and the
-# screen needs an average win at least twice the average loss.
-VERSION = "funnel-3"
+# screen needs an average win at least twice the average loss. funnel-4 (2026-12-19) adds four
+# kill-only screen checks: a coin for each trade's side, a decision a minute later, double costs,
+# and an average cost per trade of at most 0.1R (``funnel.attacks``, ``steps.screen``).
+VERSION = "funnel-4"
 MAX_FIXES = 0  # set by the fake-idea run: with even one, over 2% of worthless ideas can pass
 # Share of worthless ideas that pass the screen in that run's worst cell, for 0 to 3 fixes: as seen,
 # and its 95% upper bound (docs/research/2026-12-16-funnel-fake-ideas-result.md).
@@ -190,7 +194,9 @@ class Flow:
         bar = LINK_BARS[MAX_FIXES] if self._link(name) else None
         kept_back: dict[str, Any] = {}  # in the ledger, not in the answer
         try:
-            result = _plain(steps.screen(self._score(idea, kept), around, regime, link_bar=bar))
+            got = self._score(idea, kept)
+            result = _plain(steps.screen(got, around, partial(attack, self.scorer, got), regime,
+                                         link_bar=bar))
         except IdeaFault as exc:
             result = {"passed": False, "t": None, "checks": {"runs": False}}
             kept_back["error"] = str(exc)[:300]

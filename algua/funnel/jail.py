@@ -31,7 +31,8 @@ WORDS = frozenset((*NAMES, *BLOCKS, *"""
 passed checks link trades gross_t net_t net_r profit_before_costs trades_enough beats_random_timing
 t double_cost_t without_best_days_r late_t runs t_at_bar nearby_settings_profit no_single_quarter
 three_of_four_blocks calm_profit wild_profit profit_without_best_market link_holds_later
-payoff_at_least_2r
+payoff_at_least_2r beats_coin_flip_direction late_entry_profit double_cost_profit
+cost_per_trade_under_0_1r double_cost_r cost_per_trade_r coin_flip_p95_r late_1_r late_5_r late_15_r
 kept tries_left menu hours day trend ended wild calm with against flat losing gross_r target stop
 time_exit force_flat expired cutoff early_t helps_early helps_late per_trade mean_r detectable_r
 win_rate avg_win_r avg_loss_r payoff under_2r path worst_day_r max_drawdown_r longest_losing_streak

@@ -6,14 +6,19 @@ from datetime import date
 import numpy as np
 import pytest
 
+from algua.funnel import attacks, steps
 from algua.funnel import panel as p
 from algua.funnel import score as s
-from algua.funnel import steps
 from algua.funnel.engine import Fill, Trade
 from algua.funnel.shape import shape
 
 ALL = (date(2015, 1, 1), date(2016, 1, 1))
 NEW = ("per_trade", "path")
+# funnel-4 (2026-12-19): reported beside every screen, and past the bar the attacks' numbers.
+FUNNEL_4 = ("double_cost_r", "cost_per_trade_r", "coin_flip_p95_r", "late_1_r", "late_5_r",
+            "late_15_r")
+ATTACK_CHECKS = ("beats_coin_flip_direction", "late_entry_profit", "double_cost_profit",
+                 "cost_per_trade_under_0_1r")
 
 
 def _rule(day, params):
@@ -30,7 +35,15 @@ def scored():
 
 
 def _old(result):
-    return {k: v for k, v in result.items() if k not in NEW}
+    out = {k: v for k, v in result.items() if k not in NEW + FUNNEL_4}
+    if "checks" in out:
+        out["checks"] = {k: v for k, v in out["checks"].items() if k not in ATTACK_CHECKS}
+    return out
+
+
+def _unbeaten(on):
+    """Attacks that fail nothing: every coin run loses, and late entries still profit."""
+    return attacks.Attacked(np.full(10, -1e9), dict.fromkeys((attacks.DELAY, *attacks.SHOWN), 1.0))
 
 
 def test_verdicts_are_the_same_as_before_the_fields(scored):
@@ -49,12 +62,12 @@ def test_verdicts_are_the_same_as_before_the_fields(scored):
         "gross_t": approx(7.963267383378906, rel=1e-12),
         "net_t": approx(6.15301228805361, rel=1e-12),
         "net_r": approx(157.71666370370372, rel=1e-12), "trades": 560}
-    assert _old(steps.screen(got, lambda: [got])) == {
+    assert _old(steps.screen(got, lambda: [got], _unbeaten)) == {
         "passed": False, "checks": {"t_at_bar": False}, "t": approx(-2.598780965049893, rel=1e-12),
         "net_r": approx(-65.4833362962963, rel=1e-12), "trades": 560,
         "double_cost_t": approx(-4.201411507331256, rel=1e-12),
         "without_best_days_r": approx(-90.47972740740741, rel=1e-12)}
-    screened = steps.screen(up, lambda: [up, got], link_bar=1.0)
+    screened = steps.screen(up, lambda: [up, got], _unbeaten, link_bar=1.0)
     # funnel-3 (2026-12-19) adds the 2R check; the rest is as before. This idea aims at 2R, but
     # trades closed by time trim its wins to an average 1.24 times its average loss: it fails.
     assert screened["per_trade"]["payoff"] == pytest.approx(1.239)
@@ -72,7 +85,7 @@ def test_verdicts_are_the_same_as_before_the_fields(scored):
 
 def test_the_fields_sit_beside_every_test_and_screen(scored):
     got, _ = scored
-    for result in (steps.first_test(got), steps.screen(got, lambda: [got])):
+    for result in (steps.first_test(got), steps.screen(got, lambda: [got], _unbeaten)):
         assert set(NEW) <= set(result)
         per = result["per_trade"]
         assert per["trades"] == result["trades"] == 560
