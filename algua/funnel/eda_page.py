@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from algua.funnel import eda_svg as svg
-from algua.funnel.eda import FLAGS
+from algua.funnel.eda import BIN, FLAGS
 from algua.funnel.eda_svg import num
 
 BRAND = Path(__file__).resolve().parents[2] / "docs" / "brand"
@@ -168,7 +168,7 @@ def idea_page(about: dict[str, Any], v: dict[str, Any]) -> str:
             _section("Growth in R, with drawdown", "Summed daily net R, all markets at equal "
                      "risk (R total). Long flat or falling stretches matter more than the end.",
                      svg.growth(g["dates"], g["r_total"], g["drawdown_r"])),
-            _section("R per trade", f"Net R of each filled trade, in {svg.num(0.25, sign=False)}R "
+            _section("R per trade", f"Net R of each filled trade, in {svg.num(BIN, sign=False)}R "
                      f"bins; {hist['below']:,} below and {hist['above']:,} above the range are in "
                      "the end bins. A 2R idea shows a pile near −1 and another at +2 or more.",
                      svg.histogram(hist["edges"], hist["counts"]))]

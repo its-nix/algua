@@ -103,6 +103,22 @@ def test_how_far_trades_went_against_and_for_us(scorer, scored):
     assert stopped.any() and hit.any()
     assert (t["against"][stopped] >= 1 - 1e-9).all()  # a stop is at least 1R against
     assert (t["for_us"][hit] >= 2 - 1e-9).all()  # these targets are 2R
+    # Each trade against a plain recompute from its bars: every high, low and the exit price.
+    row = {d: i for i, d in enumerate(scorer.panel.days)}
+    k = 0
+    for col, trade, fill in got.fills:
+        if fill.entry_minute is None:
+            continue
+        bars = scorer.panel.bars[trade.market][row[got.days[col]]]
+        end = panel.MINUTES if fill.exit_minute is None else fill.exit_minute
+        prices = [fill.exit, *(int(p) for b in bars[fill.entry_minute : end] for p in b[1:3])]
+        moves = [trade.side * (p - fill.entry) for p in prices]
+        assert t["side"][k] == ("long" if trade.side > 0 else "short")
+        assert t["against"][k] == pytest.approx(max(0, -min(moves)) / trade.stop)
+        assert t["for_us"][k] == pytest.approx(max(0, *moves) / trade.stop)
+        k += 1
+    assert k == len(t["net"]) and set(t["side"]) == {"long", "short"}
+    assert {"force_flat", "stop", "target"} <= set(t["outcome"])  # closed every way
 
 
 def test_nearby_settings_come_only_from_the_ledger(scorer, scored):
@@ -213,6 +229,10 @@ def test_the_jail_lets_the_page_out_and_nothing_else(tmp_path, monkeypatch):
     assert "--unshare-net" in cmd and cmd[-6:] == ["funnel", "eda", "gold_gap", "--here",
                                                    "--out", out]
     assert out not in jailed.command("screen", "gold_gap")
+    ledger = str(tmp_path / "ledger")
+    assert ["--ro-bind", ledger, ledger] == cmd[cmd.index(ledger) - 1 : cmd.index(ledger) + 2]
+    screen = jailed.command("screen", "gold_gap")
+    assert ["--bind", ledger, ledger] == screen[screen.index(ledger) - 1 : screen.index(ledger) + 2]
     assert str(jail.ROOT / "docs" / "brand") in cmd  # the font and wordmark
 
 

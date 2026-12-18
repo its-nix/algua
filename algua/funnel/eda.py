@@ -28,7 +28,7 @@ from algua.funnel.score import Score, Scorer
 from algua.funnel.shape import shape
 from algua.markets.specs import SEALED, VALIDATION_START
 
-WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri")
+WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")  # a session is a weekday, normally
 BIN, LOW, HIGH = 0.25, -2.0, 6.0  # R per trade histogram; trades outside go to the end bins
 POINTS = 500  # samples of the growth line
 SCATTER = 1500  # trades shown in the excursion charts
@@ -62,8 +62,11 @@ def trades(scorer: Scorer, score: Score) -> dict[str, np.ndarray]:
         last = MINUTES if fill.exit_minute is None else fill.exit_minute
         seen = np.asarray(bars[fill.entry_minute : last])
         moved = sign * (fill.exit - fill.entry)
-        worst = sign * (int(seen[:, 2 if sign > 0 else 1].min()) - fill.entry) if len(seen) else 0
-        best = sign * (int(seen[:, 1 if sign > 0 else 2].max()) - fill.entry) if len(seen) else 0
+        worst = best = 0
+        if len(seen):  # a long fears the lowest low and hopes for the highest high
+            high, low = int(seen[:, 1].max()), int(seen[:, 2].min())
+            worst, best = (low - fill.entry, high - fill.entry) if sign > 0 else (
+                fill.entry - high, fill.entry - low)
         wild = bool(score.wild[score.markets.index(trade.market), col])
         for key, value in (
                 ("net", net_r(trade, fill)), ("gross", gross_r(trade, fill)),
@@ -94,7 +97,8 @@ def views(scorer: Scorer, score: Score, params: dict[str, int],
         "histogram": _histogram(net),
         "by_year": _groups(t, "year"),
         "by_hour": _groups(t, "hour"),
-        "by_weekday": _groups(t, "weekday", WEEKDAYS),
+        "by_weekday": _groups(t, "weekday", [d for k, d in enumerate(WEEKDAYS)
+                                            if k < 5 or d in set(t["weekday"].tolist())]),
         "by_side": _groups(t, "side", ("long", "short")),
         "by_day_kind": _groups(t, "day", ("calm", "wild")),
         "by_market": _groups(t, "market"),
