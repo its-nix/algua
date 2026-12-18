@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+from collections import Counter
 from collections.abc import Callable
 from datetime import date
 from math import isfinite
@@ -31,6 +32,7 @@ from algua.funnel.score import Scorer
 from algua.markets.specs import VALIDATION_START
 from algua.primitives.atomic_io import write_text_atomic
 
+NAME = re.compile(r"[a-z][a-z0-9_]{2,60}")  # as ``flow.Idea.load`` takes them
 PLAIN = re.compile(r"[A-Za-z0-9_.:+\- ]{0,64}")  # every word the views hold
 MAX_VIEWS = 20_000_000  # bytes of one idea's views
 
@@ -158,14 +160,9 @@ def batch(ledger: Ledger, out: Path, run: Callable[[str], Any]) -> dict[str, Any
                         "cost_r_per_trade": None, "long_r_per_trade": None,
                         "short_r_per_trade": None, "best_hour_share": None, "flags": []},
                      **_summary(out / f"{name}.json")})
-    rows.sort(key=lambda r: -1e9 if r["mean_r"] is None else -r["mean_r"])
-    failed: dict[str, int] = {}
-    flagged: dict[str, int] = {}
-    for r in rows:
-        for k in r["failed"]:
-            failed[k] = failed.get(k, 0) + 1
-        for k in r["flags"]:
-            flagged[k] = flagged.get(k, 0) + 1
+    rows.sort(key=lambda r: 1e9 if r["mean_r"] is None else -r["mean_r"])  # no numbers last
+    failed = dict(Counter(k for r in rows for k in r["failed"]))
+    flagged = dict(Counter(k for r in rows for k in r["flags"]))
     counts = {"ideas": len(rows),
               "passed_first_test": sum(r["passed"] or r["screened"] for r in rows),
               "screened": sum(r["screened"] for r in rows),
@@ -188,6 +185,9 @@ def command(idea: str | None, every: bool, out: Path | None, dates: tuple[str | 
     scorer: list[Scorer] = []  # loaded once, on first use
 
     def run(name: str) -> dict[str, Any]:
+        if not NAME.fullmatch(name):  # before it names a file or a folder to clear
+            raise ValueError("an idea's name is 3 to 61 of a-z, 0-9 and _, from a letter")
+        ledger.source(name)  # a tested idea, or ValueError
         if not here:
             made = folder / ".jail" / name
             shutil.rmtree(made, ignore_errors=True)

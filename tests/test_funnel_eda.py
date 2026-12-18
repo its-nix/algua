@@ -220,9 +220,14 @@ def test_the_command(scorer, recorded, tmp_path, monkeypatch):
     got = CliRunner().invoke(app, ["funnel", "eda", "--batch", "--here", "--out",
                                    str(tmp_path / "b"), "--end", "2016-01-01"])
     assert got.exit_code == 0 and json.loads(got.stdout)["ideas"] == 2
-    for bad in (["gold_gap", "--end", "2024-06-01"], ["gold_gap", "--batch"], []):
+    (tmp_path / "data" / "funnel" / "keep").mkdir(parents=True)
+    for bad in (["gold_gap", "--end", "2024-06-01"], ["gold_gap", "--batch"], [], [".."],
+                ["../.."], ["not_tested"]):
         got = CliRunner().invoke(app, ["funnel", "eda", "--here", *bad])
         assert got.exit_code != 0 and not json.loads(got.stdout)["ok"]
+        got = CliRunner().invoke(app, ["funnel", "eda", *bad])  # the jailed path too
+        assert got.exit_code != 0 and not json.loads(got.stdout)["ok"]
+    assert (tmp_path / "data" / "funnel" / "keep").is_dir()  # no name clears a folder
 
 
 def test_the_jail_lets_the_page_out_and_nothing_else(tmp_path, monkeypatch):
