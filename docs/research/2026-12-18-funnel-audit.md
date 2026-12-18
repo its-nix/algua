@@ -37,7 +37,7 @@ validation years ([trend preregistration](2026-12-08-futures-trend-preregistrati
   design (`docs/PRD.md` §11, line 503: "a later, separate qualification"). It uses daily P&L only
   (`prop_replay.py:11-14`), reads the old idea ledger (`algua/cli/futures_research_cmd.py:145-154`), and
   does not list FTMO (`deploy/futures/prop_firms.yaml:5-6`).
-- **Carry cannot be tested.** Only the front contract is stored (`algua/markets/specs.py:119-120`), so a
+- **Carry cannot be tested.** The files are Databento's continuous front series (`algua/markets/specs.py:108-110, 119-120`), and the panel keeps one contract a session (`algua/funnel/panel.py:58-62`), so a
   second month needs a data purchase (the owner's OK on the price).
 - **No bad-print checks on the funnel's data path** (`algua/markets/minutes.py:86-90`,
   `algua/funnel/panel.py:43-55`): a single bad high can fill a target.
