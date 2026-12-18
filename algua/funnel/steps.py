@@ -26,6 +26,7 @@ EARLY: Window = (TRAIN_START, date(2019, 1, 1))
 LATE: Window = (date(2019, 1, 1), VALIDATION_START)
 TRAINING: Window = (TRAIN_START, VALIDATION_START)
 RESEARCH: Window = (TRAIN_START, SEALED)
+VALIDATION: Window = (VALIDATION_START, SEALED)  # the year after training: a gate before the exam
 
 FIRST_T = 1.0  # step 4, before costs
 DAYS_A_YEAR = 20
