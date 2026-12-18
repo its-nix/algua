@@ -118,13 +118,15 @@ def replay(bars: np.ndarray, trade: Trade) -> Fill:
         timed, held = k >= leave, entered is not None
         if held and not timed and (opening - target) * sign > 0:
             return Fill("target", k + 1, entered, entry, k, target)
-        late = held  # the open came before the fill: a stop hit there leaves at the stop
+        # Held at this minute's open, so an open past the stop leaves there. A stop entry filled
+        # after the open leaves at its stop: that open came before the fill.
+        gap_exit = held
         if entered is None:
             if trade.entry == "limit":
                 if not (low < limit if long else high > limit):
                     continue
                 held = (opening - limit) * sign < 0  # filled at the open: the whole minute counts
-                late = True  # as the desk's simulator: an open past the stop still fills there
+                gap_exit = True  # as in the desk's simulator
             elif trade.entry == "market":
                 entry, held = opening, True
             else:
@@ -135,10 +137,10 @@ def replay(bars: np.ndarray, trade: Trade) -> Fill:
             entered = k
             stop = entry - sign * trade.stop
             target = entry + sign * (trade.target if long else min(trade.target, entry - 1))
-            late = late or held
+            gap_exit = gap_exit or held
         adverse = opening if timed else low if long else high
         if (adverse - stop) * sign <= 0:
-            worst = (min(opening, stop) if long else max(opening, stop)) if late else stop
+            worst = (min(opening, stop) if long else max(opening, stop)) if gap_exit else stop
             return Fill("stop", k + 1, entered, entry, k, worst)
         if timed:
             early = trade.exit_index is not None and trade.exit_index < TIMED_EXIT
