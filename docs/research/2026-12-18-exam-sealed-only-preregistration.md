@@ -27,7 +27,7 @@ Fake ideas from `algua/funnel/fakes.py` through the real scorer, first test and 
 
 | Ideas | Cells | Per cell |
 |---|---|---|
-| Worthless: a coin for the side, zero profit after costs | the six of the fake-idea run (signal on 10%, 30% or every day; one market or a group) | 2,500, seeds 0 to 2,499: the first 1,000 are the ideas of the 2026-12-16 run |
+| Worthless: a coin for the side, zero profit after costs | the six of the fake-idea run (signal on 10%, 30% or every day; one market or a group) | 1,000, seeds 0 to 999: the ideas of the 2026-12-16 run (amendment 1) |
 | Planted edge: +0.1, +0.2 or +0.3 R per filled trade | one market; signal on 10%, 20% or 40% of days | 200, new seeds |
 
 A pilot on seeds outside this run measured only the filled trades a year and the seconds per idea: about 23, 47
@@ -78,3 +78,12 @@ the cell); every cell's trades a year.
   research costs, so this run cannot see that difference.
 - Fake ideas do not count in the trial ledger: a coin gives their side, so none can ever be picked as a strategy.
 - No sealed data, exam record or verdict is read for this run.
+
+## Amendment 1 (2026-12-18, before any result was read)
+The run started with 2,500 worthless ideas a cell. Six minutes in, another agent's run was sharing the server's
+two cores and 81 rows were done: at that rate 2,500 a cell would take about a day. The run was stopped and
+restarted with **1,000 a cell**, the same 6,000 ideas as the 2026-12-16 run, of which 14 (0.23%) passed the
+screen at zero fixes there. Only the number of rows had been seen; no row was opened. The rows already written
+are kept: they belong to seeds 0 to 999 of the first cell. With about 14 ideas after the screen, the upper bound
+on the pooled rule's luck will be wide; the candidate bars' should not be, because a coin's sealed t hardly
+depends on which idea it is.
