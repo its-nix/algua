@@ -58,8 +58,10 @@ BUDGET = 2700  # start no idea later than this in one run: the service is stoppe
 JUDGE_VERSION = "funnel-1"
 
 
-def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any]) -> dict[str, Any]:
-    """Queue one idea. ``evidence`` holds ``params``, ``markets`` and ``research``."""
+def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any],
+           desk_ready: bool = True) -> dict[str, Any]:
+    """Queue one idea. ``evidence`` holds ``params``, ``markets`` and ``research``. ``desk_ready``:
+    whether the paper desk can place its entries; recorded beside the ticket, never in it."""
     _check_evidence(evidence)
     if not isinstance(idea, str) or not idea:
         raise ValueError("an idea needs a name")
@@ -68,8 +70,9 @@ def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any]) -> dic
     for path in inbox.glob("*.json"):
         if {sha, idea} & _names(path):
             return {"submitted": False, "reason": "already submitted", "sha": sha, "id": idea}
-    doc = {"judge": JUDGE_VERSION, "engine": ENGINE, "id": idea, "sha": sha, "source": source,
-           "exam": evidence, "submitted_at": datetime.now(UTC).isoformat(timespec="seconds")}
+    doc = {"judge": JUDGE_VERSION, "engine": ENGINE, "desk_ready": desk_ready, "id": idea,
+           "sha": sha, "source": source, "exam": evidence,
+           "submitted_at": datetime.now(UTC).isoformat(timespec="seconds")}
     _write(inbox / f"{ticket(doc)}.json", json.dumps(doc), 0o644)
     return {"submitted": True, "sha": sha, "id": idea, "ticket": ticket(doc)}
 

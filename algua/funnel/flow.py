@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from algua.funnel import exam, steps
-from algua.funnel.engine import DESK_ENTRIES
+from algua.funnel.engine import desk_ready, entries_in_code
 from algua.funnel.fixes import FIRST, MENU, NAMES, SIGNALS, refine
 from algua.funnel.ledger import Attempt, Ledger, Refused
 from algua.funnel.panel import synthetic
@@ -192,7 +192,8 @@ class Flow:
             kept_back["error"] = str(exc)[:300]
         else:
             kept_back["research"], entries = self._research(idea, kept)
-            kept_back["entries"] = sorted(entries | {t.entry for _, t, _ in got.fills})
+            kept_back["entries"] = sorted(entries | {t.entry for _, t, _ in got.fills}
+                                          | entries_in_code(idea.source))
         self._add(idea, "screen", kept, result | kept_back, near)
         return result
 
@@ -216,19 +217,13 @@ class Flow:
         if last.result["research"] is None:
             raise Refused(f"{name}: no evidence for the exam, its rule breaks after the "
                              "training years; a repaired idea needs a new name")
+        ready = desk_ready(last.result)
         return exam.submit(inbox, name, idea.refined_source(last.fixes), {
             "params": idea.params, "markets": list(idea.markets),
-            "research": last.result["research"]}) | {"desk_ready": desk_ready(last.result)}
+            "research": last.result["research"]}, desk_ready=ready) | {"desk_ready": ready}
 
 
 KEPT_BACK = ("research", "error", "entries")  # in the ledger, never in the screen's answer
-
-
-def desk_ready(screened: dict[str, Any]) -> bool:
-    """Can the paper desk place this idea's entries (rule 10)? A screen from before funnel-2 holds
-    no ``entries``: only limit entries existed then. Paper (step 8, the owner's track) takes only an
-    idea for which this is true, until the desk can place market and stop entries."""
-    return set(screened.get("entries", ["limit"])) <= set(DESK_ENTRIES)
 
 
 def check(name: str, source: str) -> dict[str, Any]:

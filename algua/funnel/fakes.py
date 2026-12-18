@@ -160,6 +160,7 @@ def run(scorer: Scorer, fake: Worthless, menu: Sequence[str] = NAMES,
     first = first_test(now)
     out: dict[str, Any] = {"seed": fake.seed, "often": fake.often, "group": len(fake.markets) > 1,
                            "edge": fake.edge, "entry": getattr(fake, "entry", "limit"),
+                           "rounds": ROUNDS if rounds is None else rounds,
                            "first_test": first["passed"], "fixes": [], "screens": []}
     if not first["passed"]:
         return out
@@ -273,7 +274,11 @@ def table(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
     for k in sorted({key(r) for r in rows}):
         cell = [r for r in rows if key(r) == k]
         n = len(cell)
-        depth = max((len(r["screens"]) for r in cell), default=1)
+        # Rows of earlier runs hold no ``rounds``; they all had ROUNDS.
+        depths = {len(r["screens"]) for r in cell if r["first_test"]}
+        if len(depths) > 1:
+            raise ValueError(f"cell {k} mixes runs with different numbers of rounds")
+        depth = depths.pop() if depths else 1 + max(r.get("rounds", ROUNDS) for r in cell)
         passes = [sum(r["first_test"] and r["screens"][j]["passed"] for r in cell)
                   for j in range(depth)]
         out.append({"entry": k[0], "edge": k[1], "often": k[2], "group": k[3], "ideas": n,

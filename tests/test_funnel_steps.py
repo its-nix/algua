@@ -234,3 +234,17 @@ def test_fake_ideas_can_enter_with_market_and_stop_orders(scorer, monkeypatch):
     table = fakes.table([row, {**row, "seed": 2}])
     assert table[0]["entry"] == "stop" and len(table[0]["screen"]) == 1
     assert fakes.worker(fakes.ROUNDS) is fakes._work
+
+
+def test_table_keeps_a_cell_in_which_nothing_passed_the_first_test():
+    def row(rounds=None):
+        r = {"seed": 0, "edge": 0.0, "often": 0.1, "group": False, "first_test": False,
+             "fixes": [], "screens": []}
+        return r if rounds is None else r | {"rounds": rounds}
+
+    assert fakes.table([row()] * 10)[0]["screen"] == [0.0] * 4
+    assert fakes.table([row(0)] * 10)[0]["screen_upper95"] == [pytest.approx(0.2589, abs=1e-3)]
+    mixed = [row(0) | {"first_test": True, "screens": [{"passed": False}]},
+             row(3) | {"first_test": True, "screens": [{"passed": False}] * 4}]
+    with pytest.raises(ValueError, match="rounds"):
+        fakes.table(mixed)

@@ -325,3 +325,21 @@ def test_an_idea_the_desk_cannot_place_is_marked_not_ready_for_paper(run, tmp_pa
     with closing(sqlite3.connect(run.ledger.path)) as db:
         versions = {v for (v,) in db.execute("select distinct version from attempts")}
     assert versions == {flow.VERSION} == {"funnel-2"}
+
+
+def test_the_desk_check_reads_the_code_too(run):
+    assert flow.entries_in_code(IDEA) == set()
+    assert flow.entries_in_code("Trade(1, 1, 2, 3, 'SP', entry='market')") == {"market"}
+    assert flow.entries_in_code("Trade(1, 1, 2, 3, 'SP', entry=kind)") == {"unknown"}
+    assert flow.entries_in_code("Trade(*args)") == {"unknown"}
+    assert flow.entries_in_code("Trade(1, 1, 2, 3, 'SP', None, None, None, 'stop', 4)") == {
+        "unknown"}
+    assert flow.entries_in_code("Trade(**kw)") == {"unknown"}
+    assert flow.entries_in_code("replace(t, entry='stop', offset=3)") == {"stop"}
+    # A rule that asks for a stop entry only on a day that never comes is still not ready.
+    never = ("    if day.date.year == 1900:\n"
+             "        return [Trade(1000, 1, 5, 5, 'GC', entry='stop', offset=2)]\n    return [")
+    rare = IDEA.replace("    return [", never)
+    run.test("rare_break", rare)
+    run.screen("rare_break")
+    assert not flow.report(run.ledger)["by_idea"]["rare_break"]["desk_ready"]

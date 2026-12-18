@@ -3,7 +3,8 @@
   decides fills from the next minute on, only when the price trades back through it: it buys a pullback. A market
   order fills at the open of the next minute that trades. A stop order a set number of ticks beyond that close, in
   the trade's direction, fills when the price reaches it, or at the open if the price jumps past it: it buys a
-  breakout. Market and stop orders pay one tick more in the market's main hours and two outside them. An unfilled
+  breakout. Market and stop orders pay one more tick of slippage on the fill in the market's main hours and two outside
+  them, on top of any on the exit. An unfilled
   order waits until the idea's exit time or 14:50. No other order type exists.
 - Stop and target count from the fill price. A minute that touches both counts as the stop.
 - Everything is closed by 14:55, or at the idea's own exit time. One position per market at a time, each with

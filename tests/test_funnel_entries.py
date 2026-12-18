@@ -112,13 +112,14 @@ def test_entry_slippage_is_one_tick_in_main_hours_and_two_at_night():
     for minute, ticks in ((DAY, 1), (NIGHT, 2)):
         fill = e.Fill("target", 0, minute, 100, p.index(10), 110)
         for entry in ("market", "stop"):
-            extra = e.cost_ticks("SP", fill, entry) - e.cost_ticks("SP", fill)
+            extra = e.cost_ticks("SP", fill, entry) - e.cost_ticks("SP", fill, "limit")
             assert extra == pytest.approx(ticks * _slip("SP"))
     stopped = e.Fill("stop", 0, NIGHT, 100, NIGHT + 5, 90)
     assert e.cost_ticks("SP", stopped, "market") == pytest.approx(2 * 0.48 + 4)
-    assert e.cost_ticks("6E", stopped, "stop") - e.cost_ticks("6E", stopped) == pytest.approx(4.0)
+    extra = e.cost_ticks("6E", stopped, "stop") - e.cost_ticks("6E", stopped, "limit")
+    assert extra == pytest.approx(4.0)
     unfilled = e.Fill("expired", e.EXPIRY)
-    assert e.cost_ticks("SP", unfilled, "market") == e.cost_ticks("SP", unfilled)
+    assert e.cost_ticks("SP", unfilled, "market") == e.cost_ticks("SP", unfilled, "limit")
     trade = Trade(NIGHT, 1, 10, 10, "SP", entry="market")
     plain = Trade(NIGHT, 1, 10, 10, "SP")
     level = round(p.TRADED["SP"].level / p.TRADED["SP"].tick)
@@ -159,7 +160,7 @@ def test_the_limit_entry_plays_exactly_as_engine_one():
                       rng.choice([None, None, rng.randint(1, 20)]))
         new, old = e.replay(bars, trade), _v1_replay(bars, trade)
         assert new == old
-        assert e.cost_ticks(market, new) == _v1_cost(market, new)
+        assert e.cost_ticks(market, new, "limit") == _v1_cost(market, new)
         assert e.cost_ticks(market, new, trade.entry) == _v1_cost(market, new)
         seen.add(new.outcome)
     assert seen >= {"target", "stop", "time_exit", "force_flat", "expired", "cutoff"}
@@ -227,7 +228,6 @@ def _v1_cost(market: str, fill: e.Fill) -> float:
     main = fill.exit_minute is not None and p.index(0, lo) <= fill.exit_minute < p.index(
         0, hi)
     return fees + (1 if main else 2) * costed.tick / traded.tick
-
 
 
 def test_the_random_control_keeps_the_entry_and_rescales_its_offset():

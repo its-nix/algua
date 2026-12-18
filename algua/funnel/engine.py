@@ -17,14 +17,16 @@ trade.
 
 Costs are those of the contract in ``TRADED[market].costed``: its fee on each side, and its tick as
 slippage on a stop or a timed exit, twice that outside the market's main hours. A market or stop
-entry pays the same slippage on its fill.
+entry pays the same slippage again on its fill, on top of any slippage on its exit.
 
 ``VERSION`` names this engine. Market and stop entries arrived with ``funnel-engine-2``; a limit
 entry is played exactly as in ``funnel-engine-1``. The paper desk places limit entries only
 (``DESK_ENTRIES``): an idea with another entry cannot go to paper until the desk can place it.
 """
 
+import ast
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -159,8 +161,9 @@ def replay(bars: np.ndarray, trade: Trade) -> Fill:
     return Fill("force_flat", MINUTES, entered, entry, None, price)
 
 
-def cost_ticks(market: str, fill: Fill, entry: str = "limit") -> float:
-    """Fees and slippage of a filled trade, in the market's own ticks. ``entry`` is the trade's."""
+def cost_ticks(market: str, fill: Fill, entry: str) -> float:
+    """Fees and slippage of a filled trade, in the market's own ticks. ``entry`` is the trade's: a
+    market or stop fill pays its own slippage, on top of any slippage on the exit."""
     traded = TRADED[market]
     costed = SPECS[traded.costed]
     fees = 2 * costed.fee / costed.point_usd / traded.tick
@@ -197,3 +200,33 @@ def net_r(trade: Trade, fill: Fill, restate: bool = True) -> float:
     traded = TRADED[trade.market]
     share = min(fill.entry * traded.tick / traded.level, 1.0) if restate else 1.0
     return gross_r(trade, fill) - cost_ticks(trade.market, fill, trade.entry) * share / trade.stop
+
+
+def entries_in_code(source: str) -> set[str]:
+    """Entries an idea's code can ask for, read from its text: every ``entry=`` it passes. One the
+    text does not fix (a variable, ``*`` or ``**``, a tenth positional argument) is ``unknown``."""
+    found = set()
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.Call):
+            continue
+        name = getattr(node.func, "id", getattr(node.func, "attr", None))
+        if name == "Trade" and (len(node.args) >= 10
+                                or any(isinstance(a, ast.Starred) for a in node.args)):
+            found.add("unknown")
+        for word in node.keywords:
+            if word.arg is None and name == "Trade":
+                found.add("unknown")
+            elif word.arg == "entry":
+                value = word.value
+                fixed = isinstance(value, ast.Constant) and isinstance(value.value, str)
+                found.add(str(value.value) if isinstance(value, ast.Constant) and fixed
+                          else "unknown")
+    return found
+
+
+def desk_ready(screened: dict[str, Any]) -> bool:
+    """Can the paper desk place this idea's entries (rule 10)? ``entries`` joins those its code
+    names and those it used in training and research. A screen from before funnel-2 holds none:
+    only limit entries existed then. Paper (step 8, the owner's track; no code admits an idea there
+    yet) may take only an idea for which this is true, until the desk can place the others."""
+    return set(screened.get("entries", ["limit"])) <= set(DESK_ENTRIES)
