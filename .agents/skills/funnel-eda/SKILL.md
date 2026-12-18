@@ -20,7 +20,7 @@ checks as they are.
 
 ## Hard limits
 
-- **Training years only.** The default window is `steps.TRAINING` (2010-06-06 to 2023-11-26). The
+- **Training years only.** The default window is `steps.TRAINING` (the training years). The
   command refuses any window that reaches the validation year (from 2023-11-26, a gate before the
   exam) or the sealed years (from 2024-11-26). Never work around this.
 - **Pages stay in the data folder.** They are derived from licensed data. Never commit them, attach
@@ -76,7 +76,7 @@ window. The owner's rule: every strategy at least 2R, so read R per trade and pa
 | Costs | Cost per trade, gross against net, cost share of gross profit | Costs eating a tight stop: over 0.1R a trade (`costs_over_limit`), or gross profit turning into a net loss (`costs_eat_edge`) |
 | Against and for us | Each trade's furthest move against and for us before it closed | Losers that were 1R up first (`losers_were_winning`): the exit gives back gains. Winners that went far against first: the stop is wider than it needs to be, or luck |
 | Coin flip and late entry | The idea's own trades with a fair coin for the side (1,000 draws), and decided 1, 5 and 15 minutes later | A coin doing as well (`coin_as_good`): the side adds nothing, and the timing or exits do the work. A one-minute delay losing (`late_entry_fades`): the edge lives in one minute and will not survive real fills |
-| Nearby settings | Two thirds and three halves of each setting, as the screen scored them (totals) | A cliff: one neighbour losing while the idea wins means the setting was picked from noise. Shown only for ideas that reached the screen |
+| Nearby settings | Two thirds and three halves of each setting, as the screen scored them (totals) | A cliff: one neighbour losing while the idea wins means the setting was picked from noise. Shown only for ideas that reached the screen, on the whole training years |
 | Losing streaks | Losing trades in a row, by length | A long streak a funded account's daily or total loss limit would end |
 
 ## Diagnose an idea

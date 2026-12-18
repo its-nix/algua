@@ -234,9 +234,10 @@ def idea_page(about: dict[str, Any], v: dict[str, Any]) -> str:
 
 def _nearby(n: dict[str, Any]) -> tuple[str, str, str]:
     title = "Nearby settings"
-    if not n["scored"]:
-        return (title, "Not scored: the idea did not reach the screen, and scoring them here would "
-                "add trials (rule 4).", "")
+    if n.get("whole_training") is False or not n["scored"]:
+        return (title, "Shown only for the whole training years, the window the screen scored "
+                "them on." if n.get("whole_training") is False else "Not scored: the idea did not "
+                "reach the screen, and scoring them here would add trials (rule 4).", "")
     top = max([abs(n["idea_r_total"])] + [abs(c["r_total"]) for r in n["rows"]
                                          for c in (r["lower"], r["higher"]) if c and
                                          c["r_total"] is not None]) or 1.0

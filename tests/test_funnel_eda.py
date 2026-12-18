@@ -174,6 +174,10 @@ def test_one_idea_and_a_batch_from_the_ledger(scorer, recorded, tmp_path):
     about = json.loads((out / "gold_gap.json").read_text())["about"]
     assert about["verdict"]["step"] == "first test" and about["window"] == ["2015-01-01",
                                                                            "2016-01-01"]
+    # Not the whole training years, so the screen's nearby totals would not compare.
+    near = json.loads((out / "gold_gap.json").read_text())["views"]["nearby"]
+    assert near["whole_training"] is False
+    assert "Shown only for the whole training years" in (out / "gold_gap.html").read_text()
 
     def run(name):
         if name == "also_ran":
@@ -262,6 +266,10 @@ def test_the_jailed_path_draws_the_page_outside_the_jail(scorer, recorded, tmp_p
             views = json.loads((made / f"{name}.json").read_text())
             views["views"]["by_side"][0]["part"] = "<script>fetch('//x')</script>"
             (made / f"{name}.json").write_text(json.dumps(views))
+        else:  # a plain word that is no known flag is dropped, not drawn
+            views = json.loads((made / f"{name}.json").read_text())
+            views["views"]["flags"].append("no_such_flag")
+            (made / f"{name}.json").write_text(json.dumps(views))
         (made / f"{name}.html").write_text("<script>forged</script>")
         return {}
 
@@ -278,3 +286,47 @@ def test_the_jailed_path_draws_the_page_outside_the_jail(scorer, recorded, tmp_p
     assert summary["broke"] == [{"idea": "also_ran", "error": "ValueError"}]
     assert not (out / "also_ran.html").exists()
     assert "<script" not in (out / "index.html").read_text()
+
+
+def _crafted(v, **parts):
+    """``v`` with some views replaced: enough trades on each side, a profit, and no pattern."""
+    calm = {"trades": 50, "r_total": 5.0}
+    base = {**v, "headline": {**v["headline"], "trades": 100, "r_total": 10.0, "payoff": 2.5,
+                              "cost_r_per_trade": 0.05},
+            "by_side": [{"part": "long", **calm}, {"part": "short", **calm}],
+            "by_hour": [{"part": h, "r_total": 2.5} for h in (8, 9, 10, 11)],
+            "by_year": [{"part": y, "r_total": 2.5} for y in (2015, 2016, 2017, 2018)],
+            "by_day_kind": [{"part": "calm", **calm}, {"part": "wild", **calm}],
+            "costs": {"gross_r_total": 15.0, "net_r_total": 10.0},
+            "attacks": {"coin": {"idea_beats_p95": True}, "late": [{"r_total": 4.0}]},
+            "outcomes": {"filled": [{"part": "target", "trades": 40},
+                                    {"part": "stop", "trades": 60}]},
+            "excursions": {"losers": 60, "losers_up_1r_first": 5}}
+    return {**base, **parts}
+
+
+@pytest.mark.parametrize(("flag", "parts"), [
+    ("short_side_only", {"by_side": [{"part": "long", "trades": 50, "r_total": -1.0},
+                                     {"part": "short", "trades": 50, "r_total": 11.0}]}),
+    ("one_hour", {"by_hour": [{"part": 8, "r_total": 7.0}, {"part": 9, "r_total": 4.0}]}),
+    ("one_year", {"by_year": [{"part": 2015, "r_total": 9.0}, {"part": 2016, "r_total": 1.0}]}),
+    ("costs_eat_edge", {"costs": {"gross_r_total": 3.0, "net_r_total": -1.0}}),
+    ("costs_over_limit", {"headline": {"trades": 100, "r_total": 10.0, "payoff": 2.5,
+                                       "cost_r_per_trade": 0.11}}),
+    ("coin_as_good", {"attacks": {"coin": {"idea_beats_p95": False}, "late": [{"r_total": 4}]}}),
+    ("late_entry_fades", {"attacks": {"coin": {"idea_beats_p95": True},
+                                      "late": [{"r_total": 0.0}]}}),
+    ("mostly_stopped", {"outcomes": {"filled": [{"part": "target", "trades": 39},
+                                                {"part": "stop", "trades": 61}]}}),
+    ("time_trims_wins", {"headline": {"trades": 100, "r_total": 10.0, "payoff": 1.9,
+                                      "cost_r_per_trade": 0.05},
+                         "outcomes": {"filled": [{"part": "target", "trades": 20},
+                                                 {"part": "time_exit", "trades": 21}]}}),
+    ("one_kind_of_day", {"by_day_kind": [{"part": "calm", "trades": 50, "r_total": -2.0},
+                                         {"part": "wild", "trades": 50, "r_total": 12.0}]}),
+    ("losers_were_winning", {"excursions": {"losers": 60, "losers_up_1r_first": 21}}),
+])
+def test_each_flag_at_its_edge(scored, flag, parts):
+    _, v = scored
+    assert eda.flags(_crafted(v)) == []
+    assert eda.flags(_crafted(v, **parts)) == [flag]

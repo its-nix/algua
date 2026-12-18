@@ -46,7 +46,7 @@ class _Frame:
     def x(self, share: float) -> float:
         return LEFT + share * self.width
 
-    def grid(self, unit: str = "") -> str:
+    def grid(self) -> str:
         out = []
         for v in _ticks(self.lo, self.hi):
             y = self.y(v)
@@ -54,7 +54,7 @@ class _Frame:
             out.append(f'<line class="grid{zero}" x1="{LEFT}" x2="{self.right}"'
                        f' y1="{y:.1f}" y2="{y:.1f}"/><text class="axis" x="{LEFT - 6}" '
                        f'y="{y + 4:.1f}" text-anchor="end">{escape(num(v, _digits(v), False))}'
-                       f'{unit}</text>')
+                       '</text>')
         return "".join(out)
 
 

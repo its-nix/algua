@@ -19,6 +19,7 @@ from math import isfinite
 from pathlib import Path
 from typing import Any
 
+from algua.funnel import steps
 from algua.funnel.eda import FLAGS, views, window
 from algua.funnel.eda_page import batch_page, idea_page
 from algua.funnel.fixes import refine
@@ -62,7 +63,10 @@ def one(scorer: Scorer, ledger: Ledger, name: str, out: Path, span: tuple[date, 
     idea, rec = Idea.load(name, ledger.source(name)), recorded(ledger, name)
     score = scorer.score(refine(idea.rule, rec["fixes"], idea.signal), idea.params, idea.markets,
                          *span)
-    v = views(scorer, score, idea.params, rec["nearby"])
+    # The screen scored the nearby settings on the whole training years: no other window compares.
+    whole = span == steps.TRAINING
+    v = views(scorer, score, idea.params, rec["nearby"] if whole else ())
+    v["nearby"]["whole_training"] = whole
     return _write(out, {"idea": name, "window": [d.isoformat() for d in span],
                         "markets": list(idea.markets), "params": idea.params,
                         "fixes": rec["fixes"], "verdict": rec["verdict"]}, v)
@@ -96,7 +100,8 @@ def publish(ledger: Ledger, name: str, made: Path, out: Path, span: tuple[date, 
     return _write(out, {"idea": name, "window": [d.isoformat() for d in span],
                         "markets": list(got["about"]["markets"]),
                         "params": dict(got["about"]["params"]), "fixes": rec["fixes"],
-                        "verdict": rec["verdict"]}, got["views"])
+                        "verdict": rec["verdict"]},
+                  {**got["views"], "flags": [k for k in got["views"]["flags"] if k in FLAGS]})
 
 
 def _write(out: Path, about: dict[str, Any], v: dict[str, Any]) -> dict[str, Any]:
