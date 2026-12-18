@@ -31,18 +31,21 @@ validation years ([trend preregistration](2026-12-08-futures-trend-preregistrati
 ## Also confirmed
 
 - **The owner's 2R rule has no check.** The screen prints no win rate, average win and loss or payoff, so a
-  rule under 2R is not flagged. Fix: add those fields and flag a payoff under 2.
+  rule under 2R is not flagged. Fix: add those fields and flag a payoff under 2. Agent for the fields (reporting only); owner if the flag should stop an idea.
 - **No path risk in the funnel's output.** No worst day, drawdown or losing streak, which a funded account's
   daily and total loss limits need. The funded replay (`algua/futures/prop_replay.py`) is not a gate by
   design (`docs/PRD.md` §11, line 503: "a later, separate qualification"). It uses daily P&L only
   (`prop_replay.py:11-14`), reads the old idea ledger (`algua/cli/futures_research_cmd.py:145-154`), and
-  does not list FTMO (`deploy/futures/prop_firms.yaml:5-6`).
+  does not list FTMO (`deploy/futures/prop_firms.yaml:5-6`). Fix: print the worst day, drawdown and longest
+  losing streak with each screen result. Agent (reporting only).
 - **Carry cannot be tested.** The files are Databento's continuous front series (`algua/markets/specs.py:108-110, 119-120`), and the panel keeps one contract a session (`algua/funnel/panel.py:58-62`), so a
   second month needs a data purchase (the owner's OK on the price).
 - **No bad-print checks on the funnel's data path** (`algua/markets/minutes.py:86-90`,
-  `algua/funnel/panel.py:43-55`): a single bad high can fill a target.
+  `algua/funnel/panel.py:43-55`): a single bad high can fill a target. Fix: count and flag minutes with an
+  outsized range when the panel is built. Agent for the count; owner before any minute is dropped (rule 2).
 - **Smaller ones:** the look-ahead check is sampled, the random-timing control is one draw, costs are stressed
-  only at 1× and 2×, and there is no bootstrap interval on R per trade.
+  only at 1× and 2×, and there is no bootstrap interval on R per trade. Printing more of these is the agent's
+  call; changing a check that decides a verdict is the owner's.
 
 ## Notes on the numbers
 
@@ -52,7 +55,7 @@ validation years ([trend preregistration](2026-12-08-futures-trend-preregistrati
 - b. 2R wins and 1R losses at a 40% hit rate: mean +0.2 R, standard deviation about 1.47 R. About 270 trades
   (20 a year over the training years, 2010-06 to 2023-11) give an expected t of 0.2 / 1.47 × √270 ≈ 2.2.
   The screen's t is on daily R over every session (`steps.py:34-37`); with one trade a day at most and 0 R on
-  the other days, that t equals this per-trade one.
+  the other days, that t is about the same as this per-trade one.
 - c. Computed with `algua.scoring.checks.deflated_sharpe` at 23,822 trials, 3,250 training days and normal
   returns: 1.59. At 300 trials the same function gives 1.24 to 1.44 (3,400 and 2,500 training days).
 
