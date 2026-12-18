@@ -1,7 +1,9 @@
 """One idea from its file to the judge's mailbox, on an invented panel."""
 
 import json
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import date
 from types import SimpleNamespace
 
@@ -303,3 +305,23 @@ def test_the_fake_run_goes_on_where_it_was_cut(scorer, tmp_path, monkeypatch):
     assert again.stdout == whole.stdout  # another run's idea in the file does not count
     with pytest.raises(ValueError, match="seeds"):
         fakes.cells(fakes.PER_CELL + 1, 0)
+
+
+def test_an_idea_the_desk_cannot_place_is_marked_not_ready_for_paper(run, tmp_path):
+    run.test("gold_gap", IDEA)
+    run.test("gold_break", IDEA.replace('p["stop"], m)', 'p["stop"], m, entry="stop", offset=5)'))
+    for name in ("gold_gap", "gold_break"):
+        assert run.screen(name) == {"passed": True, "t": 3.0, "checks": {"t_at_bar": True}}
+    kept = {a.idea: a.result for a in run.ledger.attempts(steps=("screen",))}
+    assert (kept["gold_gap"]["entries"], kept["gold_break"]["entries"]) == (["limit"], ["stop"])
+    assert flow.desk_ready({"passed": True}) is True  # a funnel-1 screen: limit only
+    by_idea = flow.report(run.ledger)["by_idea"]
+    assert (by_idea["gold_gap"]["desk_ready"], by_idea["gold_break"]["desk_ready"]) == (True, False)
+    assert run.submit("gold_gap", tmp_path / "inbox")["desk_ready"] is True
+    sent = run.submit("gold_break", tmp_path / "inbox")
+    assert sent["submitted"] and sent["desk_ready"] is False
+    doc = json.loads(next((tmp_path / "inbox").glob(f"{sent['ticket']}.json")).read_text())
+    assert doc["engine"] == "funnel-engine-2" and doc["judge"] == exam.JUDGE_VERSION
+    with closing(sqlite3.connect(run.ledger.path)) as db:
+        versions = {v for (v,) in db.execute("select distinct version from attempts")}
+    assert versions == {flow.VERSION} == {"funnel-2"}

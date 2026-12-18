@@ -215,3 +215,22 @@ def test_table_counts_every_idea_that_started():
     got = fakes.table([row(True)] + [row(False)] * 99)
     assert got[0]["screen"] == [0, 0, 0, 0.01] and got[0]["ideas"] == 100
     assert got[0]["screen_upper95"][3] == pytest.approx(0.0466, abs=1e-3)
+
+
+def test_fake_ideas_can_enter_with_market_and_stop_orders(scorer, monkeypatch):
+    limit, stop = fakes.cells(2, 0), fakes.cells(2, 0, "stop")
+    assert [f.seed for f in limit][:2] == [0, 1]  # the preregistered run's seeds, unchanged
+    assert {f.entry for f in limit} == {"limit"} and limit[0] == fakes.Fake.draw(0, 0.1, False)
+    seeds = {f.seed for f in limit} | {f.seed for f in fakes.cells(2, 0, "market")}
+    assert not seeds & {f.seed for f in stop}
+    assert stop[0] == replace(fakes.Fake.draw(stop[0].seed, 0.1, False), entry="stop")
+    fake = replace(fakes.Fake(1, 1.0, ("SP", "CL"), (25, 50), fakes.DAY, None), entry="stop")
+    assert fake.params["beyond"] == fakes.BEYOND
+    got = scorer.score(fake.rule, fake.params, fake.markets, *ALL)
+    assert got.fills and all(t.entry == "stop" and t.offset for _, t, _ in got.fills)
+    monkeypatch.setattr(fakes, "first_test", lambda score: {"passed": True})
+    row = fakes.run(scorer, fake, rounds=0)
+    assert row["entry"] == "stop" and len(row["screens"]) == 1 and not row["fixes"]
+    table = fakes.table([row, {**row, "seed": 2}])
+    assert table[0]["entry"] == "stop" and len(table[0]["screen"]) == 1
+    assert fakes.worker(fakes.ROUNDS) is fakes._work

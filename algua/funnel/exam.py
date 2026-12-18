@@ -41,6 +41,7 @@ from typing import Any
 
 import numpy as np
 
+from algua.funnel.engine import VERSION as ENGINE
 from algua.funnel.panel import Panel
 from algua.funnel.score import IdeaFault, Rule, Scorer
 from algua.markets.specs import SEALED, TRADED
@@ -67,8 +68,8 @@ def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any]) -> dic
     for path in inbox.glob("*.json"):
         if {sha, idea} & _names(path):
             return {"submitted": False, "reason": "already submitted", "sha": sha, "id": idea}
-    doc = {"judge": JUDGE_VERSION, "id": idea, "sha": sha, "source": source, "exam": evidence,
-           "submitted_at": datetime.now(UTC).isoformat(timespec="seconds")}
+    doc = {"judge": JUDGE_VERSION, "engine": ENGINE, "id": idea, "sha": sha, "source": source,
+           "exam": evidence, "submitted_at": datetime.now(UTC).isoformat(timespec="seconds")}
     _write(inbox / f"{ticket(doc)}.json", json.dumps(doc), 0o644)
     return {"submitted": True, "sha": sha, "id": idea, "ticket": ticket(doc)}
 
@@ -177,7 +178,7 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
                 _write(started, "\n".join(tries), 0o600)  # it did not end the judge
                 if not got:
                     continue
-            row = {"id": doc["id"], "sha": doc["sha"], "judge": JUDGE_VERSION,
+            row = {"id": doc["id"], "sha": doc["sha"], "judge": JUDGE_VERSION, "engine": ENGINE,
                    "judged_at": datetime.now(UTC).isoformat(timespec="seconds"), **got}
             _append(record, json.dumps(row) + "\n")
     summary = _publish(record, state, {"unreadable_submissions": unreadable,

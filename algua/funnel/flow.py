@@ -15,13 +15,16 @@ from pathlib import Path
 from typing import Any
 
 from algua.funnel import exam, steps
+from algua.funnel.engine import DESK_ENTRIES
 from algua.funnel.fixes import FIRST, MENU, NAMES, SIGNALS, refine
 from algua.funnel.ledger import Attempt, Ledger, Refused
 from algua.funnel.panel import synthetic
 from algua.funnel.score import IdeaFault, Rule, Score, Scorer
 from algua.markets.specs import TRADED
 
-VERSION = "funnel-1"  # engine, fixes and steps; a change that moves results needs a new one
+# Engine, fixes and steps; a change that moves results needs a new one. funnel-2 (2026-12-18) adds
+# market and stop entries; it plays a limit entry exactly as funnel-1 did.
+VERSION = "funnel-2"
 MAX_FIXES = 0  # set by the fake-idea run: with even one, over 2% of worthless ideas can pass
 # Share of worthless ideas that pass the screen in that run's worst cell, for 0 to 3 fixes: as seen,
 # and its 95% upper bound (docs/research/2026-12-16-funnel-fake-ideas-result.md).
@@ -165,7 +168,7 @@ class Flow:
         """Step 6, once: it ends refinement. Also keeps the evidence the exam will need. Asked
         again, it gives the same answer."""
         if done := self.ledger.attempts(name, ("screen",)):
-            return {k: v for k, v in done[0].result.items() if k not in ("research", "error")}
+            return {k: v for k, v in done[0].result.items() if k not in KEPT_BACK}
         idea, kept, _ = self._refinable(name)
         regime = next((f[5:] for f in kept if f in ("only_calm", "only_wild")), idea.regime)
 
@@ -182,22 +185,27 @@ class Flow:
         bar = LINK_BARS[MAX_FIXES] if self._link(name) else None
         kept_back: dict[str, Any] = {}  # in the ledger, not in the answer
         try:
-            result = _plain(steps.screen(self._score(idea, kept), around, regime, link_bar=bar))
+            got = self._score(idea, kept)
+            result = _plain(steps.screen(got, around, regime, link_bar=bar))
         except IdeaFault as exc:
             result = {"passed": False, "t": None, "checks": {"runs": False}}
             kept_back["error"] = str(exc)[:300]
         else:
-            kept_back["research"] = self._research(idea, kept)
+            kept_back["research"], entries = self._research(idea, kept)
+            kept_back["entries"] = sorted(entries | {t.entry for _, t, _ in got.fills})
         self._add(idea, "screen", kept, result | kept_back, near)
         return result
 
-    def _research(self, idea: Idea, fixes: Sequence[str]) -> list[float] | None:
-        """The exam's evidence. It adds the year after training, which never decides the screen."""
+    def _research(self, idea: Idea, fixes: Sequence[str]) -> tuple[list[float] | None, set[str]]:
+        """The exam's evidence, and the entries it used. It adds the year after training, which
+        never decides the screen."""
         try:
-            daily = self._score(idea, fixes, window=steps.RESEARCH).total()
+            got = self._score(idea, fixes, window=steps.RESEARCH)
         except IdeaFault:
-            return None
-        return [len(daily), float(daily.sum()), float((daily**2).sum())]
+            return None, set()
+        daily = got.total()
+        return ([len(daily), float(daily.sum()), float((daily**2).sum())],
+                {t.entry for _, t, _ in got.fills})
 
     def submit(self, name: str, inbox: Path) -> dict[str, Any]:
         """Step 7: the refined idea to the judge's mailbox, with its evidence from the ledger."""
@@ -210,7 +218,17 @@ class Flow:
                              "training years; a repaired idea needs a new name")
         return exam.submit(inbox, name, idea.refined_source(last.fixes), {
             "params": idea.params, "markets": list(idea.markets),
-            "research": last.result["research"]})
+            "research": last.result["research"]}) | {"desk_ready": desk_ready(last.result)}
+
+
+KEPT_BACK = ("research", "error", "entries")  # in the ledger, never in the screen's answer
+
+
+def desk_ready(screened: dict[str, Any]) -> bool:
+    """Can the paper desk place this idea's entries (rule 10)? A screen from before funnel-2 holds
+    no ``entries``: only limit entries existed then. Paper (step 8, the owner's track) takes only an
+    idea for which this is true, until the desk can place market and stop entries."""
+    return set(screened.get("entries", ["limit"])) <= set(DESK_ENTRIES)
 
 
 def check(name: str, source: str) -> dict[str, Any]:
@@ -249,7 +267,8 @@ def report(ledger: Ledger) -> dict[str, Any]:
         elif a.step == "screen":
             t = a.result["t"]
             idea |= {"screen": a.result["passed"], "t": None if t is None else round(t, 2),
-                     "failed": [k for k, ok in a.result["checks"].items() if not ok]}
+                     "failed": [k for k, ok in a.result["checks"].items() if not ok],
+                     "desk_ready": desk_ready(a.result)}
     return {"ideas": len(ideas), "passed_first_test": sum(bool(i["first_test"]) for i in
                                                           ideas.values()),
             "passed_screen": sum(bool(i["screen"]) for i in ideas.values()),

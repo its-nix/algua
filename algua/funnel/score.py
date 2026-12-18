@@ -196,7 +196,7 @@ class Scorer:
 
     def _random(self, trade: Trade, adr: float, peer: int, peer_adr: float, restate: bool
                 ) -> float:
-        """The trade's clock minute, side and sizes (rescaled) on the partner session."""
+        """The trade's clock minute, side, entry and sizes (rescaled) on the partner session."""
         bars = self.panel.bars[trade.market][peer]
         if not bars[trade.index, 4]:
             return 0.0
@@ -207,7 +207,8 @@ class Scorer:
         there = replace(
             trade, stop=resize(trade.stop), target=resize(trade.target),
             trail=None if trade.trail is None else resize(trade.trail),
-            breakeven=None if trade.breakeven is None else resize(trade.breakeven))
+            breakeven=None if trade.breakeven is None else resize(trade.breakeven),
+            offset=None if trade.offset is None else resize(trade.offset))
         return net_r(there, self.replay(peer, there), restate)
 
 

@@ -1,7 +1,11 @@
 **What the desk does by itself** (the same for every idea; do not describe it, code it or object to it):
-- The order is a limit at the close of the minute that decides. It fills from the next minute on, only when the
-  price trades through it. Unfilled, it waits until the idea's exit time or 14:50. No other order type exists.
-- Stop and target count from that limit. A minute that touches both counts as the stop.
+- The entry is one of three orders, chosen by the idea. A limit (the usual one) at the close of the minute that
+  decides fills from the next minute on, only when the price trades back through it: it buys a pullback. A market
+  order fills at the open of the next minute that trades. A stop order a set number of ticks beyond that close, in
+  the trade's direction, fills when the price reaches it, or at the open if the price jumps past it: it buys a
+  breakout. Market and stop orders pay one tick more in the market's main hours and two outside them. An unfilled
+  order waits until the idea's exit time or 14:50. No other order type exists.
+- Stop and target count from the fill price. A minute that touches both counts as the stop.
 - Everything is closed by 14:55, or at the idea's own exit time. One position per market at a time, each with
   the same risk.
 
