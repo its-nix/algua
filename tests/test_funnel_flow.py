@@ -303,3 +303,15 @@ def test_the_fake_run_goes_on_where_it_was_cut(scorer, tmp_path, monkeypatch):
     assert again.stdout == whole.stdout  # another run's idea in the file does not count
     with pytest.raises(ValueError, match="seeds"):
         fakes.cells(fakes.PER_CELL + 1, 0)
+
+
+def test_a_nearby_setting_under_2r_is_left_out_not_a_fault(run):
+    """Near 2R, a wider stop or a nearer target is a setting the idea may not trade."""
+    tight = IDEA.replace('{"stop": 30, "gap": 10}', '{"stop": 30, "target": 80, "gap": 10}')
+    tight = tight.replace('3 * p["stop"]', 'p["target"]')
+    run.test("tight", tight)
+    assert run.screen("tight")["passed"]
+    near = run.ledger.attempts("tight", ("nearby",))
+    assert [a.params for a in near if a.result.get("under_2r")] == [
+        {"stop": 45, "target": 80, "gap": 10}, {"stop": 30, "target": 53, "gap": 10}]
+    assert sum("net_r" in a.result for a in near) == 4

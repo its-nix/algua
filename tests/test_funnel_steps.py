@@ -226,3 +226,23 @@ def test_a_fix_never_takes_a_trade_under_2r():
     assert MENU["target_nearer"](trade, None).target == 60
     assert MENU["stop_tighter"](trade, None).stop == 20
     assert MENU["stop_wider"](Trade(900, 1, 30, 120, "GC"), None).stop == 45
+
+
+@pytest.mark.parametrize(("payoff", "ok"), [(None, True), (2.0, True), (1.999, False)])
+def test_the_screen_needs_an_average_win_twice_the_average_loss(scorer, monkeypatch, payoff, ok):
+    got = scorer.score(lambda day, p: [Trade(900, 1, 30, 60, m) for m in day.markets], {},
+                       ("GC",), *steps.TRAINING)
+    monkeypatch.setattr(steps, "t_stat", lambda daily: 9.0)
+    monkeypatch.setattr(steps, "shape", lambda s, on: {"per_trade": {"payoff": payoff}})
+    assert steps.screen(got, lambda: [])["checks"]["payoff_at_least_2r"] is ok
+
+
+def test_control_ideas_always_trade_2r(scorer):
+    """Fake ideas go through the same 2R check as real ones, after rounding on every day."""
+    from algua.funnel.fakes import Fake
+
+    for seed in range(12):
+        fake = Fake.draw(seed, 1.0, group=bool(seed % 2))
+        for i in range(0, len(scorer.panel.days), 5):
+            for trade in fake.rule(scorer.day(i, fake.markets), fake.params):
+                assert trade.target >= 2 * trade.stop
