@@ -9,6 +9,7 @@ sources:
   - "https://github.com/its-nix/algua/blob/c9861c38529ad9edb1296308c697b50f1aa01b3a/docs/research/2026-12-16-funnel-batch-1-result.md"
   - "../sources/2026-12-17-what-works/README.md"
   - "../sources/2026-12-17-what-works/findings-works.md"
+  - "../sources/2026-12-17-what-works/findings-does-not-work.md"
 ---
 # Same-day price-pattern ideas written by AI: none passed and no edge was detected
 
@@ -32,8 +33,10 @@ an open proposal to the owner (see the round-1 overview).
 - The 32 ideas of the retest averaged +0.6 R per idea over five years (2019 to 2023, before costs,
   t 0.29 where 1.65 was needed; that was a test of the batch average, not the 2.70 screen each idea faces), against about 10 R per idea in costs (3,675 trades, 325 R of costs).
 - Outside, a few same-day results are reported to survive costs, among them the Nasdaq trend rule with no
-  profit target, the QQQ noise band and the Tokyo 9:55 fix (works findings). This bullet is one-sided
-  until part 2 of the round-1 import brings the outside results that fail.
+  profit target, the QQQ noise band and the Tokyo 9:55 fix (works findings). Many more fail, among them
+  the preregistered Nasdaq opening-range breakout and a VWAP edge that faded after publication; a wider
+  re-test of the 100 most-viewed YouTube strategies (several markets and holds) found none that held up
+  robustly, with 41 making money before costs and 28 after (does-not-work findings).
 
 ## Limits
 

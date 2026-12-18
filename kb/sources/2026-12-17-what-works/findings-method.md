@@ -1,0 +1,423 @@
+---
+type: source
+validity: provisional
+owner: venture-lead
+created: "2026-12-17"
+updated: "2026-12-18"
+sources:
+  - "README.md"
+---
+**PROVISIONAL.** Generated from the agents' findings files; outside claims, not Algua results.
+
+# Method: 102 findings
+
+Outside claims, sorted by strength of evidence (live money first) and then confidence. Each one names its source. The per-source logs stay in the private research store; only the logs in the `logs` folder beside this file are published (README.md names them).
+
+- **In the best live record found, the realised average win never reached twice the average loss in any of the five years that were reported.** (live-money, confidence high; Diversified futures; Weeks)
+  - Evidence: Carver, percent wins and average win / average loss: 2015/16 41.4% and 1.84; 2016/17 37% and 1.66 (whole account, including stocks and hedge); 2017/18 41.4% and 1.5, profit factor 0.98; 2018/19 43.2% and 1.31, profit factor 1.0; 2019/20 47.7% and 1.85, profit factor 1.69. Trades per year: not stated.
+  - For Algua: Keep 2R as a planned trade shape, not as a required realised average. A filter asking for a realised average win of at least 2x the average loss would have rejected this record every year. Report planned R and realised payoff separately. Changing the 2R rule is the owner's decision.
+  - Source: https://qoppac.blogspot.com/2016/04/ ; https://qoppac.blogspot.com/2017/04/ ; https://qoppac.blogspot.com/2018/04/ ; https://qoppac.blogspot.com/2019/04/ ; https://qoppac.blogspot.com/2020/04/
+- **Live Sharpe is usually half the backtest or worse.** (live-money, confidence high; Many; Many)
+  - Evidence: Carver: backtest about 1.4, live about 0.75 over some 12 years. Suhonen et al. 2017, 215 strategies from 15 banks: median Sharpe 1.20 in backtest, 0.31 live (-73%); 30.2% negative live, 8.4% matched or beat the backtest; the most complex lost over 30 points more than the simplest. The bank figures come from a summary page; the paper was not opened.
+  - For Algua: Halve any tested edge before simulating funded-account pass odds. Prefer ideas with few parameters.
+  - Source: https://algoadvantage.substack.com/p/what-a-backtest-is-really-for ; https://www.truthsayer.com/insights/backtested-vs-live-traded-signals
+- **Unpaid profit in funded accounts should be valued at zero.** (live-money, confidence medium; prop-firm funded accounts; not returned)
+  - Evidence: The earlier video expected $10,019 more from five funded accounts. By this one, payouts had grown by about $2,147 (our arithmetic, using his $407.32 correction), and one trade on 10 December erased almost $8,000 of profit on a $50,000 funded account after he broke his own rules. Some balances may still be open.
+  - For Algua: Count only cash received in our funded planning, and keep bot-only execution with a hard per-trade risk limit.
+  - Source: https://www.youtube.com/watch?v=TI0I7AYS1-c and https://www.youtube.com/watch?v=vpPkcLPUmm4
+- **Replaying every choice with only the data available at the end of 2020 destroyed most of the sweep strategy's result.** (out-of-sample, confidence high; gold, Bitcoin, S&P 500, Nasdaq, British pound; not stated; one-hour trailing stop)
+  - Evidence: Before to after 2021: pound +46 to -28, S&P 72 to 13, Nasdaq 73 to 23, Bitcoin 63 to 52 (units not stated, probably R). Gold lost before 2021 in all versions, so it would never have been picked.
+  - For Algua: Replay the whole selection process (market, time frame, settings) at a past date and trade it forward, not only the final rule. This shows how much our own selection step inflates results.
+  - Source: ie6AtdvYr0U 8:01-8:43
+- **The best result of a big search looks excellent even when there is no edge, so the whole search must be repeated with a coin choosing the side.** (out-of-sample, confidence high; Nasdaq futures; intraday)
+  - Evidence: Best Nasdaq variant: +$192 a trade, t 4.2 in 2020-23, then -$5 a trade from 2024. Best coin strategy on the same grid: t 3.75.
+  - For Algua: For any grid or refinement step, run the same search with coin sides and compare three counts: winners when picking, share that holds up, winners in both periods. Run many coin grids, since he describes only one. Our fixed 2.70 bar does not protect the best of a grid.
+  - Source: MZLT8K6FrV4 5:28-7:05
+- **Professional strategies lose most of their tested Sharpe once live, and complex rules lose the most.** (out-of-sample, confidence high; Multi-asset systematic strategies; not stated)
+  - Evidence: 215 bank strategy indices from 17 banks, backtests averaging 10.7 years and live periods averaging 4.6 years. Median Sharpe fell 73%. Only 18 of 215 (8.4%) matched or beat the backtest and 65 (30%) had a negative live Sharpe. The most complex lost over 30 percentage points more than the simplest. Read from a detailed summary; the paper itself was not opened.
+  - For Algua: Plan risk and expected payout at about a quarter to a half of tested Sharpe. Record the number of conditions on each idea card and prefer simple rules.
+  - Source: https://hedgefundalpha.com/strategies/alternative-beta-strategies-complexity-magical-backtests/
+- **Backtest Sharpe says almost nothing about later results for retail-built strategies, and more backtesting makes the gap larger.** (out-of-sample, confidence high; US stocks, retail-built algorithms; not stated)
+  - Evidence: 888 Quantopian strategies with at least 6 months out of sample: R-squared under 0.025 for Sharpe. Volatility, drawdown and hedging features predicted better; a model using many features reached R-squared 0.17. The window is one regime (June 2015 to Feb 2016). This is out-of-sample simulation, not live money, although some articles call it live.
+  - For Algua: Agrees with our rules on counting every attempt and honesty checks. Among ideas that pass the bar, do not rank by train t or Sharpe; rank by cost margin, stability, trade count and drawdown.
+  - Source: https://quantpedia.com/quantopians-academic-paper-about-in-vs-out-of-sample-performance-of-trading-alg/
+- **A convincing economic reason does not make a pattern survive better than plain data mining.** (out-of-sample, confidence high; US stocks, long-short; months)
+  - Evidence: Chen, Lopez-Lira, Zimmermann: 29,000 accounting ratios mined for t over 2.0 against peer-reviewed predictors. Both keep about 50% of their predictive power after the original sample, and research with risk or equilibrium theory does no better. Paper opened (version of 2025-12-29).
+  - For Algua: Matches our own 'a good story is not evidence' and conflicts with the reason-first advice of Longmore and Asness. Keep 'who pays us' as a source of ideas, but give it no weight in deciding what passes. Stocks, not futures.
+  - Source: https://arxiv.org/abs/2212.10317; https://x.com/achenfinance/status/1605645395132129280 (2022-12-21)
+- **Published strategies lose about a third to a half of their result out of sample.** (out-of-sample, confidence high; mostly stocks, some multi-asset; mostly months)
+  - Evidence: Falck, Rej, Thesmar: 72 published strategies, Sharpe down about one half after publication; complexity and sensitivity to outliers help predict the drop. Muravyev: 1,328 replications, 75% held in sample; 1,005 in later data, 42% held, median size 0.93 to 0.45 of published. Quantpedia: 355 strategies, median Sharpe 1.180 to 0.662. Harvey: 'We usually haircut backtests by 50%'.
+  - For Algua: Halve any passing result before sizing it or comparing it with the funded-account targets. Keep our checks on simplicity and on profit without the best days: these are the overfitting signs with evidence behind them.
+  - Source: https://arxiv.org/pdf/2105.01380; https://x.com/dmuravyev/status/2098067702275326357 (2026-09-10); https://quantpedia.com/in-sample-vs-out-of-sample-analysis-of-trading-strategies/; https://x.com/camharvey/status/1702836096676102287 (2023-09-16)
+- **Live results come in far below the backtest; a cut of half or more is the normal case.** (out-of-sample, confidence high; equities, rates, FX, credit, commodities; various)
+  - Evidence: 215 bank strategies: median Sharpe fell 73% from backtest to live, only 18 of 215 matched their backtest, 65 were negative, and the most complex lost over 30 points more than the simplest. 1,726 bank strategies at 10% volatility: 4.1% in the year before launch, 1.0% in the year after. 72 published stock anomalies: Sharpe down 43% after publication.
+  - For Algua: Cut every backtest Sharpe by at least half before sizing or simulating a funded account. Compare a candidate with the plain version of its own style, and mark it down if that style just had a hot run.
+  - Source: https://hedgefundalpha.com/strategies/alternative-beta-strategies-complexity-magical-backtests/ (summary and abstract; original paper not opened) ; https://arxiv.org/pdf/2604.18821 (Table 3) ; https://arxiv.org/pdf/2105.01380
+- **The backtest Sharpe barely predicts later results; complexity, dependence on a few observations and heavy re-testing are the warning signs.** (out-of-sample, confidence high; US stocks; various)
+  - Evidence: 888 Quantopian algorithms: backtest Sharpe explains under 2.5% of later Sharpe, while volatility carries over (R2 0.67) and drawdown partly (0.34). More backtesting went with a bigger shortfall (weak but highly significant). In 72 anomalies, the number of operations and sensitivity to outliers predicted decay; the in-sample t was only a weak predictor.
+  - For Algua: Supports our 'survives removing its best days' check. Add a simple complexity count (number of operations and settings) to each card. Rank survivors by stability, not by best Sharpe.
+  - Source: Quantopian paper (Wiecki et al., SSRN 2745220, PDF copy on c.mql5.com) ; https://arxiv.org/pdf/2105.01380
+- **A fair order for judging a large search: choose one winner per family on rolling tests, then correct the final test for the whole search with a bootstrap that respects that settings resemble each other.** (out-of-sample, confidence medium; SPY; daily to weekly bars)
+  - Evidence: Five expanding train-then-test steps with a 30-bar purge and 5-bar embargo, final 20% held back, stationary bootstrap max-t correction across five bar sizes. 16 apparent winners became 0 (transcript excerpts).
+  - For Algua: New detail for our attempt counting: related settings are not treated as independent. Also adds 4 times costs and one extra bar of delay as routine stress checks; we use double costs.
+  - Source: https://www.youtube.com/watch?v=7G8HOUttqIw
+- **An edge of a few hundredths of R per trade cannot be proven with a few hundred trades.** (out-of-sample, confidence medium; any; numbers from Nasdaq; any)
+  - Evidence: Derived by us from his numbers: 609 trades and a 95% range of -0.051R to +0.108R mean trades spread about 1.0R around the average. At +0.027R per trade, reaching t 2.70 takes about 10,000 trades.
+  - For Algua: Our ideas trade about 20 days a year, so we need a much larger edge per trade or the same rule pooled across many markets. Showing R per trade with its 95% range makes 'could be luck' visible.
+  - Source: https://www.youtube.com/watch?v=lJXSgvtUa8I (our calculation)
+- **The exit that looks best on recent years may not be the best on older years.** (out-of-sample, confidence medium; Nasdaq 100 future; intraday)
+  - Evidence: Initial stop and out at the close: +270R against +197R for the trailing stop in 2020-2026, but +157R against +175R in 2010-2019. Both made money in both periods.
+  - For Algua: Supports letting winners run (both exits have no fixed target) over our fixed targets. Fix one exit in advance or judge exits on all periods; do not pick the exit on recent data.
+  - Source: NrtGeVg9NTw 445-475; vP9YNnrftiA 454-489
+- **Repeating the whole parameter search on shuffled prices, on both the search years and the forward years, exposes rules that only looked good.** (out-of-sample, confidence medium; Bitcoin, hourly; hours to days, always in the market)
+  - Evidence: Hourly Bitcoin Donchian breakout: shuffle test p 0.3% on 2016-2019 (1,000 runs) but about 22% on 2020 (200 runs), so it fails. Method confirmed in the author's public code, which we read but did not run.
+  - For Algua: New to us in this form: docs/research does not mention price shuffles. Useful as an extra attack on a candidate that already passes costs. Intraday futures would need whole days or same-time-of-day shuffles (our comment). It does not correct for the number of ideas tried.
+  - Source: https://www.youtube.com/watch?v=NLBXgSmRBgU and https://github.com/neurotrader888/mcpt
+- **A language model may remember the 'unseen' test years, so locking the data file does not make the exam blind.** (out-of-sample, confidence medium; Bitcoin; applies to any market; Any)
+  - Evidence: Asked separately, Claude knew roughly a third of the locked period: it put the opening price at $59,000-61,000 (real $61,156), named the month of the low and knew of the run to $108,000, with high confidence.
+  - For Algua: Most important point for Algua. Our idea writer may know 2010-2023 and part of the sealed years after 2024-11. The clean tests are data after the model's training cutoff, or a forward test with each idea time-stamped first.
+  - Source: https://www.youtube.com/watch?v=rL3lUFQlWlA caption excerpts via Google index
+- **Testing nearby settings exposes a fragile winner.** (out-of-sample, confidence medium; Bitcoin; Not stated)
+  - Evidence: A small change of the threshold raised the locked Sharpe by about 0.2, and moving the look-back by one day made it collapse. The exact size of the threshold change is garbled in the captions.
+  - For Algua: Agrees with our nearby-settings check; keep it.
+  - Source: https://www.youtube.com/watch?v=rL3lUFQlWlA caption excerpts via Google index
+- **Choosing with hindsight overstates what honest selection earns, even with diversified real funds.** (out-of-sample, confidence medium; trend-following fund managers; yearly re-selection)
+  - Evidence: Brennan picked 10 of 50 managers. With hindsight: 8.83% a year, worst drawdown 12.63%. Picked year by year on past data only: 7.05% and 11.54%, about 20% less return (our arithmetic). Years, ranking rule and any comparison with random picks or all 50 were not returned. Partial source.
+  - For Algua: If we ever choose among several passing strategies, compare the choice with holding all of them and with random choice. For single rules picked from many backtests our own drop was far larger (euro rollover fade: t 2.85, then -0.2).
+  - Source: https://www.youtube.com/watch?v=au7YVQKhsis [22:00-26:00, Gemini transcript excerpt]
+- **Under Topstep 50K rules a zero-skill coin flip passes about 26% of challenges (19% with $4 commission). Topstep's real customers pass 16.8%.** (paper, confidence high; prop-firm rules, simulated independent trades; intraday, 5 trades a day)
+  - Evidence: Formula 2,000 / 5,000 = 40%; simulation 38.8% on 100,000 accounts with a fixed floor (transcript says 60,000; screen says 100,000). The trailing floor and smaller rules take it to 26%, and $4 commission to 19% ('17' in speech). Topstep 2025: 16.8% pass, 33.3% of funded accounts ever paid (coin flip 62%), 0.71% reach real money.
+  - For Algua: Agrees with our PRD figure of about 40% with a fixed floor. Pass rate alone says little about skill.
+  - Source: Algovibes, https://www.youtube.com/watch?v=kDFD_5CGT0U at 2:00
+- **Judge live and paper runs on closed plus open profit, and expect unrelated strategies to fail together.** (paper, confidence low; crypto; 18-day window)
+  - Evidence: Closed profit of +$115 hid open losses of -$130. Four unrelated strategies (grid, DeFi flow, exchange premium, stablecoin dominance) broke at the same moment.
+  - For Algua: For a funded account with a 5% daily loss limit, count total open risk across strategies. Set the minimum paper run in trades, not days.
+  - Source: https://www.youtube.com/watch?v=MbGJTUsQHkw
+- **The rule passed double costs, nearby settings and six positive years, and still failed on the frozen data. These checks reuse the data that picked the rule, so they cannot replace a sealed exam. The 'validation' period was part of the ranking, so it was training data too.** (backtest, confidence high; Nasdaq futures; intraday)
+  - Evidence: Ranked on the weaker of the discovery and validation Sharpe, as the best of 20,976 configurations [frame 130s, t 1:49-2:12]. At $90 cost it still made about $224k. Thresholds 0.05x, 0.15x and 0.20x all made money before the freeze [frame 240s]. The equity curve is flat through 2020-2021 and most profit comes from 2022 on [frame 178s]. Our arithmetic: t about 2.8, against about 3.3 expected for the best of 2,000 independent tries.
+  - For Algua: Supports our rules 3 and 4 (one-use sealed exam, every attempt counts). Any period used for ranking must count as training. Moving the threshold after seeing the test is re-optimisation (0.20x would have made +$55k).
+  - Source: Algovibes, https://www.youtube.com/watch?v=EruGJ-YIBWA
+- **A deliberate look-ahead version turns the losing ICT model into a winner. Running such a peeking twin is a cheap alarm for look-ahead.** (backtest, confidence high; Nasdaq futures; intraday)
+  - Evidence: Same rules, but the entry search may start when the 4-hour C2 candle opens, as if its close were already known: 218 trades, 38.5% winners, PF 1.19, +25.4R. The honest version: 143 trades, PF 0.90, -9.0R [t 8:23-9:06, F 8:50]. The community member's first backtest was profitable only because of this kind of peeking [t 2:11].
+  - For Algua: Supports our rule 1 (no look-ahead). If an honest version loses while a peeking version wins, the story came from finished charts.
+  - Source: Algovibes, https://www.youtube.com/watch?v=PbHtktrW3rU
+- **A single outlier trade can carry a whole backtest, so the result should be tested without its best single trade, not only without its best days.** (backtest, confidence high; USDJPY; 3 years 2 months for that trade)
+  - Evidence: The best setting fell from +689% to +80% in 10 years once one trade was removed: a USDJPY short from Jan 2017 to Mar 2020 with a 4.9-pip stop that made 338 times its risk (8:29-8:53).
+  - For Algua: New check for our scorer. It matters for our 2R-minimum rule: tight stops with far targets and no time exit can make 300R+ outliers, so a cap on how much one trade may contribute is needed.
+  - Source: Algovibes, https://www.youtube.com/watch?v=haHLNEa-r_Y at 8:29
+- **A truncation test finds look-ahead in strategy code: cut the data at random points, re-run, and check the earlier results do not change; plant a known cheat to show the test catches it.** (backtest, confidence high; any; any)
+  - Evidence: Algovibes' own code: 250 random cuts, 0 changes. A version built to cheat by one candle was caught 82 times (16:17-16:32, frame 990).
+  - For Algua: New for us. Our loaders already serve data only up to decision time, but this tests the strategy code itself. Cheap to add as an honesty check.
+  - Source: Algovibes, https://www.youtube.com/watch?v=haHLNEa-r_Y at 16:17
+- **Use two separate controls for long or multi-day ideas: holding the same markets at the same exposure, and random entries with the same holding time.** (backtest, confidence high; Any; Any, mainly multi-day)
+  - Evidence: The breakout looked strong alone (profit factor 1.88 Nasdaq, 2.68 S&P, 1.32 gold after costs) and failed to show timing skill only when compared with these two controls.
+  - For Algua: Partly new to us: a random-direction control alone would let a long-only drift rule look good.
+  - Source: https://www.youtube.com/watch?v=ozTGbOYXVhE (description and indexed excerpt)
+- **A validation profit can survive higher costs, later entry and nearby settings and still depend on a handful of trades.** (backtest, confidence high; Nasdaq futures (NQ); 2 hours)
+  - Evidence: Validation $60,935 over 277 trades. Cost raised to $125: $38,775. Entry at 10:05: $68,880. Tree depth 3 or 5: $50,015 and $53,505. Best 5 trades removed: $22,515. Best 10 removed: -$2,270. Only stronger forecasts: 68 trades, Sharpe 0.42.
+  - For Algua: Supports our rule that profit must survive removing its best days. Cost and nearby-settings checks alone would have passed this model. A larger forecast was not a better one, so do not size up on it.
+  - Source: https://www.youtube.com/watch?v=Kztnv63U6AE, frame at 12:50 and contact sheet near 13:50
+- **Profit comes from a few very large trend days, so an open-ended exit is essential and deletion tests will look brutal.** (backtest, confidence high; Nasdaq 100 futures; intraday)
+  - Evidence: Viewer strategy: without the best 51 of 1,020 trades, +197R becomes -48R; median trade is a loss; 12 losses in a row; 304 days without a new high. Noise band: without the 10 best of 1,667 days, $19,354 falls to $7,339; the wildest 20% of days earn $56,000 and the other 80% lose $37,000.
+  - For Algua: Supports our suspicion that fixed targets cap the winners. Let the idea engine test 'stop plus time exit, no target'. Compare the 'remove the best days' check with random-direction runs that use the same exits, not only with zero.
+  - Source: vP9YNnrftiA 10:33-11:40; frame 11:00; rnk-u1Wcn2A 5:11-5:30, 8:01-8:20; frame 8:15
+- **Random entries with this exit made money in 2020-2026, so beating zero is not proof of a signal.** (backtest, confidence high; Nasdaq 100 futures; intraday)
+  - Evidence: Coin-flip median +60R and best +131R over 2020-Nov 2026 (viewer: median +37.92R, 95th percentile +99.01R, 2020-2025). In 2010-2019 the typical coin flip lost 34R. Excess of the strategy over random in 2020-2026 is about 137R, or 0.13R per trade (derived), not 0.19R.
+  - For Algua: We already run a random-direction control. Report the excess over the median random run as the main effect size, next to R per trade.
+  - Source: vP9YNnrftiA 5:06-6:15; frames 5:58 and 6:10; NrtGeVg9NTw 3:05-3:20
+- **Tiny stops turn a small cost into a large share of the risk and destroy the edge.** (backtest, confidence high; QQQ and TQQQ; intraday)
+  - Evidence: Opening-range breakout on TQQQ with a stop of about 15 cents, May 2018 to Oct 2026, $25,000 start: $6.6 million with no slippage; $1.1 million at 0.5 cent each way; $268,000 at 1 cent; $88,000 at 1.5 cents; -26% at 2 cents with a 96% drawdown; -95% at 3 cents. At 2 cents the cost is about a quarter of 1R. A QQQ stop of about 60 cents at 2 cents each way (about 0.07R, derived) survived: $25,000 to $105,000, about 18% a year, drawdown 33%.
+  - For Algua: Add an early gate: round-trip cost as a share of 1R, checked before the test runs. Our ideas paid 0.08R. The viewer strategy's slippage is about 0.015R a trade (derived: 1R is about 30 to 38 points), so a wider stop on the Nasdaq is the most direct fix for our cost problem.
+  - Source: hrsyFccgOOE 4:44-6:40 and 8:13-8:40; R shares partly derived by us
+- **A profit or Sharpe bar on locked data does not measure skill in a rising market: random strategies pass it.** (backtest, confidence high; several markets including Nasdaq; not stated)
+  - Evidence: A 'Sharpe above 0.5 on unseen data' filter passed 48% of 9,000 random strategies against 13.5% of the real ones; the Nasdaq itself had a Sharpe of about 0.8 in 2018-2025.
+  - For Algua: Our screen already compares with random timing on the same side and exit. Keep that for multi-day ideas, calibrate the bar with random strategies that carry the market's own drift, and add a comparison with simply holding at equal risk.
+  - Source: fqotAkCaGqo 363-416
+- **Fill assumptions alone can create or destroy a short-term edge; stop-order entries are where the cost sits.** (backtest, confidence high; Nasdaq futures, US stocks, S&P micro; Intraday)
+  - Evidence: MNQ breakout: 0.16R slippage per trade on minute bars against 0.04R on second bars. Stock breakouts on an IBKR paper account: median entry 0.47R worse than the level, break-even needs about 0.23R. A delayed volume filter that kept the old entry price showed +0.90R per trade and became -0.11R when fixed. Carver's scalping bot: simulated Sharpe 28.9 or -120 depending on stop fills; 'It didn't work' live after a couple of days.
+  - For Algua: Add a guard that every entry price was tradable at or after the decision time, report how far price had already moved, and simulate stop fills on one-second or tick data.
+  - Source: (link removed: forum post by a private person) ; (link removed: forum post by a private person) ; https://www.mql5.com/en/blogs/post/776238 ; https://qoppac.blogspot.com/2025/05/can-i-build-scalping-bot-blogpost-with.html
+- **Volatility targeting improves long-stock risk but is not a source of profit for other markets or strategies.** (backtest, confidence high; 60+ assets; 103 US stock strategies; Daily resizing)
+  - Evidence: US stocks 1927-2017: Sharpe 0.40 to between 0.48 and 0.51 with scaling, net of 1 bp cost; effect on bonds, currencies and commodities 'negligible', though extreme losses shrink everywhere. Across 103 stock strategies, volatility-managed versions had a higher Sharpe in only 53, and significantly in 8; real-time versions generally did worse.
+  - For Algua: Use it to size positions inside the 5% daily and 10% total loss limits, and never count it as edge. Agrees with our own near miss on volatility-managed SPY.
+  - Source: https://people.duke.edu/~charvey/Research/Published_Papers/P135_The_impact_of.pdf
+- **With a real edge, smaller risk per trade raises the pass rate. With a negative edge, bigger risk raises it. High-risk challenge tricks therefore only look like they work.** (backtest, confidence high; generic simulation; not stated)
+  - Evidence: One phase, +10% before -10%, 20,000 simulated runs, 40% wins, no daily limit. Edge +0.12R: 93.5% pass at 0.5% risk, 79.5% at 1%, 65.9% at 2%. Edge 0: 49.9%, 49.8%, 48.6%. Edge -0.05R: 20.4%, 33.0%, 40.0%. Median trades with the edge: 119, 40, 11. The author develops a trading robot, but the script is published and my arithmetic gives similar results.
+  - For Algua: Size at about 0.5% for 2R ideas, with 1% as the ceiling. Never raise risk to pass faster.
+  - Source: https://www.mql5.com/en/blogs/post/784191
+- **The way a backtest closes trades can create about half of the profit: 'level touched today, out at the next open' against real resting orders.** (backtest, confidence high; Gold futures, daily; days)
+  - Evidence: Daily gold strategy on futures: +88.2R with touch-then-next-open exits, +48.9R with real stop and target orders. The screen says 45% of the profit was waiting for the next open; a 1R target paid 1.22R on average. Read from frames 4:19 to 4:46.
+  - For Algua: New check for our multi-day candidates: score them with resting orders at the stop and target. Any exit that waits for the next bar must be shown both ways.
+  - Source: https://www.youtube.com/watch?v=r3p1r4jwF9c (frames; narration not heard)
+- **A 1R stop that waits for the next open is not a 1R stop.** (backtest, confidence high; Gold futures, daily; days)
+  - Evidence: 22 trades went past 1.5R and the worst reached about 3R. The video's advice is real stop orders and 'size for 3R of pain' (frames 5:10 and 7:16).
+  - For Algua: Matters for a funded account with a 5% daily loss limit. Report the worst loss in R, not only the planned risk.
+  - Source: https://www.youtube.com/watch?v=r3p1r4jwF9c
+- **Entering on random dates, in the same direction with the same holding time, is the control that exposes market drift posing as skill.** (backtest, confidence high; US stocks and Nasdaq future; overnight to 60 days)
+  - Evidence: It took away 5.7 of 6.5 points per trade from the earnings rule, and showed $84,000 of $138,000 was ordinary drift in the overnight rule.
+  - For Algua: Our random-direction control alone does not catch this for long-only, multi-day rules. Anything held overnight should also be compared with random dates.
+  - Source: https://www.youtube.com/watch?v=3l5YrQl9mnk (partial; logs/3l5YrQl9mnk.md)
+- **The '+6511%' headline comes from growing the position up to 15 contracts, not from a stronger edge.** (backtest, confidence high; S&P 500 E-mini future, 2007-2025; not stated)
+  - Evidence: Size is 1 + round(0.33 x net equity / $15,000), maximum 15 contracts. Result 'almost a million dollars' (14:00) with 'some big drawdowns' (14:16) that are not quantified.
+  - For Algua: Judge outside results on the one-contract curve or in R. Growing size like this with large drawdowns is a poor match for a funded account's 5% daily and 10% total loss limits.
+  - Source: https://www.youtube.com/watch?v=Ea28PguOTUY (12:24-14:18; logs/Ea28PguOTUY.md)
+- **Replaying the account from every start date, and counting independent episodes, shows how luck in the start date drives prop results. The same portfolio can pay 6 times or fail on day 88.** (backtest, confidence medium; futures prop challenges; any)
+  - Evidence: Start 2018-05-09: 6 payouts, $12,580 gross, $11,173 net, still open on day 250. Start 2024-07-08: 2 payouts ($5,000 gross, $4,351 net), then failed the daily loss limit on day 88 [t 19:26-19:55, frames 19:20, 20:00]. Second row: survival 39.4%, first payout 56.1% of funded runs [frame 20:50]. Independent episodes ranged from 11 to 213 per row.
+  - For Algua: Worth copying for an FTMO Swing replay. Check limits inside the bar, not only at hourly closes, which overstates survival.
+  - Source: Build Alpha, https://www.youtube.com/watch?v=K2t7H0EDcmI
+- **Holding the breakout all day without a bracket makes the trading cost tiny compared with the trade size, unlike our fixed-bracket ideas.** (backtest, confidence medium; Nasdaq-100 futures (NQ); intraday, about 6.5 hours)
+  - Evidence: $20 slippage per trade against a $1,581 average loss is about 0.013 of a loss (our arithmetic), versus our 0.08R per trade. Costs took $20 of $141 gross per trade.
+  - For Algua: New angle on our 'costs must be small against risk' rule: wider, all-day holds shrink costs per unit of risk. To keep the owner's 2R rule, this needs a stop that is wide but real.
+  - Source: https://www.youtube.com/watch?v=ZhAd4leZVvU frames 5:38, 5:54, 7:00
+- **Index dip buying earns by winning often, not by winning big, so it does not fit the 2R rule.** (backtest, confidence medium; SPY daily; days)
+  - Evidence: Across ten setups, winners were 54% to 59% and the average win was only 0.82 to 1.32 times the average loss (read from frames). R per trade is not available because no stop is shown.
+  - For Algua: Conflicts with the owner's rule of at least 2R. This family needs either a different measure or to be left out, which is the owner's decision.
+  - Source: https://www.youtube.com/watch?v=5v8f-QbjGV0
+- **Positive out-of-sample results are weak evidence after a large search: almost all of them disappear once luck is counted.** (backtest, confidence medium; 920 stocks (US according to a search summary); intraday)
+  - Evidence: 3,224,600 backtests (920 stocks x 5 bar sizes x 701 combinations) -> about 852,000 left after realistic costs -> about 123,000 left after positive out-of-sample return, drawdown and trade-count filters -> 2 after the deflated Sharpe correction.
+  - For Algua: Supports our trial ledger and the 'expected by luck' number. A positive validation result alone should not be shown as support for a strategy.
+  - Source: https://www.youtube.com/watch?v=vBwzMD8i8P4 (Gemini via Google index: caption excerpts and description)
+- **Entering on the same bar as the signal makes worthless rules look excellent, so a deliberate look-ahead trap is a good test of the test itself.** (backtest, confidence medium; 286 US stocks; intraday)
+  - Evidence: The notebook runs a 'leakage trap': with same-bar entry the Sharpe 'explodes to absurd levels'; with the correct one-bar delay that disappears. Exact figures not returned.
+  - For Algua: We already act on the next bar. The cheap addition would be an automatic check that same-bar entry gives a clearly different score, which shows the delay is really working.
+  - Source: https://www.youtube.com/watch?v=R61zmsdVarg (caption excerpt)
+- **Correlation measured across all candidates is misleading; the profitable ones were mostly the same trend-following bet.** (backtest, confidence medium; 31 assets; list not returned; not stated)
+  - Evidence: Average pair correlation across all 51 was 0.08, yet trend following was under a third of the strategies and two thirds of the 16 winners; the author says one trade is 'repeated 16 times'. Correlation among winners of 0.85 appears only in search summaries (weak). Our arithmetic for 16 equal strategies: at 0.85 mixing lifts Sharpe about 8%, at 0.08 about 2.7 times.
+  - For Algua: Measure correlation among the strategies that passed, and look for different mechanisms, not more indicators. Matches our finding that two of three sleeves were correlated 0.81 when both were invested.
+  - Source: https://www.youtube.com/watch?v=DHqtJgEvZdc
+- **Equal weight was the best way to split money once losing strategies were removed; four optimisers did not beat it.** (backtest, confidence medium; 31 assets; list not returned; not stated; weights reset monthly)
+  - Evidence: Test 2 used only the 16 profitable strategies: all 5 mixes made money, equal weight ranked first of the five, and all still lost to the best single strategy. Sharpe values not returned. The 16 look picked with hindsight, which flatters all the mixes.
+  - For Algua: If we ever combine passing strategies, start with equal weight and make any optimiser prove itself against it.
+  - Source: https://www.youtube.com/watch?v=DHqtJgEvZdc
+- **Weighting a portfolio by today's values creates fake outperformance; weighting the same names by price paid removes it.** (backtest, confidence medium; global stocks and ETFs, in EUR; years (buy and hold))
+  - Evidence: Same 44 names, 31 Dec 2025 to 31 Oct 2026: 22.4% with today's weights, 16.0% with weights paid, MSCI World 16.1%, S&P 500 17.4% (EUR). From 30 Dec 2022: 161% against 100%, MSCI World 90%. Four positions explain most of the extra.
+  - For Algua: Score any basket, strategy list or copied-trader list only with members and weights known at the start, including those later dropped. Even the 100% figure still uses today's surviving names.
+  - Source: https://www.youtube.com/watch?v=FPjQcBWeIDs
+- **Fill assumptions on breakout stop orders can decide the result.** (backtest, confidence medium; Nasdaq-100 futures; intraday)
+  - Evidence: Filling at the close of the trigger minute cost 0.16R per trade with minute data, against 0.04R with second data.
+  - For Algua: Our intraday costs were 0.08R per trade, so fill modelling alone is as large as the edge. Check how our tester fills stop entries on minute bars.
+  - Source: (link removed: forum post by a private person)
+- **In the Bitcoin trend rule, most of the result comes from the exit and the position sizing; the entry adds only a little.** (backtest, confidence medium; Bitcoin; multi-day)
+  - Evidence: 200 runs with random entries and the same exits and sizing had a Sharpe of about 1.4 against 1.6 for the real rule, which beat 96% of them.
+  - For Algua: Supports our suspicion that fixed targets cap winners. Compare trailing exits with fixed targets on the same entries, and always include a random-entry control with identical exits and sizing. Caution: on a rising asset a long-only random entry also earns the market's own rise.
+  - Source: 7Gaksh4yHOQ 11:23-11:46
+- **Small tight-stop trades with a small negative edge do not pass funded evaluations; fewer, bigger trades raise the pass rate mainly because of the evaluation's own rules.** (backtest, confidence medium; S&P 500 futures on a funded evaluation; intraday)
+  - Evidence: 370 simulated starts of a 50K evaluation: 0 passed as he trades it. With bigger targets and one trade a day, about 29% passed, and the author credits most of that to how the rules work, not the signal. The evaluation rules used are not stated.
+  - For Algua: When we simulate a funded challenge, always report the pass rate of a zero-edge version with the same trade shape, so a pass rate is not mistaken for an edge. Fewer, larger-R trades suit the format better.
+  - Source: -hlGLc144yk 9:01-9:47
+- **Most of the five entry filters add little; the noise band mainly cuts drawdown.** (backtest, confidence medium; Nasdaq CFD and futures; intraday)
+  - Evidence: Viewer's removal table, 2020-2025: as built 940 trades, +154.28R, drawdown 16.30R; without the moving average 941 trades, +153.27R; without the efficiency ratio 1,516 trades, +210.46R, 16.57R; without the noise band 1,776 trades, +196.53R, 35.72R; without both noise band and efficiency ratio 4,136 trades, +118.72R, 65.04R, profit factor 1.055. Breakout length 6 to 12 barely matters in the 80-setting grid.
+  - For Algua: Add a 'remove one filter' table to our scorer. A rule without the efficiency ratio trades about 250 times a year, which helps with our problem of too few trades (about 20 days a year). Each removal is a counted trial.
+  - Source: vP9YNnrftiA frames 6:40 and 8:07
+- **Costs killed the Nasdaq edge in the early years because the stop was small in points while costs stayed fixed.** (backtest, confidence medium; Nasdaq 100 future; intraday)
+  - Evidence: A typical early stop was only 6-10 Nasdaq points. 'Those years' made +285R before costs; it is unclear whether that means 2010-2013 or 2010-2019 (the latter fits the arithmetic better).
+  - For Algua: Agrees with our opening-range test (Nasdaq train t -0.17 with actual costs, 2.01 with costs restated at today's index level). Report every result both ways, and show cost as a share of the stop.
+  - Source: NrtGeVg9NTw 217-261
+- **On identical Nasdaq breakout entries, a tight trailing stop halves the average trade compared with holding to the close; moving to break-even after +1R costs little and cuts the drawdown.** (backtest, confidence medium; Nasdaq-100 (QQQ minute bars); Intraday)
+  - Evidence: 2020 to Nov 2026, same filter: hold to close 0.218R mean, Sharpe 0.84; break-even after +1R 0.194R, Sharpe 0.85, largest loss cut from -19% to -13%; trail 1R behind 5-minute closes 0.104R, Sharpe 0.48. No fixed-target variant in the table.
+  - For Algua: Supports our suspicion that cutting winners hurts. Preregister one exit comparison on identical entries: fixed target, hold, break-even after 1R, trail.
+  - Source: (link removed: private person) (results/variant_numbers.txt)
+- **Trading faster does not scale the edge, while costs grow with every trade.** (backtest, confidence medium; futures; days to months)
+  - Evidence: Carver: the average Sharpe per instrument is 0.28 for his slowest moving-average rule (1.1 trades a year) and 0.07 for the fastest (2,8), where the square-root law would promise 1.68. His limit: spend at most one third of the expected return before costs on costs. He sells books.
+  - For Algua: Same as our '3 times the cost' rule, but ours was judged on the writer's guess, which was mostly too high. Use a measured gain from the early years. Supports longer holds.
+  - Source: https://qoppac.blogspot.com/2020/04/how-fast-should-we-trade.html (2020-04-02)
+- **On funded accounts, small risk per trade raises the pass rate when there is an edge; without an edge, big bets pass more often.** (backtest, confidence medium; prop-firm evaluations; intraday)
+  - Evidence: PropScholar, 1,000,000 simulated one-step challenges: 75.7% passed at 0.5% risk and 39.6% at 2% (seen in the post). Through grok's index only: 43.6% at 1%, rising to 68.3% with a stop at half the daily limit; 36% wins at 2:1, 6 trades a day; costs not stated. An affiliate X account, random entries on FTMO rules (index only): 19.6% passed at 2.5% risk, 9.2% at a 1% cap. Topstep's own 2025 figures: 16.8% of evaluations passed, 33.3% of funded participants got a payout. The first two earn from prop firms.
+  - For Algua: Simulate FTMO Swing with our own trade results, starting near 0.5% risk and a personal daily stop at half the limit. Never treat a passed challenge as evidence of an edge.
+  - Source: https://x.com/PropScholar/status/2133222706892202029 (2026-12-16); an affiliate X post (2025-03-20); https://www.topstep.com/risk-disclosure/
+- **Breadth turns weak rules into a usable system, and most of the gain comes from the first eight or so different markets.** (backtest, confidence medium; diversified futures; weeks to months)
+  - Evidence: Carver backtest rules of thumb: 1 market Sharpe 0.35, 2 markets 0.45, 4 markets 0.54, 8 markets (one per asset class) 0.61, 15 markets 0.65, 37 markets 0.70. His median per-market Sharpe in a later, larger test was 0.27. Graham Capital's simulation stops improving at about 50 markets.
+  - For Algua: Expect about 0.3 from one rule on one market. Test a rule on a pre-registered basket of different asset classes as ONE trial. Different kinds of rules matter more than more rules: at 0.3 correlation, any number of Sharpe-0.3 strategies tops out near 0.54 (my arithmetic).
+  - Source: https://qoppac.blogspot.com/2016/03/diversification-and-small-account-size.html ; https://qoppac.blogspot.com/2021/12/my-trading-system.html ; Graham Capital Market Diversification, August 2017
+- **At 2R, an edge of about +0.10R per trade after costs is the practical minimum for FTMO 2-Step. Below +0.05R it is close to a coin flip.** (backtest, confidence medium; FTMO 2-Step rule set; any)
+  - Evidence: My exact arithmetic (independent trades, one a day, not a source's result), both phases at 0.5% / 1% risk: edge 0 gives 33% / 32%; +0.05R gives 59% / 45%; +0.10R gives 79% / 58%; +0.20R gives 96% / 79%. Our measured -0.086R gives about 5% / 14%. The 6% Verification version lowers these by 0 to 3 points. This is a best case because real trades cluster and gap.
+  - For Algua: Set +0.10R after costs as the floor for a funded candidate. Our 0.08R cost per trade would use up most of a +0.10R to +0.15R gross edge, so cutting cost relative to risk comes first.
+  - Source: Own arithmetic in logs/area-funded.md section D; rules from https://ftmo.com/en/trading-objectives/
+- **An idea that trades about 20 times a year is too slow to pass at safe risk. A book needs roughly 150 or more independent trades a year.** (backtest, confidence medium; FTMO 2-Step rule set; any)
+  - Evidence: My exact arithmetic, phase 1 only, +0.10R edge at 2R and 0.5% risk: 1% chance within 20 trades, 17% within 60, 57% within 160, 73% within 250, 88% with no limit. At 1% risk: 20%, 54%, 71%, 72%, 72%. Passing both phases at 0.5% takes about 220 trades on average.
+  - For Algua: Judge the combined book, not single ideas. Aim for several truly independent ideas. FTMO has no time limit, so a slow book is allowed, but fees and waiting still cost.
+  - Source: Own arithmetic in logs/area-funded.md section D
+- **If many rejected strategies also show tiny p-values, the simulator or the market drift is too generous.** (backtest, confidence medium; Viewer's 223 strategy/market combinations; not stated)
+  - Evidence: 40 of the rejected strategies among 223 tries had p < 0.001. The on-screen conclusion is 'blame the simulator' (about 6:31). The mechanism is our reading; the narration was not heard.
+  - For Algua: Cheap health check for our own funnel: count how many rejected ideas look significant against what luck predicts.
+  - Source: https://www.youtube.com/watch?v=r3p1r4jwF9c
+- **In a rising market the fair comparison is random buying, not zero.** (backtest, confidence medium; Gold futures, daily; days)
+  - Evidence: On gold, 500 random long-only versions centred near +35R (read from the chart), with the best at +76.6R. The strategy beat all 1,000 random versions with unrealistic exits (+88.2R), but only 97% of random buys with real orders and costs.
+  - For Algua: Our random-direction control should also have a version with the same share of buys as the strategy. Otherwise market drift counts as skill.
+  - Source: https://www.youtube.com/watch?v=r3p1r4jwF9c
+- **Breakout profit comes from a few large winners while the typical trade is a small loss.** (backtest, confidence medium; Bitcoin, hourly bars; not stated; held until the opposite breakout signal)
+  - Evidence: The trade histogram is described as peaking slightly below zero with a fat right tail; 'the majority of the profit' comes from 'a few high return trades' [247-261]. Frames were not available to check the chart.
+  - For Algua: Supports our suspicion that fixed targets cap the winners. It also means any filter must be tested with the best trades removed, because a few trades decide the result.
+  - Source: https://www.youtube.com/watch?v=BM3KZPg6zic [247-261]
+- **Half of the apparent winners live on one to three trades.** (backtest, confidence medium; 28 markets, 2016/2020-2026; All)
+  - Evidence: Of 28 strategies profitable after costs, 8 lose without their single best trade and only 14 stay positive without their best three. EURUSD zone strategy: +11.9% over 6,088 trades, one 475-day trade made +13.8%; without it -1.9%. Donchian 20 on META: +159%, then -64% without its best three.
+  - For Algua: Supports our existing rule that profit must survive removing the best days. Caution for uncapped winners: trend-type rules earn from few trades, so they need many markets or a long history to be judged.
+  - Source: https://www.youtube.com/watch?v=BtQ_Ns_6XNk slides at 5:20-5:32 and about 8:00
+- **Two cheap harness checks are worth copying: planted cheating strategies, and a second reader who codes the same rule card.** (backtest, confidence medium; Any; Any)
+  - Evidence: All 100 strategies were cut at 60 points with 0 look-ahead failures, and 3 strategies that cheat on purpose were caught. Of 11 independent rebuilds, ten matched 97-100% of trades; the order-block strategy matched only 20% because the source never defines its terms.
+  - For Algua: Planted cheats prove the look-ahead guard works. A low match between two readers shows that a rule is too vague to test, before any trial is spent.
+  - Source: https://www.youtube.com/watch?v=BtQ_Ns_6XNk slides at 10:55 and 12:05
+- **Two cheap honesty tests: compare every entry with a same-day, same-volatility random twin, and test the look-ahead detector with a deliberate cheat.** (backtest, confidence medium; US stocks on Nasdaq exchanges; any)
+  - Evidence: 162,900 cut-off checks gave 0 differences. A version that peeked at the next close was caught on 321 of 362 signals, so the detector missed 41; the reason was not returned.
+  - For Algua: Partly new: we already use random-direction and time-shift controls and a truncated-data check. The matched twin and the planted cheat would measure how strong those checks are.
+  - Source: https://www.youtube.com/watch?v=KsymcEPU7hQ (partial index; video description; no timestamp)
+- **The headline '$37,000 in 2 years' starts right after the counter-trend strategy's two losing years.** (backtest, confidence medium; Gold future (GC); Same day)
+  - Evidence: Derived from the yearly rolling table at 1:05: 2018 +$2,020, 2019 -$6,060, 2020 -$4,730, 2021 +$10,730, 2022 +$11,270. Average trade about $137 in 2008 to 2017 (387 trades) against about $66 from 2018 on (224 trades).
+  - For Algua: Rule for reading outside results: ignore the headline window and rebuild the yearly numbers. The edge per trade halved in the later years.
+  - Source: https://www.youtube.com/watch?v=a8JVFsS0iUo at 1:05 (frame)
+- **Random entries can make money when combined with a trailing exit on a rising Nasdaq.** (backtest, confidence medium; Nasdaq micro future; multi-hour)
+  - Evidence: 200 coin-flip runs with the same exits had a typical Sharpe of 0.37 on the Nasdaq in 2021-2025.
+  - For Algua: Judge a strategy by how far it beats its own random-entry version, not by beating zero. Supports our random-direction control, and extends it to random entries with the same exits.
+  - Source: https://www.youtube.com/watch?v=0ZM_NRyNvgQ
+- **Much of what looks like skill in long-leaning systems is the asset rising.** (backtest, confidence medium; Bitcoin, single US stocks; Any)
+  - Evidence: Buy-and-hold Bitcoin beat the raw return of the vast majority of tested strategies (partial source, no figure). The earlier video notes a +1,400% strategy on Tesla while Tesla itself rose over 14,000% [494-509s].
+  - For Algua: Agrees with our rule of requiring alpha over the benchmark and a placebo check. Any long-only idea we borrow must beat holding the asset at the same risk.
+  - Source: https://www.youtube.com/watch?v=XFocx6K4Ers (494-509s); https://www.youtube.com/watch?v=ic87NID9xH0 (Gemini excerpts)
+- **Even a trend strategy with a 52% win rate had 18 losing trades in a row.** (backtest, confidence medium; Russell 2000 stocks; Weekly signal, trailing stop)
+  - Evidence: 'The win rate is okay with 52%, but the strategy still had 18 consecutive losers.' Number of trades not returned.
+  - For Algua: Sizing for a funded account: 18 full losses at 0.5% risk is about 9%, close to a 10% total loss limit (our arithmetic). A minimum-2R strategy with a lower win rate should expect longer losing runs.
+  - Source: https://www.youtube.com/watch?v=izChxo_4ZPs (Gemini caption excerpts)
+- **A very tight stop tested on bar data can create profit that real fills remove, so the stop must be large against the cost and the fill order must be checked on finer data.** (backtest, confidence medium; US single stocks; Intraday)
+  - Evidence: The paper uses a stop of 10% of the 14-day average daily range. In the outside rebuild, over 85% of entries were stopped out at an average of -1.22R, and moving from 1-minute bars to real trade prints alone cut the Sharpe from 2.27 to 0.94 before any spread or fee.
+  - For Algua: Direct check for our tester: flag any idea where entry and stop can fall in the same bar, and require a minimum ratio of stop to cost.
+  - Source: https://fillorkillresearch.substack.com/p/seven-green-years-at-935-am-replicating and https://ssrn.com/abstract=4729284
+- **Single years differ a lot between filters even when the long-run result is close, so choosing the 'best' filter from one backtest is mostly luck.** (backtest, confidence medium; NASDAQ stocks, long only; not stated)
+  - Evidence: 2020: two filters about 47%, the 126-day return filter 28%. 2017: almost the same for all three. 2008: 'quite different outcomes', no numbers given.
+  - For Algua: If a multi-day long strategy needs a filter, report it with no filter and with all three; it should survive any of them. Each version counts as a trial.
+  - Source: https://bettersystemtrader.com/165-effective-market-regime-techniques-cesar-alvarez-video/
+- **Judge a portfolio of uncorrelated systems, not one system alone.** (backtest, confidence low; Euro currency futures; intraday and overnight)
+  - Evidence: In Davey's Euro example, return/drawdown went from 5.45 and 2.0 for the single systems to 6.6 for both together [669-704]. This is simulated from backtest trades, not live.
+  - For Algua: Partly agrees with our lab plan to combine slow, independent edges. Our own first attempt passed in-sample and failed the sealed exam because its parts were correlated and were picked on validation results.
+  - Source: https://www.youtube.com/watch?v=5tcyMqgtrTg at 374-401 s and 669-704 s
+- **One-contract Nasdaq backtests overstate how steady the profit is, because dollar profits bunch in recent years when the index was much higher.** (backtest, confidence low; Nasdaq 100 future (NQ); Several days)
+  - Evidence: Derived from rough second-hand numbers: if 2020, 2021 and 2022 each made about $100,000 and the total is about 1,000 trades at $450, those three years are about two thirds of all profit. Another summary gives 2022 as over $45,000, so this is uncertain. The strategy also won a monthly contest, so it is a best-of-many pick.
+  - For Algua: Any Nasdaq trend test of ours should size by volatility, report in R, show the short side alone and beat holding the Nasdaq at equal risk.
+  - Source: https://www.youtube.com/watch?v=siUXV4X2a3I (via Google index, third-party summary)
+- **Positive expected money per prop-firm attempt does not prove a trading edge: a losing strategy can have it.** (opinion, confidence high; Any (worked example); Daily results)
+  - Evidence: Author's invented example: +$200 on 90% of days, -$2,000 on 10% of days loses $20 a day on own capital, yet shows about +$179 per $100 attempt (pass 59.0%, paid 34.9%, $800 payout). We rechecked the arithmetic and it is correct. The author says real fees and payout rules erase much of it.
+  - For Algua: Never use money per attempt as a search target or as strategy evidence. Prove the edge first, then replay the account. Agrees with our existing rule that a challenge pass earns no strategy evidence.
+  - Source: https://www.buildalpha.com/prop-firm-simulator/ (author's article, not the video)
+- **A filter that removes trades must raise the edge per trade a lot just to keep the same statistical strength.** (opinion, confidence high; Any; Any)
+  - Evidence: Author's table, starting from t = 2.50: keeping 60% of trades needs 29% more edge per trade, 40% needs 58%, 20% needs 124%. With no improvement t falls to 1.94, 1.58 and 1.12. This is arithmetic (square root of trade count), which we rechecked, not a market test.
+  - For Algua: Directly relevant: our ideas trade only about 20 days a year, so stacking filters makes a true idea even harder to prove. Prefer using a regime for size over skipping trades.
+  - Source: https://buildalpha.com/market-regimes (linked from video ln9GoIjQbAk)
+- **Rare single-market rules cannot prove a modest edge; pool the same rule over many markets and avoid extra conditions.** (opinion, confidence high; futures; any)
+  - Evidence: Seibert, a fund manager: a classic trend system makes about 2,000 trades in 20 years and that is not a lot; every added market adds sample, while extra conditions, regime filters and market-specific rules remove it. My arithmetic, not from a source: with 170 trades and a spread of 1.4 R per trade, a true +0.1 R edge gives an expected t of 0.9; reaching 2.7 takes about 1,430 trades.
+  - For Algua: Judge one rule, with the same settings, as one portfolio over all markets. Show the edge a test could have detected beside every fail. An idea with 20 trades a year on one market should not be tested at all.
+  - Source: https://x.com/moritzseibert/status/1732129590821216373 and https://x.com/moritzseibert/status/1732130051536367930 (2023-12-05)
+- **At edges of realistic size, our single-idea screen (t of 2.70) will reject almost every true strategy.** (opinion, confidence high; any; any)
+  - Evidence: My arithmetic, not a source: with 9 years of data, the chance that a true strategy reaches t 2.70 is about 4% at Sharpe 0.3, 12% at 0.5, 27% at 0.7 and 62% at 1.0. Real-money Sharpes in this log run from about 0.1 to 0.8, even for whole diversified operations.
+  - For Algua: The bar is the owner's decision and can stay. Change what is tested: pre-registered baskets of markets or rules scored as one strategy, and longer histories. Zero passes out of 50 ideas is what we should expect from single-market tests.
+  - Source: live-calc.py beside the log; inputs from the live records above
+- **FTMO's 2-Step Swing rules changed today for 'selected countries': daily loss limit 3% (was 5%) and Verification target 6% (was 5%). The 10% phase-1 target and 10% static maximum loss stay the same.** (opinion, confidence high; FTMO CFDs (2-Step Swing); multi-day)
+  - Evidence: FTMO's Trading Objectives page, read 2026-12-17, applies this to Swing accounts 'purchased on 17/12/26 or later by traders from selected countries, as shown in the order form at checkout'. The archived copy from 2026-12-16 10:20 UTC has no such text. No country list or announcement was found.
+  - For Algua: The rule set in our brief may be out of date. Check the checkout form for our country before designing, and replay both versions. Under a 3% limit, total open risk across all positions has to stay well below 3%.
+  - Source: https://ftmo.com/en/trading-objectives/ ; http://web.archive.org/web/20261216102039/https://ftmo.com/en/trading-objectives/
+- **FTMO's effective ceiling on risk is 1% to 1.5% per position. Uneven sizing, stacking correlated trades and gap plays can cost the account.** (opinion, confidence high; FTMO CFDs; any)
+  - Evidence: FTMO: 'maximum recommended risk on one trading position is a whopping 1% to 1.5%', to avoid 'high-risk monitoring' (date not stated). Practices to avoid include 'substantially larger position sizes' than your other trades, cumulative exposure in correlated symbols and 'one-sided bets'. Gap trading, including opening trades within two hours of a close lasting two hours or more, is forbidden.
+  - For Algua: Keep position risk constant and cap correlated exposure. A 'buy the close, sell the open' idea could be judged as gap trading even on Swing. Ask FTMO before testing that family for this venue.
+  - Source: https://ftmo.oanda.com/blog/how-much-should-you-risk-on-one-trade/ ; https://ftmo.com/en/forbidden-trading-practices/
+- **FTMO Swing allows bots and overnight or weekend holds, but the daily limit counts open losses and restarts from closed balance at midnight. The true overnight cost is still unknown to us.** (opinion, confidence high; FTMO CFDs; multi-day)
+  - Evidence: EAs and algorithmic trading allowed, up to 2,000 server requests a day. Base leverage 1:30, gold 1:15 on Swing. Daily floor = closed balance at 00:00 CE(S)T minus the daily amount, tested against equity including open loss, swaps and commissions. No public swap rates were found.
+  - For Algua: An open loss carried past midnight uses up the next day's allowance, while open profit acts as cushion, which suits holding multi-day winners. Measure swap and spread per symbol before choosing this route: our PRD rejected it over financing costs.
+  - Source: https://ftmo.com/en/faq/ftmo-swing-account-type/ ; https://ftmo.com/en/faq/which-instruments-can-i-trade-and-what-strategies-am-i-allowed-to-use/ ; https://ftmo.com/en/blog/trading-updates/trading-update-2-feb-2026/
+- **The payers are Japanese importers who buy dollars at their bank's fixing rate.** (opinion, confidence high; USDJPY; not applicable)
+  - Evidence: Ito and Yamada: large importers such as power companies ask banks to settle at the fixing rate and pass the cost to customers, while exporters hedge by other means, so orders lean towards buying dollars. Banks buy ahead of the fix. The extra that banks charge is higher on 5th and 10th days.
+  - For Algua: A payer who does not watch the price explains why it can last. Banks and fast traders compete for the same second.
+  - Source: https://business.columbia.edu/sites/default/files-efs/imce-uploads/Research/Research_Papers/WP_352.Ito-Yamada.Tokyo_Fixing_Puzzles.pdf
+- **In vendor MultiCharts reports, 'Slippage Paid', 'Commission Paid' and 'Select Net Profit' expose a costless or outlier-driven result in seconds.** (opinion, confidence high; Any; Any)
+  - Evidence: Two strategies in one video: one charged $22,620 slippage, the other $0. A second-hand text summary said generically that results are net of costs, which the screen contradicts for the second strategy.
+  - For Algua: Do not treat a text summary's 'net of costs' as fact. Look at the report frame before comparing outside results with ours.
+  - Source: https://www.youtube.com/watch?v=a8JVFsS0iUo at 0:45 and 3:25 (frames)
+- **A two-year exam is too short to confirm a modest edge or to rank a strategy against buy-and-hold.** (opinion, confidence high; Any; Any)
+  - Evidence: Our arithmetic, not stated in the videos: over two years a yearly Sharpe is uncertain by about 0.7, so 0.12 against 0.23 and 0.645 against 0.35 are not measurable differences.
+  - For Algua: Our sealed exam is also about two years. It can catch failures, but a pass or a narrow fail says little alone. Strategies with more independent trades help.
+  - Source: Our calculation from the numbers in https://www.youtube.com/watch?v=0QwE-sTFZ3M and https://www.youtube.com/watch?v=rL3lUFQlWlA
+- **Walk-forward testing followed by filters on the out-of-sample results is not a clean test.** (opinion, confidence high; Any; Any)
+  - Evidence: Four of the six filters use out-of-sample drawdown or Sharpe to choose survivors [512-560s], and no later untouched period is mentioned. Cost, random-entry, best-days and nearby-settings checks are also never mentioned.
+  - For Algua: Supports keeping our sealed exam used once, our random control and our attempt count. Our own port_slow_independent passed in sample and validation, then failed the sealed exam.
+  - Source: https://www.youtube.com/watch?v=XFocx6K4Ers (512-576s); docs/research/lab-loop.md
+- **Whisper forced into English on Italian audio produced fluent but invented text.** (opinion, confidence high; not applicable; not applicable)
+  - Evidence: The earlier log records that the English transcript of this video was unrelated invented text (not re-read here); the Italian transcript matches the numbers on screen (6,190 trades, $30 to $155 short average, $2,000 stop, $5,000 target).
+  - For Algua: For our research logs: detect the spoken language before transcribing, and cross-check transcript numbers against frames.
+  - Source: https://www.youtube.com/watch?v=ZGYfsXdHWO4
+- **Method: sweeping a time exit over many hold lengths is a cheap check that an entry, not one lucky exit, carries the result.** (opinion, confidence medium; any; any)
+  - Evidence: Author's rule: if exits after 2, 5, 10 and 20 bars all show profit and are not wildly different, trust the entry more. If only 7, 13 and 19 bars work, treat it as coincidence [3:18-4:14]. In his own sweep, the daily picks passed this check while 4-hour EUR/GBP failed it.
+  - For Algua: Close to our nearby-settings stability check. It does not protect against choosing pairs after seeing the results.
+  - Source: https://www.youtube.com/watch?v=f5mZfQ3dVaA [3:18-4:14]
+- **Useful cheap honesty checks: try every rebalance day, shuffle the ranking, and build a deliberately cheating version that the look-ahead test must catch.** (opinion, confidence medium; any; any)
+  - Evidence: He cut all data at a past date and confirmed that earlier positions did not change, then ran a version peeking 30 days ahead and the test caught it. All 20 rebalance days were run. A rule set beforehand, that no year exceeds 40% of profit, was reported as failed (47%).
+  - For Algua: Check that our scorer has a planted look-ahead cheat as a standing test. Add timing shifts for any multi-day rule and a limit on profit from one year.
+  - Source: bueZxg43aHg 6:30-8:40
+- **The holding period from one hour to several days is the weakest place for plain trend or mean reversion; trend is strongest at about three weeks to three months.** (opinion, confidence medium; Futures, all classes; One hour to one year)
+  - Evidence: Carver's list: one hour to several days 'Nothing'; several days to three weeks, trend in 'only the very cheapest instruments'; three weeks to three months, trend except in very expensive instruments. Median single-market trend Sharpe about 0.30 at a holding period of about three weeks. His judgement, drawn from research he cites.
+  - For Algua: Our 41 failed ideas sit in the zone he calls empty. Aim the next batch at weeks, use 2 to 10 days only on the cheapest contracts, and combine markets, because one market at Sharpe 0.30 cannot clear our bar.
+  - Source: https://qoppac.blogspot.com/2025/03/very-slow-mean-reversion-and-some.html
+- **About one in ten pass FTMO's challenge, and no public bot record on an overnight-allowed funded account states market, hold, win rate and payoff.** (opinion, confidence medium; Funded accounts; Any)
+  - Evidence: FTMO's CEO said 'eight to ten percent' pass (published 13 Mar 2026, definition not given). Topstep 2025, via a secondary page: 16.8% of attempts and 51.8% of people. Our search found only bare payout claims on X, which could not be opened. Championship winner Andrea Unger reported a year 'not even 10%' with a 14.16% drawdown in 2025, beyond FTMO's 10% limit.
+  - For Algua: There is no public example to copy. Estimate pass odds with our own simulation, using a halved edge and 1.5 to 2 times the backtest drawdown.
+  - Source: https://ftmo.com/en/blog/forbes-the-ftmo-cover-story/ ; https://forexop.com/learning/prop-firm-challenge-pass-rate/ ; https://ungeracademy.com/blog/2025-trading-performance-real-returns-lessons
+- **'Works at every parameter' is necessary but not enough evidence.** (opinion, confidence medium; any; any)
+  - Evidence: All lookbacks were tested on one coin in one period with very large trends, so they ride the same few moves. No later period, other coin or luck test was returned for that video, and the author's separate forward test was not significant.
+  - For Algua: Keep our nearby-settings check, but never count a broad plateau as independent confirmation. Always add a later period and a luck test.
+  - Source: https://www.youtube.com/watch?v=ncJKep-6vU8
+- **Davey's process advice: never optimize on all the data and trade the best settings; use walk-forward tests and expect many ideas to fail.** (opinion, confidence medium; futures; any)
+  - Evidence: He says optimizing on all history 'will not work' across enough strategies (10:21-10:57) and that the outcome of his own process is 'a lot of times' garbage (1:48). No count of failed strategies is given.
+  - For Algua: Agrees with our sealed exam and trial ledger. It also means his one chosen example carries an unknown number of failures behind it.
+  - Source: https://www.youtube.com/watch?v=Ea28PguOTUY (logs/Ea28PguOTUY.md)
+- **Test the entry alone and the exit alone against random versions before testing the whole system, because exits can decide the result.** (opinion, confidence medium; Futures; any)
+  - Evidence: Davey's process splits feasibility into entry, exit and core-system tests on 1 to 2 years of data [207-277]. He is quoted that exits can make even a mediocre entry profitable [245-253]. In his Euro example 76% to 85% of settings made money in 2009, and entries and exits beat random ones [603-630]; the random-test numbers are not given.
+  - For Algua: Partly new. It addresses our suspicion that fixed targets cap our winners: it would show whether our entries or our exits fail.
+  - Source: https://www.youtube.com/watch?v=5tcyMqgtrTg at 207-277 s and 603-630 s
+- **Average many rule variants into one position per market, and hold the whole-contract portfolio closest to the ideal one, to spread a small account.** (opinion, confidence medium; About 35 futures; Weeks to months)
+  - Evidence: The episode write-up says 80-100 variants are averaged, so adding variants needs no extra capital; only adding markets does. Advised minimum $100K, ideally $100-500K. No test result is given in the episode.
+  - For Algua: New to us: we pass or fail each idea alone, so weak but real ideas are thrown away. Averaging is an alternative worth a preregistered test.
+  - Source: https://www.youtube.com/watch?v=udBUed_tSVs via https://algoadvantage.substack.com/p/033-rob-carver-the-comprehensive
+- **Strategies get overfitted in three ways: software picks the best setting, you change things after seeing results, or you only test what you already know worked.** (opinion, confidence medium; Any; Any)
+  - Evidence: Carver's blog post on the same topic as the video; he links the video there himself. Example: over 30 years of Eurodollar data could not separate the best crossover from most others. The video's own content was not obtainable.
+  - For Algua: Our ledger and sealed exam cover the first two. The third is a gap: an AI that writes ideas already knows what worked in 2010-2018. Only data after its training cut-off is clean.
+  - Source: https://qoppac.blogspot.com/2015/11/the-three-kinds-of-overfitting.html (related to https://www.youtube.com/watch?v=vGhzvJbJzEc)
+- **Davey's process: fix the goal first, one-shot walk-forward test, reshuffled-trade drawdown check, then 6-12 months watched live without money.** (opinion, confidence medium; 40-50 futures in seven sectors; Intraday to months; prefers longer)
+  - Evidence: No performance numbers are given. The only figure is a survey of his students: 85-90% credit the live-watching phase with avoiding a bad strategy or confirming a good one. He has paying students.
+  - For Algua: Agrees with our one-time exam and supports keeping a real paper period before money.
+  - Source: https://www.youtube.com/watch?v=72yPTV-fMHk via https://algoadvantage.substack.com/p/036-kevin-davey-part-i-its-all-about
+- **Rolling walk-forward with many short windows is better evidence than one out-of-sample test; a start date that never moves defeats the purpose.** (opinion, confidence medium; futures; any)
+  - Evidence: Pardo: one walk-forward 'is not really a good predictor' [32:22]. His example of a pass is 15 of 20 unseen windows profitable with the losers spread out [85:42]. He admits he knows no way to tell in advance which window lengths are best [79:22]. No test results given.
+  - For Algua: Our research notes do not mention walk-forward. It helps only rules with settings to re-tune. The bar is weak when many variations are tried: 15 of 20 by even chance happens 2% of the time, so 2 to 3 of his 128 variations would show it by luck if independent (our arithmetic).
+  - Source: https://www.youtube.com/watch?v=CbjDAIl-dF0 [32:22, 68:00-70:00, 79:22, 85:42]
+- **Choose a standard market filter before building the strategy, keep it out of the optimisation, and accept false flips (whipsaw) as the cost of protection. Tuning them away raises the risk of fitting past noise.** (opinion, confidence medium; stocks, general; any)
+  - Evidence: Stated advice in the description and the article; no numbers shown for tuned against untuned filters.
+  - For Algua: Fits our rules on counting every attempt and on nearby-settings stability. New as an explicit rule: fix the filter in advance.
+  - Source: https://www.youtube.com/watch?v=cOsHyPSXc-8 (description); show article
+- **For dip buying, control risk by smaller size, more positions at once and strategies that do not move together, rather than by tight stops.** (opinion, confidence low; stock market; days)
+  - Evidence: Argument plus one two-strategy portfolio example whose numbers were not returned. Reason given: the largest losses open well below the stop anyway.
+  - For Algua: Fits our lesson that single slow edges are too weak alone. Our own combined portfolio still failed the sealed exam, partly because two of three parts were the same US-equity bet. A funded account still needs a hard loss limit.
+  - Source: https://www.youtube.com/watch?v=n1_SW-OCfIw
+- **Extra stress tests suggested for intraday strategies: start the bars at a different minute, act one or two bars late, and require beating the best random strategy rather than the average one.** (opinion, confidence low; Any, especially intraday; Intraday)
+  - Evidence: Author's written guide. It calls the random-strategy comparison 'one of my favorite tests'. No measured proof was found that passing these tests predicts later profit; its claim of 'about 33% more profit' from noise-based optimisation gives no market, strategy or years. The video's own two tests are unknown to us.
+  - For Algua: Partly overlaps our random control, double costs and nearby-settings checks. Shifted bars and a one-bar delay may be cheap additions; check first whether our battery already has them.
+  - Source: https://www.buildalpha.com/robustness-testing-guide/ (background page, not video 1kKkMyfB2y8)
+- **Do not search all settings on the full history and trade the best row. Use walk-forward testing, or take an average setting instead of the peak.** (opinion, confidence low; Futures in general; Any)
+  - Evidence: Kevin Davey's opinion; no test or numbers were found. He gives '154 million iterations' as an example of too much searching and says walk-forward and live results 'tend to match up a lot better. It's not perfect.' He promotes his own process and a free-strategy sign-up.
+  - For Algua: Agrees with our trial ledger and nearby-settings check. Adds nothing for fixed-setting ideas; if walk-forward is used, fix the windows first and count the whole run as one trial.
+  - Source: https://www.youtube.com/watch?v=ZYmxCzwNsSU (Gemini via Google index, no timestamps)
+- **Combining a with-trend, a counter-trend and a neutral version on the same market cuts drawdown per unit of position to about half.** (opinion, confidence low; Nasdaq futures; not stated)
+  - Evidence: Pardo: the trio's drawdown is about half of 'one strategy multiplied by three' [44:53], so about 1.5 times one strategy's drawdown for three positions (our arithmetic). The Gemini summary wrongly says half of any single strategy's drawdown. No table shown.
+  - For Algua: Useful for a funded account, where the 10% total loss limit sets the size. It needs parts that each have an edge: our earlier combined portfolios failed because parts were correlated and picked after the fact.
+  - Source: https://www.youtube.com/watch?v=CbjDAIl-dF0 [44:21-45:00]
+- **Keep many variations and trade only the ones doing best now.** (opinion, confidence low; stock-index futures; 60-minute bars)
+  - Evidence: Ranger builds 128 variations, of which a quarter to a half are called 'tradable' [16:43]. About 40 S&P strategies were cut to 10 by overall and recent results [54:17-55:21]. No test shows the current best keep winning, and no record is quoted for the current intraday strategies. Pardo sells strategies on his website.
+  - For Algua: Conflicts with our counting rule unless every variation and every switch is a trial. Treat as unproven, possibly chasing luck.
+  - Source: https://www.youtube.com/watch?v=CbjDAIl-dF0 [16:43, 54:17-55:21]
+- **Execution is itself a main source of edge in short-term trading.** (opinion, confidence low; futures; short-term)
+  - Evidence: Chapter at 39:17 is titled around execution as a primary source of edge; third-party summaries stress slippage control. No cost or slippage figures returned.
+  - For Algua: Fits our Nasdaq opening-range result, where the average trade earned 2.6 bp and paid 2.63 bp. Cheaper fills or bigger moves per trade matter more than another entry rule.
+  - Source: https://www.youtube.com/watch?v=BCZgiRTVOgc [chapter 39:17, description summary]
+- **Using different filters on different strategies spreads risk across a portfolio.** (opinion, confidence low; stock strategies, portfolio; not stated)
+  - Evidence: Argued from different single-year results. No combined-portfolio result is reported in our sources. All three filters watch the same index.
+  - For Algua: Only useful once we have several valid strategies. Do not count it as proven.
+  - Source: https://www.youtube.com/watch?v=cOsHyPSXc-8 (description)
+- **The speaker suggests that conditions in the hours before the cash open could pick better breakout days.** (opinion, confidence low; Nasdaq-100 future (NQ); intraday)
+  - Evidence: Speech 9:41-10:11: test prior uptrend, downtrend, volatility expansion or compression in the overnight hours. Not tested in the video. Speaker also says 5- or 15-minute ranges give more false signals (2:00-2:12), not shown.
+  - For Algua: Matches our own next question: a condition known before entry that selects wide, trending days. Worth a pre-registered test; idea only, no evidence here.
+  - Source: https://www.youtube.com/watch?v=ZGYfsXdHWO4 (9:41-10:11)

@@ -11,7 +11,7 @@ sources:
 
 # Works: 28 findings
 
-Outside claims, sorted by strength of evidence (live money first) and then confidence. Each one names its source; the logs are in the `logs` folder beside this file (imported in parts).
+Outside claims, sorted by strength of evidence (live money first) and then confidence. Each one names its source. The per-source logs stay in the private research store; only the logs in the `logs` folder beside this file are published (README.md names them).
 
 - **The best live record found is slow, diversified futures trading (trend, carry and other rules across many asset classes), not intraday. It earns money but is lumpy, with deep drawdowns.** (live-money, confidence high; About 40, later 100+ futures across equities, bonds, currencies, energy, metals, agriculture and volatility; Weeks: winners 32-46 days, losers 21-29 days on average (2018-2020))
   - Evidence: Rob Carver, own money, 12 years to 31 Mar 2026: mean 13.8% a year, standard deviation 17.3%, Sharpe 0.80 (risk-free rate 0), against 0.52 for AHL and 0.54 for the SG CTA index. Tax-year futures returns: +58.2, +23.2, -14.0, -3.7, +5.2, +39.7, +0.4, +27.0, -8.7 (2014/15 to 2022/23), then -16.3 (2024/25) and +23.7 (2025/26); 2023/24 was seen only as a vol-adjusted +20.6. Drawdowns: -19.4% on the whole account in 2016/17, about -17% in 2024. Self-reported; the author sells books.
