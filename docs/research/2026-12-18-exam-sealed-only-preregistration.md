@@ -28,7 +28,7 @@ Fake ideas from `algua/funnel/fakes.py` through the real scorer, first test and 
 | Ideas | Cells | Per cell |
 |---|---|---|
 | Worthless: a coin for the side, zero profit after costs | the six of the fake-idea run (signal on 10%, 30% or every day; one market or a group) | 1,000, seeds 0 to 999: the ideas of the 2026-12-16 run (amendment 1) |
-| Planted edge: +0.1, +0.2 or +0.3 R per filled trade | one market; signal on 10%, 20% or 40% of days | 200, new seeds |
+| Planted edge: +0.1, +0.2 or +0.3 R per filled trade | one market; signal on 10%, 20% or 40% of days | 100, new seeds (amendment 3) |
 
 A pilot on seeds outside this run measured only the filled trades a year and the seconds per idea: about 23, 47
 and 96 trades a year in the training years for 10%, 20% and 40%. These stand for about 20, 50 and 100 trades a
@@ -98,3 +98,10 @@ The code changed in small ways after that run, so before this switch the first 2
 to 267 of the first cell) were compared with it on the first test and the screen only, and all 268 agreed.
 The run also prints the same comparison for every idea it scores (`earlier_run`); any difference is reported.
 Nothing about the exam had been read: the comparison opened the first-test and screen flags only.
+
+## Amendment 3 (2026-12-18, before any result was read)
+The planted-edge ideas ran at about 3 a minute: a strong edge passes the screen and then needs its
+eight nearby settings scored. After 760 rows, 200 a cell would need about seven more hours. **The power cells use
+the first 100 seeds of each cell** (seeds 0 to 99 of the cell). Rows already written for later seeds stay in the file and
+are left out of the table. Each idea still sits 1,000 imitated exams, so the power of a cell is a mean over up
+to 100 ideas. Only the number of rows had been seen.

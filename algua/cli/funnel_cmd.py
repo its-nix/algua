@@ -226,7 +226,7 @@ def fakes(
 def exam_bar(
     out: Path = typer.Option(..., help="One line per fake idea; a rerun goes on where it stopped."),
     ideas: int = typer.Option(1000, help="Worthless ideas in each of the six cells."),
-    power: int = typer.Option(200, help="Ideas with a planted edge in each power cell."),
+    power: int = typer.Option(100, help="Ideas with a planted edge in each power cell."),
     jobs: int = typer.Option(2, help="Processes."),
     screened_in: Path | None = typer.Option(
         None, help="An earlier fake run: score again only its worthless ideas that passed."),
