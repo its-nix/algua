@@ -3,6 +3,7 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from functools import partial
 from types import SimpleNamespace
 
 import pytest
@@ -10,6 +11,7 @@ from typer.testing import CliRunner
 
 from algua.cli.main import app
 from algua.funnel import exam, fakes, flow, jail, panel, steps
+from algua.funnel.attacks import attack
 from algua.funnel.engine import Trade, net_r
 from algua.funnel.ledger import Ledger, count
 from algua.funnel.score import Scorer
@@ -44,8 +46,9 @@ def run(scorer, tmp_path, monkeypatch):
 
     seen = []
 
-    def screen(score, around, regime, link_bar):
+    def screen(score, around, attacks, regime, link_bar):
         around()
+        attacks(steps.inside(score, steps.TRAINING))
         seen.append(link_bar)
         return {"passed": True, "t": 3.0, "checks": {"t_at_bar": True}}
 
@@ -86,7 +89,8 @@ def test_the_jail_lets_every_real_answer_through(run, scorer, monkeypatch):
     monkeypatch.setattr(steps, "BAR", -99.0)
     idea = flow.Idea.load("gold_gap", IDEA)
     got = scorer.score(idea.rule, idea.params, idea.markets, *steps.TRAINING)
-    answers += [steps.first_test(got), steps.screen(got, lambda: [got], bar=-99.0, link_bar=1.0)]
+    answers += [steps.first_test(got), steps.screen(
+        got, lambda: [got], partial(attack, scorer, got), bar=-99.0, link_bar=1.0)]
     for answer in answers:
         text = json.dumps(answer, default=lambda x: x.item())
         assert jail._known(json.loads(text)) == json.loads(
@@ -282,7 +286,7 @@ def test_the_real_decisions_from_test_to_mailbox(scorer, tmp_path, monkeypatch):
     got = call("fix", "winner", "only_night")  # leaves no trade
     assert not got["kept"] and got["early_t"] is None
     got = call("screen", "winner")
-    assert got["passed"] and len(got["checks"]) == 10 and got["t"] > 2.7
+    assert got["passed"] and len(got["checks"]) == 14 and got["t"] > 2.7
     assert call("submit", "winner")["submitted"] and call("report")["passed_screen"] == 1
     assert call("submit", "winner")["reason"] == "already submitted"  # one exam
     assert len(list((tmp_path / "inbox").glob("*.json"))) == 1

@@ -17,6 +17,7 @@ from typing import Any, Protocol
 
 import numpy as np
 
+from algua.funnel.attacks import DELAY, SHOWN, Attacked, Attacks, coin_runs, delayed
 from algua.funnel.engine import Trade, gross_r, net_r
 from algua.funnel.fixes import NAMES, refine
 from algua.funnel.panel import Panel, index
@@ -98,17 +99,37 @@ class Fake:
 def worthless(scorer: Scorer, got: Score, edge: float = 0.0) -> Score:
     """``got`` with every trade's result replaced by a fair coin's, plus ``edge`` per fill."""
     daily, gross = np.zeros_like(got.daily), np.zeros_like(got.gross)
+    for (col, trade, fill), fair in zip(got.fills, _fair(scorer, got, edge), strict=True):
+        k = got.markets.index(trade.market)
+        daily[k, col] += fair
+        gross[k, col] += fair + gross_r(trade, fill) - net_r(trade, fill)
+    return replace(got, daily=daily, gross=gross)
+
+
+def _fair(scorer: Scorer, got: Score, edge: float) -> list[float]:
+    """Each trade's worthless result: half the difference between its side and the other."""
     row = {d: i for i, d in enumerate(scorer.panel.days)}
+    out = []
     for col, trade, fill in got.fills:
         other = replace(trade, side=-trade.side)
         mine = gross_r(trade, fill)
         fair = (mine - gross_r(other, scorer.replay(row[got.days[col]], other))) / 2
-        if fill.entry_minute is not None:
-            fair += edge
-        k = got.markets.index(trade.market)
-        daily[k, col] += fair
-        gross[k, col] += fair + mine - net_r(trade, fill)
-    return replace(got, daily=daily, gross=gross)
+        out.append(fair + (edge if fill.entry_minute is not None else 0.0))
+    return out
+
+
+def attacks(scorer: Scorer, got: Score, edge: float = 0.0) -> Attacks:
+    """The screen's attacks on a worthless idea. The other side of a worthless trade is its result
+    turned over, edge included: an edge in its side is what the coin takes away."""
+
+    def attacked(on: np.ndarray) -> Attacked:
+        same = np.array([x for (col, _, _), x in zip(got.fills, _fair(scorer, got, edge),
+                                                     strict=True) if on[col]])
+        return Attacked(coin_runs(same, -same), {
+            k: float(worthless(scorer, delayed(scorer, got, k, on), edge).total()[on].sum())
+            for k in (DELAY, *SHOWN)})
+
+    return attacked
 
 
 class Worthless(Protocol):
@@ -139,7 +160,8 @@ def run(scorer: Scorer, fake: Worthless, menu: Sequence[str] = NAMES) -> dict[st
         regime = next((f[5:] for f in fixes if f in ("only_calm", "only_wild")), None)
         rule = refine(fake.rule, fixes, SIGNAL)
         # A link passes a bar of minus infinity here: the bar is chosen later, from ``late_t``.
-        result = screen(got, lambda: [score(rule, p) for p in nearby(fake.params)], regime,
+        result = screen(got, lambda: [score(rule, p) for p in nearby(fake.params)],
+                        attacks(scorer, got, fake.edge), regime,
                         link_bar=float("-inf") if fake.link else None)
         out = {"t": round(result["t"], 3), "passed": result["passed"],
                "failed": [k for k, ok in result["checks"].items() if not ok]}
