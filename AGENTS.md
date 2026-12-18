@@ -66,10 +66,15 @@ purchase needs the owner's OK on the price. This repository is public, so privat
 trade or account records stay out of it too.
 
 **Where knowledge goes.** Test results go to `docs/research/` (rule 13); other venture knowledge
-goes to `kb/`. Nothing in research, scoring or trading reads `kb/`, and no document there can relax
-these rules. Company context (what Nix is, its current bet) lives in the private
-[company knowledgebase](https://github.com/its-nix/knowledgebase/blob/main/START-HERE.md): do not
-copy it here or write project research there.
+goes to `kb/`. `kb/` is also the log of what Algua learns: lessons drawn from results in
+`kb/lessons/`, outside research in `kb/sources/`. Outside results cover years Algua keeps sealed, so
+idea-writing agents must not read `kb/`, and a test built from it says its sealed years are no
+longer blind. This is a guard, not a guarantee: under bwrap the OpenCode seam replaces `kb/` with an
+empty folder, but git history stays readable and there is no wall with the sandbox off. Nothing in
+research, scoring or trading reads `kb/`, and no document there can relax these rules. Company
+context (what Nix is, its current bet) lives in the private [company
+knowledgebase](https://github.com/its-nix/knowledgebase/blob/main/START-HERE.md): do not copy it
+here or write project research there.
 
 ## Commands
 
