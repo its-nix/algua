@@ -26,9 +26,9 @@ __pycache__/
 
 # runtime research-output churn (issue #509)
 scratchpad-*
-# Obsidian per-user session state (pane layout, open tabs). The rest of kb/.obsidian/
+# Obsidian per-user session state (pane layout, open tabs). The rest of algua-kb/.obsidian/
 # (app/appearance/core-plugins/graph) is shared vault config and STAYS tracked.
-kb/.obsidian/workspace.json
+algua-kb/.obsidian/workspace.json
 *.sync.lock
 .DS_Store
 *.swp
