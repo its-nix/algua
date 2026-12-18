@@ -1,14 +1,18 @@
 """``algua funnel eda``: one idea's page from the ledger and its frozen source, or a batch's page.
 
 An idea's code was written by a model, so by default each idea runs in the funnel's jail
-(``JailedFunnel.eda``), which writes its page and its views (``<idea>.json``) to the output folder;
-``here`` runs it in this process instead, as the jail itself does. The batch page is built outside
-the jail from the ledger (trusted) and those JSON files (written next to idea code, so only their
-numbers and known flag names are read). The panel is loaded only up to the validation year.
+(``JailedFunnel.eda``), which may write only to a scratch folder of its own. Its views
+(``<idea>.json``) were written next to that code, so outside the jail they are read as plain
+numbers and short plain words only (``_clean``), and its page is drawn here from them and the
+ledger: nothing the idea's code wrote reaches the owner's browser as markup. ``here`` runs the code
+in this process instead, as the jail itself does. The panel is loaded only up to the validation
+year.
 """
 
 import json
 import os
+import re
+import shutil
 from collections.abc import Callable
 from datetime import date
 from math import isfinite
@@ -25,6 +29,9 @@ from algua.funnel.panel import Panel
 from algua.funnel.score import Scorer
 from algua.markets.specs import VALIDATION_START
 from algua.primitives.atomic_io import write_text_atomic
+
+PLAIN = re.compile(r"[A-Za-z0-9_.:+\- ]{0,64}")  # every word the views hold
+MAX_VIEWS = 20_000_000  # bytes of one idea's views
 
 
 def home() -> Path:
@@ -56,9 +63,44 @@ def one(scorer: Scorer, ledger: Ledger, name: str, out: Path, span: tuple[date, 
     score = scorer.score(refine(idea.rule, rec["fixes"], idea.signal), idea.params, idea.markets,
                          *span)
     v = views(scorer, score, idea.params, rec["nearby"])
-    about = {"idea": name, "window": [d.isoformat() for d in span],
-             "markets": list(idea.markets), "params": idea.params, "fixes": rec["fixes"],
-             "verdict": rec["verdict"]}
+    return _write(out, {"idea": name, "window": [d.isoformat() for d in span],
+                        "markets": list(idea.markets), "params": idea.params,
+                        "fixes": rec["fixes"], "verdict": rec["verdict"]}, v)
+
+
+def _clean(x: Any, depth: int = 0) -> Any:
+    """``x`` if it is plain JSON of finite numbers and short plain words; ValueError otherwise."""
+    if depth > 6:
+        raise ValueError("the views nest too deep")
+    if x is None or isinstance(x, bool | int):
+        return x
+    if isinstance(x, float):
+        return x if isfinite(x) else None
+    if isinstance(x, str) and PLAIN.fullmatch(x):
+        return x
+    if isinstance(x, list):
+        return [_clean(v, depth + 1) for v in x]
+    if isinstance(x, dict):
+        return {_clean(k, depth + 1): _clean(v, depth + 1) for k, v in x.items()}
+    raise ValueError("the views hold something other than numbers and plain words")
+
+
+def publish(ledger: Ledger, name: str, made: Path, out: Path, span: tuple[date, date]
+            ) -> dict[str, Any]:
+    """The page of the views the jail wrote to ``made``, drawn outside it into ``out``."""
+    path = made / f"{name}.json"
+    if path.stat().st_size > MAX_VIEWS:
+        raise ValueError(f"{name}: its views are too large")
+    got = _clean(json.loads(path.read_text()))
+    rec = recorded(ledger, name)
+    return _write(out, {"idea": name, "window": [d.isoformat() for d in span],
+                        "markets": list(got["about"]["markets"]),
+                        "params": dict(got["about"]["params"]), "fixes": rec["fixes"],
+                        "verdict": rec["verdict"]}, got["views"])
+
+
+def _write(out: Path, about: dict[str, Any], v: dict[str, Any]) -> dict[str, Any]:
+    name = about["idea"]
     out.mkdir(parents=True, exist_ok=True)
     write_text_atomic(idea_page(about, v), out / f"{name}.html")
     write_text_atomic(json.dumps({"about": about, "views": v}), out / f"{name}.json")
@@ -94,7 +136,8 @@ def batch(ledger: Ledger, out: Path, run: Callable[[str], Any]) -> dict[str, Any
     out.mkdir(parents=True, exist_ok=True)
     rows, broke = [], []
     for name in names:
-        (out / f"{name}.json").unlink(missing_ok=True)  # never an older run's numbers
+        for old in (f"{name}.json", f"{name}.html"):  # never an older run's numbers
+            (out / old).unlink(missing_ok=True)
         try:
             run(name)
         except Exception as exc:  # noqa: BLE001 - one idea's failure must not end the batch
@@ -141,9 +184,14 @@ def command(idea: str | None, every: bool, out: Path | None, dates: tuple[str | 
 
     def run(name: str) -> dict[str, Any]:
         if not here:
-            JailedFunnel(panel, ledger_path()).eda(name, folder, *options)
-            return {"idea": name, "page": str(folder / f"{name}.html"),
-                    "views": str(folder / f"{name}.json")}
+            made = folder / ".jail" / name
+            shutil.rmtree(made, ignore_errors=True)
+            made.mkdir(parents=True)
+            try:
+                JailedFunnel(panel, ledger_path()).eda(name, made, *options)
+                return publish(ledger, name, made, folder, span)
+            finally:
+                shutil.rmtree(made, ignore_errors=True)
         if not scorer:
             scorer.append(Scorer(Panel.load(panel, VALIDATION_START)))
         return one(scorer[0], ledger, name, folder, span)

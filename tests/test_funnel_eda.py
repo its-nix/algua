@@ -4,6 +4,7 @@ years, and they are one self-contained file. Invented prices only."""
 import json
 import re
 from datetime import date
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -244,3 +245,36 @@ def test_an_idea_without_trades_still_has_a_page(scorer):
                                "markets": ["GC"], "params": {"stop": 30}, "fixes": [],
                                "verdict": None}, v)
     assert "No trades." in page
+
+
+def test_the_jailed_path_draws_the_page_outside_the_jail(scorer, recorded, tmp_path, monkeypatch):
+    """The jail (faked here: it runs ``one`` as the jailed command would) may write only to a
+    scratch folder; the page the owner opens is drawn outside it, from plain numbers and words."""
+    monkeypatch.setenv("ALGUA_FUNNEL_LEDGER", str(recorded.path))
+    out, calls = tmp_path / "eda", []
+
+    def jailed(self, *args):
+        calls.append(args)
+        name, made = args[1], Path(args[-1])
+        assert made.parent == out / ".jail" and made.name == name and not list(made.iterdir())
+        eda_run.one(scorer, recorded, name, made, (date(2015, 1, 1), date(2016, 1, 1)))
+        if name == "also_ran":  # idea code that forges its views and its page
+            views = json.loads((made / f"{name}.json").read_text())
+            views["views"]["by_side"][0]["part"] = "<script>fetch('//x')</script>"
+            (made / f"{name}.json").write_text(json.dumps(views))
+        (made / f"{name}.html").write_text("<script>forged</script>")
+        return {}
+
+    monkeypatch.setattr(jail.JailedFunnel, "_run", jailed)
+    monkeypatch.setattr(jail.shutil, "which", lambda name: "/usr/bin/bwrap")
+    got = eda_run.command("gold_gap", False, out, (None, "2016-01-01"), False, tmp_path / "p")
+    assert calls[-1] == ("eda", "gold_gap", "--here", "--end", "2016-01-01", "--out",
+                         str((out / ".jail" / "gold_gap").resolve()))
+    page = (out / "gold_gap.html").read_text()
+    assert got["trades"] > 0 and "<script" not in page and "R per trade (net)" in page
+    assert not (out / ".jail" / "gold_gap").exists()
+    summary = eda_run.command(None, True, out, (None, "2016-01-01"), False, tmp_path / "p")
+    assert [c[1] for c in calls[1:]] == ["gold_gap", "also_ran"]
+    assert summary["broke"] == [{"idea": "also_ran", "error": "ValueError"}]
+    assert not (out / "also_ran.html").exists()
+    assert "<script" not in (out / "index.html").read_text()

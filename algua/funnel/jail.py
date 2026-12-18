@@ -137,8 +137,8 @@ class JailedFunnel:
         return self._run("screen", name)
 
     def eda(self, name: str, out: Path, *window: str) -> None:
-        """Write the idea's EDA page and views to ``out``; its answer is not needed. ``window``:
-        the ``--start`` and ``--end`` options, if any."""
+        """Write the idea's EDA views to ``out``, a folder of its own; its answer is not needed.
+        ``window``: the ``--start`` and ``--end`` options, if any."""
         out.mkdir(parents=True, exist_ok=True)
         self._run("eda", name, "--here", *window, "--out", str(out.resolve()))
 

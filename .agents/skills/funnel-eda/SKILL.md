@@ -35,8 +35,9 @@ checks as they are.
 ## Run it on the VPS
 
 The idea's code was written by a model, so by default each idea runs in the funnel's jail
-(bwrap, no network), which writes its page and `<idea>.json` to the output folder. `--here` runs it
-in your own process: only for code you have read.
+(bwrap, no network) and writes its views to a scratch folder of its own. The page is then drawn
+outside the jail, from plain numbers and words only. `--here` runs the code in your own process:
+only for code you have read.
 
 ```bash
 ssh vps 'sudo -n -u algua sh -c "cd /home/algua/Projects/algua && \
