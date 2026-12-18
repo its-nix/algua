@@ -25,9 +25,9 @@ Thirteen research agents read blogs (Quantocracy's links, Robot Wealth, Allocate
 Architect through reposts, Ernie Chan, Rob Carver), research papers (AQR, Man AHL, CFM, the Fed, the BIS,
 the NY Fed), Quantpedia, funded-firm rule pages and price lists, six podcast episodes transcribed on our
 server from the shows' public audio, and the latest Algovibes gold video. 219 findings: works (25,
-`findings-works.md`), mixed (78, [findings-mixed.md](findings-mixed.md)), does not work (55,
-`findings-does-not-work.md`) and method (61, [findings-method.md](findings-method.md)). The works and
-does-not-work pages come in the next part, with this round's lessons. Findings overlap, so the counts are not independent results. The "For Algua" line of a finding compares it
+[findings-works.md](findings-works.md)), mixed (78, [findings-mixed.md](findings-mixed.md)), does not work
+(55, [findings-does-not-work.md](findings-does-not-work.md)) and method (61,
+[findings-method.md](findings-method.md)). Findings overlap, so the counts are not independent results. The "For Algua" line of a finding compares it
 with Algua's own results as the agents' brief gave them; one figure from that brief, -0.086 R per trade after
 costs for the 41 same-day ideas, is not in a published note (the published retest gives +0.6 R per idea over
 five years before costs).
@@ -70,8 +70,7 @@ against fast trend, and the checker corrected it. Many claims that hold were nar
 those caveats to matter more than the one error. The checker also narrowed other claims (FX fixes, a fund Sharpe after fees, the
 noise-band rebuild's cost sensitivity, the bond-CFD count, the FOMC yield windows, the funded firms' daily
 loss basis, the FTMO financing percentages and one backtest-to-live slope) and could not check one firm's bot
-ban, whose help pages refused access. Each such finding carries a "Checked" line, on the pages of this part or on the works
-and does-not-work pages that follow; [check.md](check.md) has the full table, and a few of its rows rest on private logs that cannot be re-checked from here.
+ban, whose help pages refused access. Each such finding carries a "Checked" line; [check.md](check.md) has the full table, and a few of its rows rest on private logs that cannot be re-checked from here.
 
 ## Sealed years
 
