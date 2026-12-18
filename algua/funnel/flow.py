@@ -28,8 +28,10 @@ from algua.markets.specs import TRADED
 # funnel-3 (2026-12-19) enforces the owner's 2R rule: a trade under 2R stops the idea, and the
 # screen needs an average win at least twice the average loss. funnel-4 (2026-12-19) adds four
 # kill-only screen checks: a coin for each trade's side, a decision a minute later, double costs,
-# and an average cost per trade of at most 0.1R (``funnel.attacks``, ``steps.screen``).
-VERSION = "funnel-4"
+# and an average cost per trade of at most 0.1R (``funnel.attacks``, ``steps.screen``). funnel-5
+# (2026-12-19, owner): an idea that loses in the year after training never reaches the exam.
+VERSION = "funnel-5"
+KEPT_BACK = ("research", "validation_r", "error")  # in the ledger, never in a step's answer
 MAX_FIXES = 0  # set by the fake-idea run: with even one, over 2% of worthless ideas can pass
 # Share of worthless ideas that pass the screen in that run's worst cell, for 0 to 3 fixes: as seen,
 # and its 95% upper bound (docs/research/2026-12-16-funnel-fake-ideas-result.md).
@@ -173,7 +175,7 @@ class Flow:
         """Step 6, once: it ends refinement. Also keeps the evidence the exam will need. Asked
         again, it gives the same answer."""
         if done := self.ledger.attempts(name, ("screen",)):
-            return {k: v for k, v in done[0].result.items() if k not in ("research", "error")}
+            return {k: v for k, v in done[0].result.items() if k not in KEPT_BACK}
         idea, kept, _ = self._refinable(name)
         regime = next((f[5:] for f in kept if f in ("only_calm", "only_wild")), idea.regime)
 
@@ -201,17 +203,21 @@ class Flow:
             result = {"passed": False, "t": None, "checks": {"runs": False}}
             kept_back["error"] = str(exc)[:300]
         else:
-            kept_back["research"] = self._research(idea, kept)
+            kept_back["research"], kept_back["validation_r"] = self._research(idea, kept)
         self._add(idea, "screen", kept, result | kept_back, near)
         return result
 
-    def _research(self, idea: Idea, fixes: Sequence[str]) -> list[float] | None:
-        """The exam's evidence. It adds the year after training, which never decides the screen."""
+    def _research(self, idea: Idea, fixes: Sequence[str]
+                  ) -> tuple[list[float] | None, float | None]:
+        """The exam's evidence, and the net R of the year after training. That year never decides
+        the screen; since funnel-5 an idea that does not make money in it never reaches the exam."""
         try:
-            daily = self._score(idea, fixes, window=steps.RESEARCH).total()
+            got = self._score(idea, fixes, window=steps.RESEARCH)
         except IdeaFault:
-            return None
-        return [len(daily), float(daily.sum()), float((daily**2).sum())]
+            return None, None
+        daily = got.total()
+        later = float(daily[steps.inside(got, steps.VALIDATION)].sum())
+        return [len(daily), float(daily.sum()), float((daily**2).sum())], later
 
     def submit(self, name: str, inbox: Path) -> dict[str, Any]:
         """Step 7: the refined idea to the judge's mailbox, with its evidence from the ledger."""
@@ -222,6 +228,9 @@ class Flow:
         if last.result["research"] is None:
             raise Refused(f"{name}: no evidence for the exam, its rule breaks after the "
                              "training years; a repaired idea needs a new name")
+        if not last.result.get("validation_r", 0.0) > 0:  # owner decision, 2026-12-19
+            raise Refused(f"{name}: did not make money in the year after training, so it never "
+                          "reaches the exam")
         return exam.submit(inbox, name, idea.refined_source(last.fixes), {
             "params": idea.params, "markets": list(idea.markets),
             "research": last.result["research"]})
@@ -270,10 +279,14 @@ def report(ledger: Ledger) -> dict[str, Any]:
             t = a.result["t"]
             idea |= {"screen": a.result["passed"], "t": None if t is None else round(t, 2),
                      "failed": [k for k, ok in a.result["checks"].items() if not ok],
+                     "validation_year_profit": None if a.result.get("validation_r") is None
+                     else a.result["validation_r"] > 0,
                      **_shape(a.result, "screen")}
     return {"ideas": len(ideas), "passed_first_test": sum(bool(i["first_test"]) for i in
                                                           ideas.values()),
             "passed_screen": sum(bool(i["screen"]) for i in ideas.values()),
+            "passed_validation_year": sum(bool(i["screen"]) and i["validation_year_profit"] is True
+                                          for i in ideas.values() if "validation_year_profit" in i),
             "passes_by_luck_if_all_worthless": {"seen": round(luck[0], 2),
                                                 "at_most": round(luck[1], 2)},
             "settings_scored": sum(a.step != "screen" for a in done), "by_idea": ideas}

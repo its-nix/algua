@@ -31,6 +31,9 @@ def rule(day, p):
 '''
 
 
+LATE_PANEL = (date(2019, 2, 1), date(2019, 5, 1))  # the last months of the invented panel
+
+
 @pytest.fixture(scope="module")
 def scorer():
     return Scorer(panel.synthetic(160, date(2018, 9, 3)))
@@ -58,7 +61,9 @@ def run(scorer, tmp_path, monkeypatch):
     return out
 
 
-def test_an_idea_goes_through_every_step_once(run, scorer, tmp_path):
+def test_an_idea_goes_through_every_step_once(run, scorer, tmp_path, monkeypatch):
+    research = flow.Flow._research  # this idea loses in the invented panel's last months
+    monkeypatch.setattr(flow.Flow, "_research", lambda *a: (research(*a)[0], 1.0))
     assert run.test("gold_gap", IDEA)["passed"]
     report = run.losses("gold_gap")
     assert report["kept"] == [] and "signal_stronger" in report["menu"]
@@ -273,6 +278,7 @@ def test_the_real_decisions_from_test_to_mailbox(scorer, tmp_path, monkeypatch):
     monkeypatch.setenv("ALGUA_JUDGE_INBOX", str(tmp_path / "inbox"))
     monkeypatch.setattr(panel.Panel, "load", classmethod(lambda cls, path: scorer.panel))
     monkeypatch.setattr(flow, "MAX_FIXES", 1)
+    monkeypatch.setattr(steps, "VALIDATION", LATE_PANEL)  # the invented panel has no 2024
     (tmp_path / "winner.py").write_text(_winner(scorer))
 
     def call(*args):
@@ -319,3 +325,17 @@ def test_a_nearby_setting_under_2r_is_left_out_not_a_fault(run):
     assert [a.params for a in near if a.result.get("under_2r")] == [
         {"stop": 45, "target": 80, "gap": 10}, {"stop": 30, "target": 53, "gap": 10}]
     assert sum("net_r" in a.result for a in near) == 4
+
+
+def test_an_idea_that_loses_in_the_validation_year_never_reaches_the_exam(run, tmp_path,
+                                                                          monkeypatch):
+    """Owner decision 2026-12-19: one check before the one exam; its number stays in the ledger."""
+    run.test("gold_gap", IDEA)
+    monkeypatch.setattr(steps, "VALIDATION", (date(2030, 1, 1), date(2031, 1, 1)))  # no trades
+    answer = run.screen("gold_gap")
+    assert "validation_r" not in answer and "research" not in answer
+    with pytest.raises(ValueError, match="year after training"):
+        run.submit("gold_gap", tmp_path / "inbox")
+    got = flow.report(run.ledger)
+    assert got["passed_screen"] == 1 and got["passed_validation_year"] == 0
+    assert got["by_idea"]["gold_gap"]["validation_year_profit"] is False

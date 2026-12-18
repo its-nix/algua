@@ -110,6 +110,9 @@ draws from a fixed seed, must not reach its training net R at their 95th percent
 minute later must still make money (`late_entry_profit`; +5 and +15 minutes are shown, never
 decide); it must make money at double costs (`double_cost_profit`); and its average cost per filled
 trade must be at most 0.1R (`cost_per_trade_under_0_1r`). The first-test and screen random-timing
-control (one partner session, same side) stays. The old idea engine (`continuation_real.py`,
+control (one partner session, same side) stays. Since funnel-5 (2026-12-19, owner decision) an
+idea that passes the screen but does not make money in the year after training (2023-11-26 to
+2024-11-26, `steps.VALIDATION`) is refused at submit and never reaches the exam; that year's net R
+stays in the ledger and never in a step's answer. The old idea engine (`continuation_real.py`,
 `overnight_context.py`, `cross_market.py`, `idea_ledger.py`) stays as a record and reference until
 the funnel's own idea loop replaces it.
