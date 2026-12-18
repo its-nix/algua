@@ -41,6 +41,10 @@ def _knowing(scorer, now_only=False, size=SIZE):
     return rule
 
 
+def _all(got):
+    return np.ones(len(got.days), dtype=bool)
+
+
 def _attacked(scorer, rule):
     got = scorer.score(rule, {}, ("GC",), *ALL)
     on = np.ones(len(got.days), dtype=bool)
@@ -73,21 +77,25 @@ def test_the_other_side_is_the_same_trade_turned_over(scorer):
 def test_no_delay_reproduces_the_score(scorer):
     rule = lambda d, q: [Trade(p.index(h), 1, 30, 60, m) for m in d.markets for h in (8, 10, 11)]  # noqa: E731
     got = scorer.score(rule, {}, ("GC", "HG"), *ALL)
-    same = attacks.delayed(scorer, got, 0)
+    same = attacks.delayed(scorer, got, 0, _all(got))
     assert np.allclose(same.daily, got.daily) and (same.trades == got.trades).all()
-    late = attacks.delayed(scorer, got, 5)
+    late = attacks.delayed(scorer, got, 5, _all(got))
     assert {t.index for _, t, _ in late.fills} == {p.index(h) + 5 for h in (8, 10, 11)}
     assert {(t.stop, t.target) for _, t, _ in late.fills} == {(30, 60)}
+    window = np.arange(len(got.days)) < 50  # only the window's sessions are replayed
+    inside = attacks.delayed(scorer, got, 5, window)
+    assert inside.fills and all(window[c] for c, _, _ in inside.fills)
+    assert not inside.daily[:, ~window].any()
 
 
 def test_a_late_trade_outside_its_minutes_is_dropped(scorer):
     timed = lambda d, q: [Trade(AT, 1, 30, 60, "GC", exit_index=AT + 3)]  # noqa: E731
     got = scorer.score(timed, {}, ("GC",), *ALL)
-    assert got.fills and len(attacks.delayed(scorer, got, 1).fills) == len(got.fills)
-    assert not attacks.delayed(scorer, got, 2).fills  # its exit would come a minute after
+    assert got.fills and len(attacks.delayed(scorer, got, 1, _all(got)).fills) == len(got.fills)
+    assert not attacks.delayed(scorer, got, 2, _all(got)).fills  # its exit comes too soon
     last = lambda d, q: [Trade(p.MINUTES - 2, 1, 30, 60, "GC")]  # noqa: E731
     got = scorer.score(last, {}, ("GC",), *ALL)
-    assert got.fills and not attacks.delayed(scorer, got, 2).fills  # past the session
+    assert got.fills and not attacks.delayed(scorer, got, 2, _all(got)).fills  # past the session
 
 
 def test_knowing_the_side_beats_the_coin_and_the_wrong_side_does_not(scorer):

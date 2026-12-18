@@ -6,11 +6,12 @@ from datetime import date
 import numpy as np
 import pytest
 
-from algua.funnel import attacks, steps
 from algua.funnel import panel as p
 from algua.funnel import score as s
+from algua.funnel import steps
 from algua.funnel.engine import Fill, Trade
 from algua.funnel.shape import shape
+from tests.test_funnel_steps import _unbeaten
 
 ALL = (date(2015, 1, 1), date(2016, 1, 1))
 NEW = ("per_trade", "path")
@@ -39,11 +40,6 @@ def _old(result):
     if "checks" in out:
         out["checks"] = {k: v for k, v in out["checks"].items() if k not in ATTACK_CHECKS}
     return out
-
-
-def _unbeaten(on):
-    """Attacks that fail nothing: every coin run loses, and late entries still profit."""
-    return attacks.Attacked(np.full(10, -1e9), dict.fromkeys((attacks.DELAY, *attacks.SHOWN), 1.0))
 
 
 def test_verdicts_are_the_same_as_before_the_fields(scored):

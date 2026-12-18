@@ -330,4 +330,10 @@ def test_fake_ideas_meet_the_same_attacks(scorer):
     hit = fakes.attacks(scorer, got)(on)
     assert len(hit.coin) == attacks.DRAWS and abs(np.median(hit.coin)) < 3 * hit.coin.std()
     assert hit.late[attacks.DELAY] == pytest.approx(
-        fakes.worthless(scorer, attacks.delayed(scorer, raw, attacks.DELAY)).total().sum())
+        fakes.worthless(scorer, attacks.delayed(scorer, raw, attacks.DELAY, on)).total().sum())
+
+
+def test_an_idea_without_a_filled_trade_has_no_cost_per_trade():
+    idle = replace(_score(_noise(0.05)), trades=np.zeros((1, 4800), dtype=int))
+    got = steps.screen(idle, lambda: [], _unbeaten)
+    assert got["cost_per_trade_r"] is None and got["checks"]["cost_per_trade_under_0_1r"]

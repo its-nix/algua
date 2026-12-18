@@ -39,14 +39,14 @@ class Attacked:
 Attacks = Callable[[np.ndarray], Attacked]  # the window's sessions -> the attacks on them
 
 
-def coin_runs(same: np.ndarray, other: np.ndarray, draws: int = DRAWS,
-              seed: int = COIN_SEED) -> np.ndarray:
-    """Net R of each draw, where every trade takes ``same`` or ``other`` on a fair coin."""
-    rng = np.random.default_rng(seed)
+def coin_runs(same: np.ndarray, other: np.ndarray) -> np.ndarray:
+    """Net R of each of ``DRAWS`` draws, where every trade takes ``same`` or ``other`` on a fair
+    coin."""
+    rng = np.random.default_rng(COIN_SEED)
     gain, base = np.asarray(other, float) - same, float(np.sum(same))
-    out = np.empty(draws)
-    for start in range(0, draws, CHUNK):
-        k = min(CHUNK, draws - start)
+    out = np.empty(DRAWS)
+    for start in range(0, DRAWS, CHUNK):
+        k = min(CHUNK, DRAWS - start)
         out[start : start + k] = base + rng.integers(0, 2, (k, len(gain))).astype(float) @ gain
     return out
 
@@ -63,8 +63,9 @@ def sides(scorer: Scorer, score: Score, on: np.ndarray) -> tuple[np.ndarray, np.
     return np.array(same), np.array(other)
 
 
-def delayed(scorer: Scorer, score: Score, minutes: int) -> Score:
-    """``score``'s trades decided ``minutes`` later; its control is left at zero."""
+def delayed(scorer: Scorer, score: Score, minutes: int, on: np.ndarray) -> Score:
+    """``score``'s trades on the sessions where ``on`` is True, decided ``minutes`` later; its
+    control is left at zero. No other session is replayed."""
     row = _rows(scorer, score)
     shape = score.daily.shape
     daily, gross, trades = np.zeros(shape), np.zeros(shape), np.zeros(shape, dtype=int)
@@ -72,6 +73,8 @@ def delayed(scorer: Scorer, score: Score, minutes: int) -> Score:
     fills: list[tuple[int, Trade, Fill]] = []
     free: dict[tuple[int, str], int] = {}
     for col, trade, _ in score.fills:
+        if not on[col]:
+            continue
         at = trade.index + minutes
         if at >= MINUTES or (trade.exit_index is not None and trade.exit_index <= at + 1):
             continue
@@ -91,7 +94,7 @@ def delayed(scorer: Scorer, score: Score, minutes: int) -> Score:
 
 def attack(scorer: Scorer, score: Score, on: np.ndarray) -> Attacked:
     """Both attacks on a real idea's score."""
-    late = {k: float(delayed(scorer, score, k).total()[on].sum()) for k in (DELAY, *SHOWN)}
+    late = {k: float(delayed(scorer, score, k, on).total()[on].sum()) for k in (DELAY, *SHOWN)}
     return Attacked(coin_runs(*sides(scorer, score, on)), late)
 
 

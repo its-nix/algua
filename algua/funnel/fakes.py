@@ -126,7 +126,7 @@ def attacks(scorer: Scorer, got: Score, edge: float = 0.0) -> Attacks:
         same = np.array([x for (col, _, _), x in zip(got.fills, _fair(scorer, got, edge),
                                                      strict=True) if on[col]])
         return Attacked(coin_runs(same, -same), {
-            k: float(worthless(scorer, delayed(scorer, got, k), edge).total()[on].sum())
+            k: float(worthless(scorer, delayed(scorer, got, k, on), edge).total()[on].sum())
             for k in (DELAY, *SHOWN)})
 
     return attacked
