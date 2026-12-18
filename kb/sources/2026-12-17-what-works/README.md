@@ -29,13 +29,13 @@ apart is that it has no profit target.
 - Research papers, live-money track records, funded-account rules and posts on X. Reddit refused all automated
   access, and most X posts could not be opened to check.
 - 394 findings, sorted by verdict: works (28, [findings-works.md](findings-works.md)), mixed (143,
-  `findings-mixed.md`), does not work (121, [findings-does-not-work.md](findings-does-not-work.md)) and
+  [findings-mixed.md](findings-mixed.md)), does not work (121, [findings-does-not-work.md](findings-does-not-work.md)) and
   method (102, [findings-method.md](findings-method.md)). The per-source logs (one per video, plus topic logs)
   stay in the private research store, by the owner's decision of 2026-12-18; only three logs are published:
   [logs/area-funded.md](logs/area-funded.md), [logs/check-funded.md](logs/check-funded.md) and
   [logs/check-claims.md](logs/check-claims.md).
 
-This round is imported in parts to keep each review small; `findings-mixed.md` comes in the next part. Transcripts, captions, video frames and the agents' working files (`t/`, `g/`,
+Transcripts, captions, video frames and the agents' working files (`t/`, `g/`,
 `w/`, `shots/`, `calc/`, `funded/`, including scripts such as `funded/bin/exact.py`, named in some logs) are third-party content or scratch work and stay
 outside this repository. A path such as `logs/<id>.md`, `g/<id>.txt`, `results/...` or a script named inside
 a finding points to that private store, not to this folder; a `docs/research/...` path is in the Algua
@@ -46,7 +46,7 @@ signal listings.
 ## What does not work
 
 The numbers below are in the findings pages, most of them in
-[findings-does-not-work.md](findings-does-not-work.md) and the rest in `findings-mixed.md` (next part).
+[findings-does-not-work.md](findings-does-not-work.md) and the rest in [findings-mixed.md](findings-mixed.md).
 Findings overlap: the same source often appears in several, so the counts are not independent results.
 A few findings compare an outside claim with one of Algua's own results; those name the `docs/research`
 note they come from.
