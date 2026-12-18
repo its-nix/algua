@@ -84,6 +84,9 @@ def refine(rule: Rule, fixes: Sequence[str], signal: tuple[str, int] | None = No
 
     def refined(day: Day, params: dict[str, int]) -> list[Trade]:
         found = rule(day, stronger(params, signal, fixes) if signal else params)
+        if not isinstance(found, list) or any(
+                isinstance(t, Trade) and t.target < TWO_R * t.stop for t in found):
+            return found  # unfixed, so the scorer judges the rule's own trades (2R rule)
         for fix in fixes:
             if fix in MENU:
                 found = [t for trade in found if (t := MENU[fix](trade, day)) is not None]

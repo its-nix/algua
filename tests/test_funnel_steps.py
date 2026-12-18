@@ -226,6 +226,17 @@ def test_a_fix_never_takes_a_trade_under_2r():
     assert MENU["target_nearer"](trade, None).target == 60
     assert MENU["stop_tighter"](trade, None).stop == 20
     assert MENU["stop_wider"](Trade(900, 1, 30, 120, "GC"), None).stop == 45
+    assert MENU["target_nearer"](Trade(900, 1, 30, 120, "GC"), None).target == 80
+    assert MENU["target_nearer"](Trade(900, 1, 30, 80, "GC"), None).target == 60  # not 53
+
+
+@pytest.mark.parametrize("fix", ["stop_tighter", "target_farther", "stop_wider"])
+def test_a_fix_never_hides_a_rule_trade_under_2r(scorer, fix):
+    from algua.funnel.fixes import refine
+
+    rule = refine(lambda day, p: [Trade(900, 1, 30, 59, m) for m in day.markets], [fix])
+    with pytest.raises(s.UnderTwoR):
+        scorer.score(rule, {}, ("GC",), *steps.TRAINING)
 
 
 @pytest.mark.parametrize(("payoff", "ok"), [(None, True), (2.0, True), (1.999, False)])
