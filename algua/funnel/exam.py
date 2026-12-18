@@ -6,9 +6,9 @@ or the same idea name is accepted once.
 
 Judge side: ``judge`` runs as the ``algua-judge`` user, which alone can build and read a panel of
 the sealed years and has no network. It scores the idea once with the research engine (rule 10), at
-actual costs. A pass needs positive sealed R and t >= 3 over research and sealed sessions
-together. Fewer than ``MIN_DAYS`` separate sealed days with a filled trade is inconclusive: several
-markets traded on one day are close to one bet.
+actual costs, under the exam rule ``RULE`` (``algua.scoring.exam.RULES``), and every verdict
+names its rule. Fewer than ``MIN_DAYS`` separate sealed days with a filled trade is inconclusive:
+several markets traded on one day are close to one bet.
 
 Full records stay in the judge's private ``verdicts.jsonl``, which also holds the verdicts of the
 earlier single-market judge. The owner reads pass / fail / inconclusive per idea, everyone else
@@ -44,7 +44,7 @@ import numpy as np
 from algua.funnel.panel import Panel
 from algua.funnel.score import IdeaFault, Rule, Scorer
 from algua.markets.specs import SEALED, TRADED
-from algua.scoring.exam import exam
+from algua.scoring.exam import POOLED, RULES
 
 END = date(2026, 11, 26)  # first date after the owned sealed data
 FIRST = date(2023, 9, 1)  # the judge's panel starts here: over 250 sessions of history
@@ -55,6 +55,8 @@ MIN_DAYS = 30
 LIMIT = 600  # seconds for one idea; an ordinary one takes a few
 BUDGET = 2700  # start no idea later than this in one run: the service is stopped after 3600
 JUDGE_VERSION = "funnel-1"
+# The exam rule applied now. A verdict already given keeps the rule that gave it (rule 5).
+RULE = POOLED
 
 
 def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any]) -> dict[str, Any]:
@@ -120,14 +122,17 @@ def load_rule(source: str):
     return module
 
 
-def verdict(research: list[float], sealed: np.ndarray, days: int) -> dict[str, Any]:
-    """``days`` is the number of separate sealed days with a filled trade."""
+def verdict(research: list[float], sealed: np.ndarray, days: int, rule: str | None = None
+            ) -> dict[str, Any]:
+    """``days`` is the number of separate sealed days with a filled trade. ``rule`` names the
+    exam rule, ``RULE`` unless given: a past verdict is worked out again with its own."""
+    rule = RULE if rule is None else rule
     if days < MIN_DAYS:
-        return {"verdict": "inconclusive", "days": days, "sessions": len(sealed)}
+        return {"verdict": "inconclusive", "rule": rule, "days": days, "sessions": len(sealed)}
     n, total, squares = research
-    result = exam((int(n), total, squares), sealed)
-    return {"verdict": "pass" if result.pop("passed") else "fail", **result, "days": days,
-            "sessions": len(sealed), "net_r": round(float(sealed.sum()), 2)}
+    result = RULES[rule]((int(n), total, squares), sealed)
+    return {"verdict": "pass" if result.pop("passed") else "fail", "rule": rule, **result,
+            "days": days, "sessions": len(sealed), "net_r": round(float(sealed.sum()), 2)}
 
 
 def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
@@ -178,7 +183,8 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
                 if not got:
                     continue
             row = {"id": doc["id"], "sha": doc["sha"], "judge": JUDGE_VERSION,
-                   "judged_at": datetime.now(UTC).isoformat(timespec="seconds"), **got}
+                   "judged_at": datetime.now(UTC).isoformat(timespec="seconds"), "rule": RULE,
+                   **got}
             _append(record, json.dumps(row) + "\n")
     summary = _publish(record, state, {"unreadable_submissions": unreadable,
                                        "waiting_for_review": unreviewed})
@@ -262,7 +268,12 @@ def _publish(record: Path, state: Path, queue: dict[str, int]) -> dict[str, Any]
     rows = [json.loads(x) for x in record.read_text().splitlines() if x.strip()]
     counts = {k: sum(r["verdict"] == k for r in rows)
               for k in ("pass", "fail", "inconclusive", "error")}
-    summary = {"judge": JUDGE_VERSION, "judged": len(rows), **counts, **queue}
+    by_rule: dict[str, dict[str, int]] = {}
+    for r in rows:  # this judge named no rule before versioning: it was the pooled one
+        name = r.get("rule") or (POOLED if r.get("judge") == "funnel-1" else "earlier judge")
+        by_rule.setdefault(name, dict.fromkeys(counts, 0))[r["verdict"]] += 1
+    summary = {"judge": JUDGE_VERSION, "rule": RULE, "judged": len(rows), **counts,
+               "by_rule": by_rule, **queue}
     _write(state / "summary.json", json.dumps(summary), 0o644)
     owner = [{"id": r["id"], "sha": r["sha"][:12], "verdict": r["verdict"]} for r in rows]
     _write(state / "owner.json", json.dumps(owner, indent=1), 0o600)

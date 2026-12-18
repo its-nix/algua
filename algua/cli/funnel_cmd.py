@@ -221,6 +221,20 @@ def fakes(
     emit(ok({"cells": f.table(f.run_all(_panel(), out, f.cells(ideas, power), jobs))}))
 
 
+@funnel_app.command("exam-bar")
+@json_errors
+def exam_bar(
+    out: Path = typer.Option(..., help="One line per fake idea; a rerun goes on where it stopped."),
+    ideas: int = typer.Option(2500, help="Worthless ideas in each of the six cells."),
+    power: int = typer.Option(200, help="Ideas with a planted edge in each power cell."),
+    jobs: int = typer.Option(2, help="Processes."),
+) -> None:
+    """The sealed-only exam's bar, from fake ideas at zero fixes (preregistered 2026-12-18)."""
+    from algua.funnel import exam_bar as e
+
+    emit(ok(e.table(e.run_cells(_panel(), out, e.cells(ideas, power), jobs))))
+
+
 @funnel_app.command("links")
 @json_errors
 def links(out: Path = typer.Option(..., help="Where the found links go, for ``work``.")) -> None:
