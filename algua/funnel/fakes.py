@@ -20,7 +20,7 @@ import numpy as np
 from algua.funnel.engine import Trade, gross_r, net_r
 from algua.funnel.fixes import NAMES, refine
 from algua.funnel.panel import Panel, index
-from algua.funnel.score import Day, Rule, Score, Scorer
+from algua.funnel.score import TWO_R, Day, Rule, Score, Scorer
 from algua.funnel.steps import (
     RESEARCH,
     TRAINING,
@@ -34,7 +34,7 @@ from algua.scoring.exam import exam
 
 SEED = 20261216
 OFTEN = (0.1, 0.3, 1.0)
-SIZES = ((25, 25), (25, 50), (15, 60))  # stop and target, percent of the average range
+SIZES = ((20, 40), (25, 50), (15, 60))  # stop and target, percent of the average range
 DAY, WHOLE = (index(8, 30), index(14)), (0, index(14))
 SIGNAL = ("threshold", 1)
 ROUNDS = 3
@@ -85,8 +85,8 @@ class Fake:
         out = []
         for k, m in enumerate(TRADED):
             if m in day.markets and strength[k] >= params["threshold"]:
-                stop, target = (max(round(day.adr[m] * params[x] / 100), 1)
-                                for x in ("stop", "target"))
+                stop = max(round(day.adr[m] * params["stop"] / 100), 1)
+                target = max(round(day.adr[m] * params["target"] / 100), TWO_R * stop)
                 at = minutes[k] if self.minute is None else self.minute
                 out.append(Trade(at, side, stop, target, m))
         return out

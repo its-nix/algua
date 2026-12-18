@@ -21,7 +21,7 @@ def scorer():
 
 
 def _buy(day, params):
-    return [Trade(TEN, 1, params["stop"], params["stop"], m) for m in day.markets]
+    return [Trade(TEN, 1, params["stop"], 2 * params["stop"], m) for m in day.markets]
 
 
 def test_daily_result_is_the_sum_of_each_markets_trades(scorer):
@@ -29,7 +29,7 @@ def test_daily_result_is_the_sum_of_each_markets_trades(scorer):
     assert got.daily.shape == (2, 80) and len(got.days) == 80
     assert (got.daily[:, : s.ADR_DAYS] == 0).all()  # no size without 20 earlier sessions
     bars = scorer.panel.bars["HG"][50]
-    trade = Trade(TEN, 1, 30, 30, "HG")
+    trade = Trade(TEN, 1, 30, 60, "HG")
     assert got.daily[1, 50] == pytest.approx(net_r(trade, replay(bars, trade)))
     assert got.total()[50] == pytest.approx(got.daily[:, 50].sum())
     assert (got.gross >= got.daily).all() and got.trades.max() == 1
@@ -38,11 +38,11 @@ def test_daily_result_is_the_sum_of_each_markets_trades(scorer):
 def test_a_rule_that_peeks_is_refused(scorer):
     def peeks(day, params):
         bars = day.bars["SP"]
-        return [Trade(TEN, 1 if bars[-1, 3] > bars[TEN, 3] else -1, 30, 30)] if day.markets else []
+        return [Trade(TEN, 1 if bars[-1, 3] > bars[TEN, 3] else -1, 30, 60)] if day.markets else []
 
     def picks_winners(day, params):
         bars = day.bars["SP"]
-        return [Trade(TEN, 1, 30, 30)] if bars[TEN + 200, 3] > bars[TEN, 3] + 40 else []
+        return [Trade(TEN, 1, 30, 60)] if bars[TEN + 200, 3] > bars[TEN, 3] + 40 else []
 
     for rule in (peeks, picks_winners):
         with pytest.raises(s.LookAhead):
@@ -66,7 +66,7 @@ def test_a_trade_on_an_absent_market_or_an_untraded_minute_is_not_taken():
                    contract=panel.contract | {"HG": contract})
 
     def rule(day, params):
-        return [Trade(TEN, 1, 30, 30, m) for m in ("GC", "HG")]
+        return [Trade(TEN, 1, 30, 60, m) for m in ("GC", "HG")]
 
     got = s.Scorer(thin).score(rule, {}, GROUPS["metals"], *ALL)
     taken = {(col, t.market) for col, t, _ in got.fills}
@@ -76,7 +76,7 @@ def test_a_trade_on_an_absent_market_or_an_untraded_minute_is_not_taken():
 
 def test_one_position_per_market_at_a_time(scorer):
     def many(day, params):
-        return [Trade(TEN + k, 1, 5000, 5000, m) for k in (1, 0, 2) for m in day.markets]
+        return [Trade(TEN + k, 1, 5000, 10000, m) for k in (1, 0, 2) for m in day.markets]
 
     got = scorer.score(many, {}, ("SP", "ZN"), *ALL)
     assert got.trades.max() == 1
@@ -100,7 +100,7 @@ def test_control_takes_the_same_minute_and_side_on_another_day(scorer):
     peer, peer_adr = peers[50]
     assert peer != 50 and sorted(j for j, _ in peers.values()) == sorted(peers)
     size = round(30 * peer_adr / scorer.day(50, ("GC",)).adr["GC"])
-    there = Trade(TEN, 1, size, size, "GC")
+    there = Trade(TEN, 1, size, 2 * size, "GC")
     want = net_r(there, replay(scorer.panel.bars["GC"][peer], there))
     assert got.control[0, 50] == pytest.approx(want)
 
@@ -117,4 +117,14 @@ def test_a_rule_cannot_change_history(scorer):
 
 def test_trading_a_market_outside_the_card_is_refused(scorer):
     with pytest.raises(ValueError, match="not one of the idea's markets"):
-        scorer.score(lambda day, p: [Trade(TEN, 1, 30, 30, "CL")], {}, ("SP",), *ALL)
+        scorer.score(lambda day, p: [Trade(TEN, 1, 30, 60, "CL")], {}, ("SP",), *ALL)
+
+
+def test_a_trade_under_2r_stops_the_idea(scorer):
+    """The owner's 2R rule (2026-12-17): every target at least twice its stop."""
+    with pytest.raises(s.UnderTwoR, match="at least 2R"):
+        scorer.score(lambda day, p: [Trade(TEN, 1, 30, 59, m) for m in day.markets], {},
+                     ("GC",), *ALL)
+    got = scorer.score(lambda day, p: [Trade(TEN, 1, 30, 60, m) for m in day.markets], {},
+                       ("GC",), *ALL)
+    assert got.fills

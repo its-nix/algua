@@ -5,6 +5,7 @@ from collections.abc import Container
 from math import inf
 from typing import Any
 
+from algua.funnel.score import TWO_R
 from algua.markets.specs import TRADED
 
 COSTS, DAYS = 3.0, 20  # the case: gain against cost, and trading days a year
@@ -22,6 +23,8 @@ def check_card(card: dict[str, Any], names: Container[str]) -> None:
     if not all(type(x) in (int, float) and 0 < x < inf for x in numbers):
         raise ValueError("stop_pct, target_pct, expected_gain_pct and days_per_year "
                          "must be numbers above zero: the size if the cause is right")
+    if card["target_pct"] < TWO_R * card["stop_pct"]:
+        raise ValueError("target_pct must be at least twice stop_pct: every trade aims at least 2R")
     if card["regime"] not in (None, "calm", "wild"):
         raise ValueError('regime is null, "calm" or "wild"')
     if not all(str(card[k]).strip() for k in ("signal", "entry", "exit", "who_pays")):

@@ -54,7 +54,12 @@ def test_verdicts_are_the_same_as_before_the_fields(scored):
         "net_r": approx(-65.4833362962963, rel=1e-12), "trades": 560,
         "double_cost_t": approx(-4.201411507331256, rel=1e-12),
         "without_best_days_r": approx(-90.47972740740741, rel=1e-12)}
-    assert _old(steps.screen(up, lambda: [up, got], link_bar=1.0)) == {
+    screened = steps.screen(up, lambda: [up, got], link_bar=1.0)
+    # funnel-3 (2026-12-19) adds the 2R check; the rest is as before. This idea aims at 2R, but
+    # trades closed by time trim its wins to an average 1.24 times its average loss: it fails.
+    assert screened["per_trade"]["payoff"] == pytest.approx(1.239)
+    assert screened["checks"].pop("payoff_at_least_2r") is False
+    assert _old(screened) == {
         "passed": False,
         "checks": {"t_at_bar": True, "trades_enough": True, "nearby_settings_profit": False,
                    "beats_random_timing": True, "no_single_quarter": True,

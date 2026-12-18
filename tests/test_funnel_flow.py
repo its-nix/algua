@@ -24,7 +24,7 @@ SIGNAL = ("gap", 1)
 
 
 def rule(day, p):
-    return [Trade(i, 1, p["stop"], p["stop"], m) for m in day.markets for i in (400, 1000)
+    return [Trade(i, 1, p["stop"], 3 * p["stop"], m) for m in day.markets for i in (400, 1000)
             if p["gap"] < 100]
 '''
 
@@ -247,7 +247,7 @@ def _winner(scorer):
         if seen.markets:
             size = round(seen.adr["GC"] * 0.3)
             won = [net_r(t, scorer.replay(i, t)) for t in (
-                Trade(1000, side, size, size, "GC") for side in (1, -1))]
+                Trade(1000, side, size, 2 * size, "GC") for side in (1, -1))]
             sides[day.toordinal()] = 1 if won[0] >= won[1] else -1
     return f"""
 from algua.funnel.engine import Trade
@@ -259,7 +259,7 @@ SIDES = {sides}
 
 def rule(day, p):
     size = round(day.adr.get("GC", 0) * p["stop"] / 100)
-    return [Trade(1000, SIDES[day.date.toordinal()], size, size, "GC")] if day.markets else []
+    return [Trade(1000, SIDES[day.date.toordinal()], size, 2 * size, "GC")] if day.markets else []
 """
 
 
@@ -282,7 +282,7 @@ def test_the_real_decisions_from_test_to_mailbox(scorer, tmp_path, monkeypatch):
     got = call("fix", "winner", "only_night")  # leaves no trade
     assert not got["kept"] and got["early_t"] is None
     got = call("screen", "winner")
-    assert got["passed"] and len(got["checks"]) == 9 and got["t"] > 2.7
+    assert got["passed"] and len(got["checks"]) == 10 and got["t"] > 2.7
     assert call("submit", "winner")["submitted"] and call("report")["passed_screen"] == 1
     assert call("submit", "winner")["reason"] == "already submitted"  # one exam
     assert len(list((tmp_path / "inbox").glob("*.json"))) == 1

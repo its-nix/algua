@@ -21,7 +21,7 @@ def scorer():
 
 def _rule(day, params):
     size = params["stop"]
-    return [Trade(p.index(h), 1, size, size, m) for m in day.markets for h in (18, 8, 11, 14)]
+    return [Trade(p.index(h), 1, size, 2 * size, m) for m in day.markets for h in (18, 8, 11, 14)]
 
 
 def _trades(scorer, *names, signal=None, params=None):
@@ -46,7 +46,7 @@ def test_fixes_stack_in_order(scorer):
 def test_fixes_that_change_the_exit(scorer):
     base = _trades(scorer)
     assert {t.stop for t in _trades(scorer, "stop_tighter", "stop_tighter")} == {13}
-    assert {t.target for t in _trades(scorer, "target_farther")} == {45}
+    assert {t.target for t in _trades(scorer, "target_farther")} == {90}
     got = _trades(scorer, "leave_after_3h", "leave_after_1h")
     assert [t.exit_index for t in got][:3] == [b.index + 60 for b in base][:3]
     assert got[3].exit_index is None  # 14:00 plus an hour is past the close
@@ -65,7 +65,7 @@ def test_calm_and_wild_drop_a_trade_on_an_absent_market(scorer):
     day = scorer.day(60, ("GC", "HG"))
     assert day.markets == ("GC", "HG")
     day = replace(day, markets=("GC",), wild=s.Fixed({"GC": day.wild["GC"]}))
-    trades = [Trade(900, 1, 30, 30, m) for m in ("GC", "HG")]
+    trades = [Trade(900, 1, 30, 60, m) for m in ("GC", "HG")]
     got = [fixes.refine(lambda d, p: trades, [f])(day, {}) for f in ("only_calm", "only_wild")]
     assert sorted(got, key=len) == [[], trades[:1]]
 
@@ -215,3 +215,14 @@ def test_table_counts_every_idea_that_started():
     got = fakes.table([row(True)] + [row(False)] * 99)
     assert got[0]["screen"] == [0, 0, 0, 0.01] and got[0]["ideas"] == 100
     assert got[0]["screen_upper95"][3] == pytest.approx(0.0466, abs=1e-3)
+
+
+def test_a_fix_never_takes_a_trade_under_2r():
+    """A wider stop or a nearer target stops at 2R (owner's 2R rule, 2026-12-17)."""
+    from algua.funnel.fixes import MENU
+
+    trade = Trade(900, 1, 30, 60, "GC")
+    assert MENU["stop_wider"](trade, None).stop == 30
+    assert MENU["target_nearer"](trade, None).target == 60
+    assert MENU["stop_tighter"](trade, None).stop == 20
+    assert MENU["stop_wider"](Trade(900, 1, 30, 120, "GC"), None).stop == 45

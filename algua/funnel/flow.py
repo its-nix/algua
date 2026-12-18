@@ -18,12 +18,14 @@ from algua.funnel import exam, steps
 from algua.funnel.fixes import FIRST, MENU, NAMES, SIGNALS, refine
 from algua.funnel.ledger import Attempt, Ledger, Refused
 from algua.funnel.panel import synthetic
-from algua.funnel.score import IdeaFault, Rule, Score, Scorer
+from algua.funnel.score import IdeaFault, Rule, Score, Scorer, UnderTwoR
 from algua.markets.specs import TRADED
 
 # Engine, fixes, steps and what a rule sees; a change that moves results needs a new one. funnel-2
 # (2026-12-18) gives rules ``Day.events`` and ``Day.month_end``: a funnel-1 rule scores the same.
-VERSION = "funnel-2"
+# funnel-3 (2026-12-19) enforces the owner's 2R rule: a trade under 2R stops the idea, and the
+# screen needs an average win at least twice the average loss.
+VERSION = "funnel-3"
 MAX_FIXES = 0  # set by the fake-idea run: with even one, over 2% of worthless ideas can pass
 # Share of worthless ideas that pass the screen in that run's worst cell, for 0 to 3 fixes: as seen,
 # and its 95% upper bound (docs/research/2026-12-16-funnel-fake-ideas-result.md).
@@ -176,7 +178,11 @@ class Flow:
         def around() -> list[Score]:
             out = []
             for params in steps.nearby(idea.params):
-                out.append(self._score(idea, kept, params))
+                try:  # a nearby setting under 2R is not one the idea may trade: it is left out
+                    out.append(self._score(idea, kept, params))
+                except UnderTwoR:
+                    near.append(Attempt(idea.id, "nearby", tuple(kept), params, {"under_2r": True}))
+                    continue
                 near.append(Attempt(idea.id, "nearby", tuple(kept), params,
                                     {"net_r": float(out[-1].total().sum())}))
             return out

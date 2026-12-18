@@ -15,7 +15,7 @@ import numpy as np
 
 from algua.funnel.engine import gross_r, net_r
 from algua.funnel.fixes import block
-from algua.funnel.score import Score, Scorer
+from algua.funnel.score import TWO_R, Score, Scorer
 from algua.funnel.shape import shape
 from algua.markets.specs import SEALED, TRAIN_START, VALIDATION_START
 from algua.scoring.score import BAR
@@ -122,6 +122,9 @@ def screen(score: Score, around: Callable[[], Sequence[Score]], regime: str | No
         "wild_profit": regime == "calm" or float(by_market[wild].sum()) > 0,
         "profit_without_best_market": len(by_market) == 1
         or total > float(by_market.sum(axis=1).max()),
+        # The owner's 2R rule as traded: average win at least twice the average loss, net of costs.
+        "payoff_at_least_2r": result["per_trade"]["payoff"] is None
+        or result["per_trade"]["payoff"] >= TWO_R,
     }
     if link_bar is not None:
         result["late_t"] = t_stat(score.total()[inside(score, LATE)])

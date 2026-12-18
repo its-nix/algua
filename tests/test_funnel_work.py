@@ -686,3 +686,12 @@ def test_reading_is_fetched_when_none_waits_and_may_fail(tmp_path, monkeypatch):
         waiting[:] = [None, None]
         monkeypatch.setattr(idea_sources, "fetch_arxiv", down)
         assert funnel_cmd._next_reading(tmp_path) is None
+
+
+def test_a_card_under_2r_is_refused():
+    """The owner's 2R rule (2026-12-17): the target is at least twice the stop."""
+    from algua.funnel.card import check_card
+
+    check_card(CARD, set())  # 20% stop, 40% target: exactly 2R
+    with pytest.raises(ValueError, match="at least twice stop_pct"):
+        check_card(CARD | {"target_pct": 39.9}, set())

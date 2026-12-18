@@ -43,6 +43,8 @@ that keeps the cause, and say so in one comment that starts with `# DIFFERS:`.
   check, and a trade that changes is refused. The order fills from the next minute on.
 - That minute needs volume above 0, or the trade is dropped. The last allowed index is 1303 (14:43).
 - `side`: 1 or -1. Sizes are whole ticks of at least 1: `max(round(day.adr[m] * p["stop"] / 100), 1)`.
+- **`target` is at least `2 * stop`** (the 2R rule); one trade under it stops the idea. Rounding can break
+  it, so compute the stop first and take `max(round(...), 2 * stop)` for the target.
 - `exit_index`: leave at that minute's open; at least `index + 2`.
 - `market` is required. One position per market at a time; a later trade waits for the first to end.
 
@@ -63,8 +65,9 @@ def rule(day, p):
         at = 900  # 08:00
         moved = bars[at, 3] - bars[0, 0]
         if bars[0, 4] and abs(moved) >= adr * p["move"] / 100:
-            out.append(Trade(at, -1 if moved > 0 else 1, max(round(adr * p["stop"] / 100), 1),
-                             max(round(adr * p["target"] / 100), 1), m))
+            stop = max(round(adr * p["stop"] / 100), 1)
+            target = max(round(adr * p["target"] / 100), 2 * stop)
+            out.append(Trade(at, -1 if moved > 0 else 1, stop, target, m))
     return out
 ```
 $problem
