@@ -3,8 +3,9 @@
 **Answer: the funnel is honest about what it measures, but it tests some ideas with the wrong entry order
 and cannot see small edges in ideas that trade rarely.** Seven defects matter for finding strategies that make
 money: four would hide real edges and three would let luck through. Separately, the owner's 2R rule has no check.
-None of them changes a past "no" that rested on costs: the same-day ideas tested so far lost to costs whichever way
-they entered (the [intraday momentum cost check](2026-12-14-intraday-momentum-cost-check.md) used market orders).
+For the published same-day effects already tested, the entry order would not have saved them: their gross
+edge was under one round trip of taker cost (the [intraday momentum cost check](2026-12-14-intraday-momentum-cost-check.md)).
+Whether defects 1 and 4 hid an edge in any of the 41 funnel ideas is not known.
 
 How it was done, 2026-12-18: two research agents compared the funnel with an outside methodology playbook
 (private, so not quoted here) and made 43 claims. A third agent checked every claim against the code without reading anything sealed or opening an exam
@@ -21,7 +22,7 @@ and 6 hold in part; none is wrong. This note changes no code and spends no trial
 | 2 | The exam pools the sealed years with the research years. A research t of about 3.2 passes on any positive sealed sum; the sealed years carry about 12% of the information (note a) | False "yes": 37 of the 163 fake ideas that passed the screen also passed an imitated exam (at three fixes; the rate at today's zero fixes was never measured) | `algua/scoring/exam.py:8-19`, `algua/funnel/flow.py:194-197`, [fake-idea result](2026-12-16-funnel-fake-ideas-result.md) | Judge the sealed years alone against a bar fixed in advance, then report the zero-fix rate | Owner |
 | 3 | No power or smallest detectable edge is printed with a "no" | False "no" for rare traders: at 2R wins, 40% hit rate and +0.2 R per trade, a rule trading on 20 days a year (the floor) over the training years gives an expected t of about 2.2, under the 2.70 bar | `algua/funnel/steps.py:28` (the floor), `algua/scoring/score.py:32` (the 2.70 bar); the power cells of the fake-idea run were never reported | Print the smallest detectable R per trade (2.70 × SD / √trades) beside every verdict; finish the power cells (note b) | Agent (reporting only) |
 | 4 | Rules get the date only. The FOMC, CPI, payroll and auction dates in `algua/markets/event_dates.csv` never reach them, and writers are told to approximate ("payrolls: first Friday") | False "no" for calendar and event ideas, dated by rough rules | `algua/funnel/score.py:67-87`, `algua/funnel/prompts/desk.md:12-14` | Give rules `Day.events` (today's scheduled releases) and `Day.month_end` (from scheduled sessions, not the panel) | Owner: the desk must give rules the same fields (rule 10) |
-| 5 | The validation year is not a screen check; it only feeds the exam's pooled t | False "yes": one free check before the one exam goes unused | `algua/funnel/steps.py:24, 97` (the screen reads `TRAINING` only), `algua/funnel/flow.py:194-197` | Require net R above 0 in the validation year | Owner: it only tightens, but it decides which ideas reach the one exam |
+| 5 | The validation year is not a screen check; it only feeds the exam's pooled t | False "yes": one check before the one exam goes unused (free only while the writers never see that year) | `algua/funnel/steps.py:24, 97` (the screen reads `TRAINING` only), `algua/funnel/flow.py:194-197` | Require net R above 0 in the validation year | Owner: it only tightens, but it decides which ideas reach the one exam |
 | 6 | The lab's deflated Sharpe uses the raw count of every trial in every system (23,822 on 2026-12-18, `uv run algua trials count`) | False "no" for slow daily ideas: a yearly train Sharpe of about 1.6 is needed to pass (note c) | `algua/lab/evaluate.py:151-155`, `algua/scoring/checks.py:97-108` | Count effective independent trials (clusters of correlated results), keep the raw count for reporting | Owner (rule 4) |
 | 7 | The writer model and its knowledge cutoff are not recorded | False "yes": a model that knows the sealed years can write an idea that fits them | `algua/funnel/ledger.py` | Record the model and cutoff with each submission | Agent (records only) |
 
@@ -66,4 +67,4 @@ measurements. The 37-of-163 rate is for three fixes; today's setting allows none
 from is not public, so its reasoning cannot be checked here; every claim kept above was checked against the code.
 Where a claim held only in part, this note states only the part that held: the exam's fake-idea rate is
 given for three fixes (defect 2), power was once stated for an older sealed-only test (defect 3), and the
-lab's trend "no" stands on other checks (defect 6). Every file and line cited was reread on main for this note.
+lab's trend "no" stands on other checks (defect 6). Every file and line cited was reread on main at `c9861c38` for this note.
