@@ -45,6 +45,7 @@ Every note is `provisional` today.
   - [Even one fix after the first test lets too many worthless ideas pass](lessons/2026-12-16-no-fixes-after-the-first-test.md)
 - Outside research
   - [What works and what does not: outside research, round 1 (2026-12-17)](sources/2026-12-17-what-works/README.md): 79 videos, papers, live records and funded rules; 394 findings and four leads
+  - [New sources: outside research, round 2 (2026-12-18)](sources/2026-12-18-new-sources/README.md): blogs, papers, funded-firm rules and podcasts; 219 findings, a check of 29 claims, and what changed for the four leads
 - Experiments
   - [Paper mechanics smoke, 2026-11-09](experiments/2026-11-09-paper-mechanics-smoke.md): one verified broker round trip on the deleted stock platform
 - Reference
