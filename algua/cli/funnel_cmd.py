@@ -228,11 +228,21 @@ def exam_bar(
     ideas: int = typer.Option(1000, help="Worthless ideas in each of the six cells."),
     power: int = typer.Option(200, help="Ideas with a planted edge in each power cell."),
     jobs: int = typer.Option(2, help="Processes."),
+    screened_in: Path | None = typer.Option(
+        None, help="An earlier fake run: score again only its worthless ideas that passed."),
 ) -> None:
     """The sealed-only exam's bar, from fake ideas at zero fixes (preregistered 2026-12-18)."""
     from algua.funnel import exam_bar as e
 
-    emit(ok(e.table(e.run_cells(_panel(), out, e.cells(ideas, power), jobs))))
+    fakes = e.cells(ideas, power)
+    if screened_in is not None:
+        keep = e.screened_in(screened_in)
+        fakes = [f for f in fakes if f.edge or f.seed in keep]
+    got = e.table(e.run_cells(_panel(), out, fakes, jobs))
+    if screened_in is not None:
+        rows = [json.loads(x) for x in out.read_text().splitlines()]
+        got |= {"earlier_run": e.agreement(rows, screened_in) | {"screened": len(keep)}}
+    emit(ok(got))
 
 
 @funnel_app.command("links")

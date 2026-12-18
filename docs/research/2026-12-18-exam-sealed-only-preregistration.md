@@ -87,3 +87,14 @@ screen at zero fixes there. Only the number of rows had been seen; no row was op
 are kept: they belong to seeds 0 to 999 of the first cell. With about 14 ideas after the screen, the upper bound
 on the pooled rule's luck will be wide; the candidate bars' should not be, because a coin's sealed t hardly
 depends on which idea it is.
+
+## Amendment 2 (2026-12-18, before any exam result was read)
+Even at 1,000 a cell the shared server needed about eight more hours. The worthless ideas are exactly those of
+the 2026-12-16 run, so their first test and screen at zero fixes are taken from that run's rows
+(`fakes/run1.jsonl` on the server): 14 of the 6,000 passed the screen there. Only those 14 are scored again here,
+through the first test, the screen and the imitated exam; the planted-edge ideas are all scored as planned.
+
+The code changed in small ways after that run, so before this switch the first 268 rows of this run (seeds 0
+to 267 of the first cell) were compared with it on the first test and the screen only, and all 268 agreed.
+The run also prints the same comparison for every idea it scores (`earlier_run`); any difference is reported.
+Nothing about the exam had been read: the comparison opened the first-test and screen flags only.

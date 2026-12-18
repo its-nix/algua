@@ -8,6 +8,7 @@ edge, if any, stays. Every rule in ``RULES`` marks every draw, so the old rule a
 bar see the same sessions.
 """
 
+import json
 from collections.abc import Sequence
 from pathlib import Path
 from statistics import median
@@ -46,6 +47,22 @@ def cells(ideas: int, power: int) -> list[Fake]:
             out += [Fake.draw(cell * PER_CELL + i, often, False, edge) for i in range(power)]
             cell += 1
     return out
+
+
+def screened_in(path: Path) -> set[int]:
+    """Seeds of the worthless ideas that passed the screen at zero fixes in an earlier fake run."""
+    rows = map(json.loads, path.read_text().splitlines())
+    return {r["seed"] for r in rows if not r["edge"] and r["screens"] and r["screens"][0]["passed"]}
+
+
+def agreement(rows: Sequence[dict[str, Any]], path: Path) -> dict[str, int]:
+    """Rows of this run against the same ideas in an earlier fake run: first test and screen."""
+    old = {r["seed"]: (r["first_test"], bool(r["screens"]) and r["screens"][0]["passed"])
+           for r in map(json.loads, path.read_text().splitlines()) if not r["edge"]}
+    both = [r for r in rows if r["seed"] in old]
+    return {"compared": len(both),
+            "differ": sum((r["first_test"], bool(r.get("screen"))) != old[r["seed"]]
+                          for r in both)}
 
 
 def _score(scorer: Scorer, fake: Fake, params: dict[str, int], window: tuple) -> Score:

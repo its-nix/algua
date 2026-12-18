@@ -1,5 +1,6 @@
 """The sealed-only exam's calibration on invented data: seeds, the imitated exam, the choice."""
 
+import json
 from datetime import date
 
 import numpy as np
@@ -72,3 +73,17 @@ def test_table_counts_the_exam_among_screened_ideas_and_alone():
 def test_upper_bound_covers_the_mean():
     mean, upper = e._mean_upper(list(np.linspace(0, 0.1, 21)), 3)
     assert mean == pytest.approx(0.05) and mean < upper < 0.1
+
+
+def test_an_earlier_run_gives_the_screened_seeds_and_is_checked(tmp_path):
+    old = tmp_path / "run1.jsonl"
+    rows = [{"seed": 1, "edge": 0.0, "first_test": True, "screens": [{"passed": True}]},
+            {"seed": 2, "edge": 0.0, "first_test": True, "screens": [{"passed": False}]},
+            {"seed": 3, "edge": 0.0, "first_test": False, "screens": []},
+            {"seed": 4, "edge": 0.1, "first_test": True, "screens": [{"passed": True}]}]
+    old.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert e.screened_in(old) == {1}
+    new = [{"seed": 1, "first_test": True, "screen": True},
+           {"seed": 2, "first_test": True, "screen": True},
+           {"seed": 3, "first_test": False}, {"seed": 9, "first_test": False}]
+    assert e.agreement(new, old) == {"compared": 3, "differ": 1}
