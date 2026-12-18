@@ -7,9 +7,10 @@ None of them changes a past "no" that rested on costs: the same-day ideas tested
 they entered (the [intraday momentum cost check](2026-12-14-intraday-momentum-cost-check.md) used market orders).
 
 How it was done, 2026-12-18: two research agents compared the funnel with an outside methodology playbook
-(private, so not quoted here) and made 43 claims. A third agent checked every claim against the code at
-`c9861c38` (main; the code is the same at `7f5994cf`, where it was read) without reading anything sealed or
-opening an exam record. It ran no test, only the arithmetic below. 37 claims hold
+(private, so not quoted here) and made 43 claims. A third agent checked every claim against the code without reading anything sealed or opening an exam
+record. It ran no test; its only runs were `uv run algua trials count` and calls to the lab's
+`deflated_sharpe`. It read commit `7f5994cf`, whose `algua/` code is identical to `c9861c38` on main; the
+line numbers below were rechecked on main. 37 claims hold
 and 6 hold in part; none is wrong. This note changes no code and spends no trial.
 
 ## The defects, ranked
@@ -47,9 +48,9 @@ validation years ([trend preregistration](2026-12-08-futures-trend-preregistrati
   sealed mean of zero the pooled t is about √(3,640 / 4,140) = 0.94 times the research t, so a research t of
   3.2 gives about 3.0, the exam's bar (`EXAM_T`).
 - b. 2R wins and 1R losses at a 40% hit rate: mean +0.2 R, standard deviation about 1.47 R. About 270 trades
-  (20 a year over the research years) give an expected t of 0.2 / 1.47 × √270 ≈ 2.2.
+  (20 a year for about 13.5 years) give an expected t of 0.2 / 1.47 × √270 ≈ 2.2.
 - c. Computed with `algua.scoring.checks.deflated_sharpe` at 23,822 trials, 3,250 training days and normal
-  returns: 1.59. At 300 trials it would be about 1.3 to 1.4.
+  returns: 1.59. At 300 trials the same function gives 1.24 to 1.44 (3,400 and 2,500 training days).
 
 ## Limits
 
