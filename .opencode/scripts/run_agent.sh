@@ -134,6 +134,11 @@ if [ "$SANDBOX" = "bwrap" ]; then
   for _dir in "${_hide[@]}"; do
     [ -n "$_dir" ] && [ -d "$_dir" ] && WRAP+=(--tmpfs "$_dir")
   done
+  # The knowledge folder holds outside research on the years Algua keeps sealed (AGENTS.md "Where
+  # knowledge goes"): idea-writing agents get an empty folder in its place, in repo and worktree.
+  for _dir in "${REPO_ROOT}/kb" "${WORKDIR}/kb"; do
+    [ -d "$_dir" ] && WRAP+=(--tmpfs "$_dir")
+  done
   # Agents never call Drive (spec 2026-11-12 §5): hide the owner's refresh token from the agent,
   # which runs model-written code.
   if [ -n "${ALGUA_DRIVE_CREDENTIALS:-}" ] && [ -e "${ALGUA_DRIVE_CREDENTIALS}" ]; then

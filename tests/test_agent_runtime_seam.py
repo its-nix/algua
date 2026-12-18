@@ -100,6 +100,22 @@ def test_the_kernel_write_wall_requests_process_and_session_isolation():
     assert "--ro-bind / /" in out, "everything outside the worktree must be read-only"
     assert f"--bind {REPO} {REPO}" in out, "the worktree itself must stay writable"
     assert "--tmpfs /tmp" in out, "a private /tmp closes the hole the Codex sandbox left open"
+    assert f"--tmpfs {REPO}/kb" in out, "kb/ holds outside results on sealed years: hide it"
+
+
+def test_the_knowledge_folder_is_hidden_in_the_worktree_too(tmp_path):
+    (tmp_path / "kb").mkdir()
+    proc = subprocess.run(
+        [str(SEAM), "--mode", "futures", "--workdir", str(tmp_path), "--prompt-file", str(CONFIG),
+         "--dry-run"],
+        cwd=REPO, capture_output=True, text=True, check=True,
+        env={**__import__("os").environ, "ALGUA_AGENT_SANDBOX": "bwrap"},
+    )
+    assert f"--tmpfs {REPO}/kb" in proc.stdout
+    assert f"--tmpfs {tmp_path}/kb" in proc.stdout, "the agent's own worktree has a kb/ too"
+    # bwrap applies mounts in order: the tmpfs must come after the writable worktree bind.
+    out = proc.stdout
+    assert out.index(f"--tmpfs {tmp_path}/kb") > out.index(f"--bind {tmp_path} {tmp_path}")
 
 
 def test_sandbox_can_be_disabled_only_explicitly():
