@@ -81,7 +81,7 @@ the cell); every cell's trades a year.
 
 ## Amendment 1 (2026-12-18, before any result was read)
 The run started with 2,500 worthless ideas a cell. Six minutes in, another agent's run was sharing the server's
-two cores and 81 rows were done: at that rate 2,500 a cell would take about a day. The run was stopped and
+two cores and 81 rows were done: at that rate 2,500 a cell would take about a day. The run was stopped (89 rows) and
 restarted with **1,000 a cell**, the same 6,000 ideas as the 2026-12-16 run, of which 14 (0.23%) passed the
 screen at zero fixes there. Only the number of rows had been seen; no row was opened. The rows already written
 are kept: they belong to seeds 0 to 999 of the first cell. With about 14 ideas after the screen, the upper bound
