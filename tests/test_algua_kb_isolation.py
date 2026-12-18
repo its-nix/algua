@@ -16,7 +16,7 @@ WALL = re.compile(r'^\s*for _dir in "\$\{REPO_ROOT\}/algua-kb" "\$\{WORKDIR\}/al
 KB = re.compile(r"""(?<![\w-])kb(/|\b(?![\w-]))|algua-kb""")
 
 
-def test_idea_writer_prompts_and_code_never_reference_kb() -> None:
+def test_idea_writer_prompts_and_code_never_reference_algua_kb() -> None:
     hits = []
     for base in IDEA_WRITERS:
         assert base.is_dir(), f"idea-writer folder moved: {base}; update this test"
@@ -30,7 +30,7 @@ def test_idea_writer_prompts_and_code_never_reference_kb() -> None:
     assert hits == [], f"idea-writer files reference algua-kb/: {hits}"
 
 
-def test_the_funnel_jail_never_binds_the_repo_or_kb(monkeypatch, tmp_path) -> None:
+def test_the_funnel_jail_never_binds_the_repo_or_algua_kb(monkeypatch, tmp_path) -> None:
     from algua.funnel import jail
 
     monkeypatch.setattr(jail.shutil, "which", lambda _: "/usr/bin/bwrap")
