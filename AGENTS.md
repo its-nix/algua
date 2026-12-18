@@ -87,6 +87,7 @@ uv run algua data import-mes-history ...       # import a local Databento MES fi
 uv run algua funnel --help                     # one idea: test, losses, fix, screen, submit, report
 uv run algua futures --help                    # idea ledger, screen, desk smoke
 uv run algua funnel exam-summary               # aggregate exam counts (never the records)
+uv run algua funnel eda <idea> | --batch        # exploratory pages, training years (VPS)
 uv run algua lab run | report | judge          # cross-asset research lab
 uv run algua trials count                      # the single trial ledger (exits 1 if stale)
 uv run algua study reproduce --raw-dir <root>  # past results on the shared data layer and scorer

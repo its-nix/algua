@@ -78,8 +78,13 @@ class JailedFunnel:
             seen.append(args[1])  # the idea's file
         if args[0] != "check":
             seen.append(str(self.panel))
+        if args[0] == "eda" and (ROOT / "docs" / "brand").is_dir():
+            seen.append(str(ROOT / "docs" / "brand"))  # the page's font and wordmark
         binds = [x for path in seen for x in ("--ro-bind", path, path)]
-        if args[0] != "check":
+        if args[0] == "eda":  # it only reads the ledger; it writes its pages to ``--out``, last
+            binds += ["--ro-bind", str(self.ledger.parent), str(self.ledger.parent),
+                      "--bind", args[-1], args[-1]]
+        elif args[0] != "check":
             binds += ["--bind", str(self.ledger.parent), str(self.ledger.parent)]
         return [bwrap, "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
                 *(x for d in ("bin", "lib", "lib64") for x in ("--symlink", f"usr/{d}", f"/{d}")),
@@ -130,6 +135,12 @@ class JailedFunnel:
 
     def screen(self, name: str) -> dict[str, Any]:
         return self._run("screen", name)
+
+    def eda(self, name: str, out: Path, *window: str) -> None:
+        """Write the idea's EDA views to ``out``, a folder of its own; its answer is not needed.
+        ``window``: the ``--start`` and ``--end`` options, if any."""
+        out.mkdir(parents=True, exist_ok=True)
+        self._run("eda", name, "--here", *window, "--out", str(out.resolve()))
 
 
 def models(variable: str) -> list[str]:
