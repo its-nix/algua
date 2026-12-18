@@ -18,6 +18,7 @@ from types import MappingProxyType as Fixed
 
 import numpy as np
 
+from algua.funnel.dates import releases, sessions_left
 from algua.funnel.engine import Fill, Trade, gross_r, net_r, replay
 from algua.funnel.panel import FIELDS, MINUTES, Panel
 
@@ -68,7 +69,9 @@ def summarize(panel: Panel, key: str) -> Daily:
 class Day:
     """What a rule sees on one session. ``bars[m][i]`` is minute ``i`` of market ``m``.
 
-    Read ``bars`` only up to the decision minute. ``markets`` are the idea's own markets that trade
+    The release dates and sessions left come from schedules published in advance, not from the
+    panel. A desk that runs a rule must hand it the same fields (rule 10). Read ``bars`` only up to
+    the decision minute. ``markets`` are the idea's own markets that trade
     today and can be sized; ``bars`` and ``adr`` hold every market of the panel that is present.
     """
 
@@ -78,6 +81,8 @@ class Day:
     adr: Mapping[str, float]  # mean range of the 20 sessions before today, in ticks
     wild: Mapping[str, bool]  # ranges have lately been above the market's one-year median
     history: Mapping[str, np.ndarray]  # 250 earlier sessions: open, high, low, close, volume, id
+    events: Mapping[str, int]  # today's scheduled releases and their minute (``funnel.dates``)
+    month_end: int  # scheduled sessions left in the month after today: 0 on its last
     _prior: Callable[[str, int], np.ndarray | None]  # reaches earlier sessions only
 
     def prior(self, market: str, back: int = 1) -> np.ndarray | None:
@@ -138,8 +143,9 @@ class Scorer:
             rows = before[market]
             return self.panel.bars[market][rows[-back]] if len(rows) >= back else None
 
-        return Day(self.panel.days[i], live, Fixed(bars), Fixed(adr), Fixed(wild), Fixed(history),
-                   prior)
+        today = self.panel.days[i]
+        return Day(today, live, Fixed(bars), Fixed(adr), Fixed(wild), Fixed(history),
+                   releases(today), sessions_left(today), prior)
 
     def score(self, rule: Rule, params: dict[str, int], markets: Sequence[str], first: date,
               last: date, restate: bool = True) -> Score:
