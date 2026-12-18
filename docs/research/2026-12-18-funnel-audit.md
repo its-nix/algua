@@ -59,3 +59,6 @@ validation years ([trend preregistration](2026-12-08-futures-trend-preregistrati
 The checker read code; it ran no test, so the effect sizes of defects 1 and 3 are arithmetic, not
 measurements. The 37-of-163 rate is for three fixes; today's setting allows none. The playbook the claims came
 from is not public, so its reasoning cannot be checked here; every claim kept above was checked against the code.
+Where a claim held only in part, this note states only the part that held: the exam's fake-idea rate is
+given for three fixes (defect 2), power was once stated for an older sealed-only test (defect 3), and the
+lab's trend "no" stands on other checks (defect 6). Every file and line cited was reread on main for this note.
