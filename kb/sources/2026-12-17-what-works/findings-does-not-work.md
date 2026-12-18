@@ -7,7 +7,7 @@ updated: "2026-12-18"
 sources:
   - "README.md"
 ---
-**PROVISIONAL.** Generated from the agents' findings files; outside claims, not Algua results.
+**PROVISIONAL.** Generated from the agents' findings files; outside claims, not Algua results. Many cover years Algua keeps sealed (futures from 2024-11-26): idea-writing agents must not read this page.
 
 # Does not work: 121 findings
 
