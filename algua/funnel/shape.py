@@ -1,17 +1,17 @@
-"""How an idea's trades and days are shaped: shown beside each test and screen, never a check.
+"""How an idea's trades and days are shaped: shown beside each test and screen.
 
-Reporting only (owner approval, 2026-12-18; ``docs/research/2026-12-18-funnel-audit.md``, defect 3
-and "Also confirmed"). Nothing here decides a verdict. All R is net of costs, per filled trade
-unless it says day.
+Reporting fields (owner approval, 2026-12-18; ``docs/research/2026-12-18-funnel-audit.md``, defect
+3 and "Also confirmed"); only the payoff decides a verdict, in the screen. All R is net of costs,
+per filled trade unless it says day.
 
 - ``detectable_r``: the smallest true R per trade the screen's bar could see at these trades,
   ``BAR`` x the SD of R per trade / sqrt(trades). An idea whose own claim is smaller would likely
   fail even if it were right. The screen's t is on daily R; with one trade a day it is close to
   this per-trade form.
 - ``win_rate``, ``avg_win_r``, ``avg_loss_r`` (a positive size), ``payoff`` (average win over
-  average loss), and ``under_2r`` when the payoff is under 2: the owner's 2R rule (2026-12-17), a
-  flag that stops nothing. A trade of exactly 0 R counts in neither; without a loss there is no
-  payoff, and the flag is off.
+  average loss), and ``under_2r`` when the payoff is under 2: the owner's 2R rule (2026-12-17).
+  The screen fails an idea on it (``steps.screen``, check ``payoff_at_least_2r``). A trade of
+  exactly 0 R counts in neither; without a loss there is no payoff, and the flag is off.
 - ``worst_day_r``, ``max_drawdown_r`` (the deepest fall of the summed daily R from its high), and
   ``longest_losing_streak`` (losing trades in a row, in the order they were decided).
 """
@@ -21,10 +21,8 @@ from typing import Any
 import numpy as np
 
 from algua.funnel.engine import net_r
-from algua.funnel.score import Score
+from algua.funnel.score import TWO_R, Score
 from algua.scoring.score import BAR
-
-TWO_R = 2.0
 
 
 def shape(score: Score, on: np.ndarray) -> dict[str, Any]:

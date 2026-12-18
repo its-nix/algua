@@ -21,7 +21,7 @@ def scorer():
 
 def _rule(day, params):
     size = params["stop"]
-    return [Trade(p.index(h), 1, size, size, m) for m in day.markets for h in (18, 8, 11, 14)]
+    return [Trade(p.index(h), 1, size, 2 * size, m) for m in day.markets for h in (18, 8, 11, 14)]
 
 
 def _trades(scorer, *names, signal=None, params=None):
@@ -46,7 +46,7 @@ def test_fixes_stack_in_order(scorer):
 def test_fixes_that_change_the_exit(scorer):
     base = _trades(scorer)
     assert {t.stop for t in _trades(scorer, "stop_tighter", "stop_tighter")} == {13}
-    assert {t.target for t in _trades(scorer, "target_farther")} == {45}
+    assert {t.target for t in _trades(scorer, "target_farther")} == {90}
     got = _trades(scorer, "leave_after_3h", "leave_after_1h")
     assert [t.exit_index for t in got][:3] == [b.index + 60 for b in base][:3]
     assert got[3].exit_index is None  # 14:00 plus an hour is past the close
@@ -65,7 +65,7 @@ def test_calm_and_wild_drop_a_trade_on_an_absent_market(scorer):
     day = scorer.day(60, ("GC", "HG"))
     assert day.markets == ("GC", "HG")
     day = replace(day, markets=("GC",), wild=s.Fixed({"GC": day.wild["GC"]}))
-    trades = [Trade(900, 1, 30, 30, m) for m in ("GC", "HG")]
+    trades = [Trade(900, 1, 30, 60, m) for m in ("GC", "HG")]
     got = [fixes.refine(lambda d, p: trades, [f])(day, {}) for f in ("only_calm", "only_wild")]
     assert sorted(got, key=len) == [[], trades[:1]]
 
@@ -215,3 +215,45 @@ def test_table_counts_every_idea_that_started():
     got = fakes.table([row(True)] + [row(False)] * 99)
     assert got[0]["screen"] == [0, 0, 0, 0.01] and got[0]["ideas"] == 100
     assert got[0]["screen_upper95"][3] == pytest.approx(0.0466, abs=1e-3)
+
+
+def test_a_fix_never_takes_a_trade_under_2r():
+    """A wider stop or a nearer target stops at 2R (owner's 2R rule, 2026-12-17)."""
+    from algua.funnel.fixes import MENU
+
+    trade = Trade(900, 1, 30, 60, "GC")
+    assert MENU["stop_wider"](trade, None).stop == 30
+    assert MENU["target_nearer"](trade, None).target == 60
+    assert MENU["stop_tighter"](trade, None).stop == 20
+    assert MENU["stop_wider"](Trade(900, 1, 30, 120, "GC"), None).stop == 45
+    assert MENU["target_nearer"](Trade(900, 1, 30, 120, "GC"), None).target == 80
+    assert MENU["target_nearer"](Trade(900, 1, 30, 80, "GC"), None).target == 60  # not 53
+
+
+@pytest.mark.parametrize("fix", ["stop_tighter", "target_farther", "stop_wider"])
+def test_a_fix_never_hides_a_rule_trade_under_2r(scorer, fix):
+    from algua.funnel.fixes import refine
+
+    rule = refine(lambda day, p: [Trade(900, 1, 30, 59, m) for m in day.markets], [fix])
+    with pytest.raises(s.UnderTwoR):
+        scorer.score(rule, {}, ("GC",), *steps.TRAINING)
+
+
+@pytest.mark.parametrize(("payoff", "ok"), [(None, True), (2.0, True), (1.999, False)])
+def test_the_screen_needs_an_average_win_twice_the_average_loss(scorer, monkeypatch, payoff, ok):
+    got = scorer.score(lambda day, p: [Trade(900, 1, 30, 60, m) for m in day.markets], {},
+                       ("GC",), *steps.TRAINING)
+    monkeypatch.setattr(steps, "t_stat", lambda daily: 9.0)
+    monkeypatch.setattr(steps, "shape", lambda s, on: {"per_trade": {"payoff": payoff}})
+    assert steps.screen(got, lambda: [])["checks"]["payoff_at_least_2r"] is ok
+
+
+def test_control_ideas_always_trade_2r(scorer):
+    """Fake ideas go through the same 2R check as real ones, after rounding on every day."""
+    from algua.funnel.fakes import Fake
+
+    for seed in range(12):
+        fake = Fake.draw(seed, 1.0, group=bool(seed % 2))
+        for i in range(0, len(scorer.panel.days), 5):
+            for trade in fake.rule(scorer.day(i, fake.markets), fake.params):
+                assert trade.target >= 2 * trade.stop

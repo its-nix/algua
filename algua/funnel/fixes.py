@@ -11,7 +11,7 @@ from functools import partial
 
 from algua.funnel.engine import Trade
 from algua.funnel.panel import MINUTES, index
-from algua.funnel.score import Day, Rule
+from algua.funnel.score import TWO_R, Day, Rule
 
 # Parts of the session by decision minute, Chicago time; the last entry is at 14:43.
 BLOCKS = {"night": (0, index(7)), "open": (index(7), index(10)),
@@ -34,7 +34,13 @@ def _days(wild: bool, trade: Trade, day: Day) -> Trade | None:
 
 
 def _resize(field: str, up: int, down: int, trade: Trade, day: Day) -> Trade:
-    return replace(trade, **{field: max(getattr(trade, field) * up // down, 1)})
+    """A fix never breaks the 2R rule: a wider stop or a nearer target stops at 2R."""
+    size = max(getattr(trade, field) * up // down, 1)
+    if field == "stop":
+        size = max(min(size, trade.target // TWO_R), 1)
+    elif field == "target":
+        size = max(size, TWO_R * trade.stop)
+    return replace(trade, **{field: size})
 
 
 def _leave(after: int, trade: Trade, day: Day) -> Trade:
@@ -78,6 +84,9 @@ def refine(rule: Rule, fixes: Sequence[str], signal: tuple[str, int] | None = No
 
     def refined(day: Day, params: dict[str, int]) -> list[Trade]:
         found = rule(day, stronger(params, signal, fixes) if signal else params)
+        if not isinstance(found, list) or any(
+                isinstance(t, Trade) and t.target < TWO_R * t.stop for t in found):
+            return found  # unfixed, so the scorer judges the rule's own trades (2R rule)
         for fix in fixes:
             if fix in MENU:
                 found = [t for trade in found if (t := MENU[fix](trade, day)) is not None]

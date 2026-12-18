@@ -24,7 +24,7 @@ SIGNAL = ("gap", 1)
 
 
 def rule(day, p):
-    return [Trade(i, 1, p["stop"], p["stop"], m) for m in day.markets for i in (400, 1000)
+    return [Trade(i, 1, p["stop"], 3 * p["stop"], m) for m in day.markets for i in (400, 1000)
             if p["gap"] < 100]
 '''
 
@@ -247,7 +247,7 @@ def _winner(scorer):
         if seen.markets:
             size = round(seen.adr["GC"] * 0.3)
             won = [net_r(t, scorer.replay(i, t)) for t in (
-                Trade(1000, side, size, size, "GC") for side in (1, -1))]
+                Trade(1000, side, size, 2 * size, "GC") for side in (1, -1))]
             sides[day.toordinal()] = 1 if won[0] >= won[1] else -1
     return f"""
 from algua.funnel.engine import Trade
@@ -259,7 +259,7 @@ SIDES = {sides}
 
 def rule(day, p):
     size = round(day.adr.get("GC", 0) * p["stop"] / 100)
-    return [Trade(1000, SIDES[day.date.toordinal()], size, size, "GC")] if day.markets else []
+    return [Trade(1000, SIDES[day.date.toordinal()], size, 2 * size, "GC")] if day.markets else []
 """
 
 
@@ -282,7 +282,7 @@ def test_the_real_decisions_from_test_to_mailbox(scorer, tmp_path, monkeypatch):
     got = call("fix", "winner", "only_night")  # leaves no trade
     assert not got["kept"] and got["early_t"] is None
     got = call("screen", "winner")
-    assert got["passed"] and len(got["checks"]) == 9 and got["t"] > 2.7
+    assert got["passed"] and len(got["checks"]) == 10 and got["t"] > 2.7
     assert call("submit", "winner")["submitted"] and call("report")["passed_screen"] == 1
     assert call("submit", "winner")["reason"] == "already submitted"  # one exam
     assert len(list((tmp_path / "inbox").glob("*.json"))) == 1
@@ -303,3 +303,15 @@ def test_the_fake_run_goes_on_where_it_was_cut(scorer, tmp_path, monkeypatch):
     assert again.stdout == whole.stdout  # another run's idea in the file does not count
     with pytest.raises(ValueError, match="seeds"):
         fakes.cells(fakes.PER_CELL + 1, 0)
+
+
+def test_a_nearby_setting_under_2r_is_left_out_not_a_fault(run):
+    """Near 2R, a wider stop or a nearer target is a setting the idea may not trade."""
+    tight = IDEA.replace('{"stop": 30, "gap": 10}', '{"stop": 30, "target": 80, "gap": 10}')
+    tight = tight.replace('3 * p["stop"]', 'p["target"]')
+    run.test("tight", tight)
+    assert run.screen("tight")["passed"]
+    near = run.ledger.attempts("tight", ("nearby",))
+    assert [a.params for a in near if a.result.get("under_2r")] == [
+        {"stop": 45, "target": 80, "gap": 10}, {"stop": 30, "target": 53, "gap": 10}]
+    assert sum("net_r" in a.result for a in near) == 4

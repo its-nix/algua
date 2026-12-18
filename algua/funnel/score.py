@@ -27,10 +27,16 @@ HISTORY = 250  # earlier sessions' daily rows a rule may read
 PRIOR = 60  # earlier sessions' minute bars a rule may read
 CHECK_EVERY, CHECK_FIRST = 50, 20  # look-ahead check: every 50th scored day, and the first trades
 PEER_SEED = 20261215
+# The owner's 2R rule (2026-12-17): every trade a rule returns aims at least twice its risk.
+TWO_R = 2
 
 
 class IdeaFault(ValueError):
     """The rule itself is at fault: it raised, or returned something that cannot be traded."""
+
+
+class UnderTwoR(IdeaFault):
+    """A trade whose target is under twice its stop: the owner's 2R rule (2026-12-17)."""
 
 
 class LookAhead(IdeaFault):
@@ -228,6 +234,10 @@ def _ask(rule: Rule, day: Day, params: dict[str, int]) -> list[Trade]:
         raise IdeaFault(f"{day.date}: {kind}") from exc
     if not isinstance(found, list) or not all(isinstance(t, Trade) for t in found):
         raise IdeaFault(f"{day.date}: a rule returns a list of Trade")
+    for trade in found:  # sizes stay out of the words: they come from the day's range
+        if trade.target < TWO_R * trade.stop:
+            raise UnderTwoR(f"{day.date}: a {trade.market} trade's target is under twice its stop; "
+                            "every trade must aim at least 2R (target >= 2 x stop)")
     return found
 
 

@@ -98,7 +98,10 @@ on it. It plays every trade of the old ideas exactly as the old engine did
 today's scheduled releases and the sessions left in the month, both from schedules published in
 advance (`funnel/dates.py`); the desk does not run funnel rules yet, and when it does it must hand
 them the same `Day` (rule 10). Each test and screen also prints the smallest detectable R per trade,
-win rate, payoff with a flag under 2R, worst day, drawdown and longest losing streak
-(`funnel/shape.py`), which decide nothing. The old idea engine (`continuation_real.py`,
+win rate, payoff, worst day, drawdown and longest losing streak (`funnel/shape.py`). Since funnel-3
+(2026-12-19) the owner's 2R rule is enforced: a card's target is at least twice its stop
+(`funnel/card.py`), one trade with a target under twice its stop stops the idea (`score.py`,
+`UnderTwoR`; fixes and nearby settings never go under it), and the screen fails an idea whose
+average win is under twice its average loss after costs (`payoff_at_least_2r`). The old idea engine (`continuation_real.py`,
 `overnight_context.py`, `cross_market.py`, `idea_ledger.py`) stays as a record and reference until
 the funnel's own idea loop replaces it.
