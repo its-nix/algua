@@ -39,7 +39,7 @@ Transcripts, captions, video frames and the agents' working files (`t/`, `g/`,
 `w/`, `shots/`, `calc/`, `funded/`, including scripts such as `funded/bin/exact.py`, named in some logs) are third-party content or scratch work and stay
 outside this repository. A path such as `logs/<id>.md`, `g/<id>.txt`, `results/...` or a script named inside
 a finding points to that private store, not to this folder; a `docs/research/...` path is in the Algua
-repository root, outside `kb/`. People who are not public figures are named by role only,
+repository root, outside `algua-kb/`. People who are not public figures are named by role only,
 and links to their forum posts and comments are removed; Collective2 links stay because they are commercial
 signal listings.
 
