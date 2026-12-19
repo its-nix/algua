@@ -269,3 +269,30 @@ def test_the_review_covers_the_forward_hold(tmp_path, ahead):
     path.write_text(json.dumps({k: v for k, v in doc.items() if k != "forward"}))  # to the sealed
     got = _judge(tmp_path, approve=False)
     assert got["judged"] == 0 and got["waiting_for_review"] == 1
+
+
+def test_the_judges_panel_is_built_through_the_last_owned_day(tmp_path, monkeypatch):
+    monkeypatch.setenv("ALGUA_FUNNEL_PANEL", str(tmp_path / "judge-panel"))
+    seen = []
+    monkeypatch.setattr(panel, "build", lambda *a, **k: seen.append((a, k)) or {"sessions": 0})
+    got = CliRunner().invoke(app, ["funnel", "build-panel", "--raw-dir", str(tmp_path),
+                                   "--for-judge"])
+    assert got.exit_code == 0, got.stdout
+    assert seen == [((tmp_path, tmp_path / "judge-panel", forward.OWNED, exam.FIRST),
+                     {"judge": True})]
+
+
+def test_building_past_the_sealed_end_changes_no_earlier_session():
+    """Each session takes its own busiest contract and earlier closes only, so the sealed exam's
+    sessions are the same whether the judge's panel was built through ``exam.END`` or further."""
+    rng = np.random.default_rng(5)
+    days = [date(2026, 11, 2) + timedelta(days=i) for i in range(40)]
+    rows = [{"session": d, "instrument_id": inst, "slot": slot, "open": p, "high": p + 1,
+             "low": p - 1, "close": p, "volume": int(rng.integers(1, 9))}
+            for d in days for inst in (11, 12) for slot in range(0, panel.MINUTES, 97)
+            if rng.random() < 0.8 for p in [int(rng.integers(100, 200))]]
+    bars = panel.pd.DataFrame(rows)
+    full = panel._fill(days, panel._busiest(bars))
+    cut = days[:25]
+    early = panel._fill(cut, panel._busiest(bars[bars["session"].isin(cut)]))
+    assert (full[0][:25] == early[0]).all() and (full[1][:25] == early[1]).all()
