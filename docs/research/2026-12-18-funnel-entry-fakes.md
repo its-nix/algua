@@ -25,4 +25,47 @@ be at most 2%. If a cell is above it, this note says so and the bar is not chang
 
 ## Result
 
-To be added when the run ends.
+Run on the research server from 2026-12-18 17:02 UTC, code at `3cf62210` (the preregistration commit; later
+commits on the branch rename a variable and add checks, and play the same fills), one process per entry type at
+Nice 19. Counted 2026-12-19 02:17 UTC.
+
+**Answer: in every cell that finished, a worthless idea with a market or stop entry passes the screen as rarely as one
+with a limit. Every 95% upper bound is under the 2% limit, the highest 1.44%. The bar stays at 2.70.** The sixth cell
+(a signal every day, a group of markets) has not finished: see Limits.
+
+Share passing the screen at zero fixes, with the one-sided 95% upper bound in brackets. The limit column is the
+[preregistered run](2026-12-16-funnel-fake-ideas-result.md).
+
+| Signal on | Markets | Limit | Market | Stop | Market: first test | Stop: first test |
+|---|---|---|---|---|---|---|
+| 10% of days | one | 0.4% (0.9%) | 0.4% (0.91%) | 0.2% (0.63%) | 72% | 10% |
+| 10% | group | 0.2% (0.6%) | 0.2% (0.63%) | 0.5% (1.05%) | 92% | 90% |
+| 30% | one | 0.1% (0.5%) | 0.5% (1.05%) | 0.8% (1.44%) | 88% | 90% |
+| 30% | group | 0.4% (0.9%) | 0.2% (0.63%) | 0.2% (0.63%) | 99% | 99% |
+| every day | one | 0.1% (0.5%) | 0.4% (0.91%) | 0.2% (0.63%) | 96% | 98% |
+| every day | group | 0.2% (0.6%) | not finished (0 of 3) | not finished (0 of 43) | | |
+
+1,000 ideas a cell unless stated.
+
+- **The imitated exam** (500 sessions of fresh coins for each idea that passed): 5 of the 5,000 finished market ideas (0.1%) and none
+  of the 5,000 stop ideas passed it.
+- **Expected by luck.** `algua funnel report` prints the luck share of the limit run's worst cell (0.4%, at most
+  0.91%). The worst stop cell is 0.8%, at most 1.44%. For a batch of 50 stop ideas that is 0.4 to 0.7 passes by luck,
+  not 0.2 to 0.5. Whether the report should use the worse figure for ideas with a stop entry is the owner's call; this
+  note changes nothing.
+- **Few stop ideas on 10% of one market's days pass the first test** (10%, against 72% with a market entry). A stop
+  order 10% of the range away often does not fill, so most of them trade on fewer than 20 days a year.
+
+## Limits
+
+- **The sixth cell is unfinished.** A fake idea that signals every day in a group of up to eight markets takes three to six
+  minutes on the server's two shared cores, so 1,000 of them take two to four days for each entry type. The two runs are
+  still going (`algua-entry-fakes-market` and `algua-entry-fakes-stop`, output in
+  `/home/algua/scratch/entry-fakes-3cf62210/` on the research server) and resume where they stop. This cell passed 0.2%
+  with a limit entry. Until it finishes, the claim covers five of the six cells.
+- No fixes were tried, so these rates say nothing about a future `MAX_FIXES` above 0.
+- A stop entry's level is one setting, 10% of the range. Other levels were not tried.
+- As in the limit run, a fake idea beats random timing more easily than a worthless real one: the random trades it is
+  compared with pay costs. A market or stop entry pays one more slippage on its fill, so this matters slightly more
+  here. The shares are upper estimates.
+- These ideas do not count in the trial ledger: a coin gives their side.
