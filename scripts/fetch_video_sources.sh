@@ -46,8 +46,14 @@ while IFS='|' read -r venue url latest; do
     video="https://www.youtube.com/watch?v=$vid"
     out="$WORK/$vid"
     if ! python3 "$WATCH" "$video" --transcript-only --output-dir "$out" </dev/null >"$WORK/$vid.log" 2>&1; then
-      grep -q "^watch: BLOCKED" "$WORK/$vid.log" && blocked=$((blocked + 1))
-      log "no transcript for $video ($(tail -1 "$WORK/$vid.log"))"; continue
+      log "no transcript for $video ($(tail -1 "$WORK/$vid.log"))"
+      # watch.py prints "watch: BLOCKED" first and exits 4; two blocks end the run, since
+      # retrying a flagged address keeps it flagged.
+      if grep -q "^watch: BLOCKED" "$WORK/$vid.log"; then
+        blocked=$((blocked + 1))
+        [ "$blocked" -lt 2 ] || { log "YouTube is blocking this address; stopping videos"; break 2; }
+      fi
+      continue
     fi
     bundle="$(dirname "$(find "$out" -name transcript.txt | head -1)")"
     [ -f "$bundle/transcript.txt" ] || { log "no transcript for $video"; continue; }
