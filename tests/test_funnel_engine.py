@@ -108,7 +108,7 @@ def test_costs_are_restated_only_downward():
 
 
 def test_bad_trades_are_refused():
-    for bad in ({"stop": 0}, {"target": -1}, {"side": 2}, {"market": "NQ"}, {"exit_index": 11},
+    for bad in ({"stop": 0}, {"target": -1}, {"side": 2}, {"market": "FDAX"}, {"exit_index": 11},
                 {"trail": 0}, {"index": p.MINUTES}, {"stop": 2.5}, {"index": 10.0},
                 {"side": 1.0}, {"stop": True}, {"exit_index": 20.0}, {"trail": "3"}):
         with pytest.raises(ValueError):

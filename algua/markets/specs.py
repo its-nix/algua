@@ -83,8 +83,8 @@ class Traded:
         return SPECS[self.full].tick
 
 
-# The funnel's markets (spec 2026-12-15-one-funnel). Nasdaq is absent: no exam-period data is owned.
-# ``SP`` is ES before MES_START and MES from it.
+# The funnel's markets (spec 2026-12-15-one-funnel). ``SP`` is ES before MES_START and MES from it.
+# NQ (Nasdaq 100) joined on 2026-12-19, when its exam-period data was bought.
 TRADED = {
     "SP": Traded("ES", "MES", (510, 900), 5900.0),
     "ZN": Traded("ZN", "ZN", (440, 840), 110.0),
@@ -94,9 +94,13 @@ TRADED = {
     "HG": Traded("HG", "MHG", (430, 720), 4.2),
     "6E": Traded("6E", "M6E", (440, 840), 1.1),
     "6J": Traded("6J", "MJY", (440, 840), 0.0065),
+    "NQ": Traded("NQ", "MNQ", (510, 900), 20700.0),
 }
+# The eight markets the fake-idea runs (2026-12-16 to 2026-12-18) and the link search were
+# calibrated on. They keep drawing from these alone, so their published results replay exactly.
+CALIBRATED = ("SP", "ZN", "CL", "NG", "GC", "HG", "6E", "6J")
 GROUPS = {"metals": ("GC", "HG"), "energy": ("CL", "NG"), "currencies": ("6E", "6J"),
-          "all": tuple(TRADED)}
+          "all": CALIBRATED}
 
 # Where each data root's Databento OHLCV-1m CSVs live under the raw root; the first folder that
 # exists is used (the Mac and the VPS grew different layouts).

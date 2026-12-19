@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from algua.funnel import fakes, links, panel, score, scrambled
-from algua.markets.specs import TRADED
+from algua.markets.specs import CALIBRATED
 
 AT = panel.index(10, 30)
 
@@ -68,7 +68,7 @@ def test_the_report_puts_luck_next_to_the_real_search(got):
     out = links.search(got, 5, 1)
     assert out["strongest"] > out["by_luck_strongest"][2]
     assert len(out["links"]) == links.SHOWN and "HG then tends to go" in out["links"][0]["text"]
-    assert out["compared"] < len(got.facts) * len(TRADED) * 15
+    assert out["compared"] < len(got.facts) * len(CALIBRATED) * 15
 
 
 def test_a_scrambled_idea_trades_the_link_its_early_way(planted, got):

@@ -1,4 +1,4 @@
-"""Scoring a rule on an invented eight-market panel (no licensed data)."""
+"""Scoring a rule on an invented panel of every funnel market (no licensed data)."""
 
 from dataclasses import replace
 from datetime import date

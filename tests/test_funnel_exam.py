@@ -55,7 +55,7 @@ def test_one_exam_per_code_and_per_name(tmp_path):
 
 
 @pytest.mark.parametrize("wrong", [
-    {"markets": ["NQ"]}, {"markets": []}, {"markets": "GC"}, {"markets": ["GC", "GC"]},
+    {"markets": ["FDAX"]}, {"markets": []}, {"markets": "GC"}, {"markets": ["GC", "GC"]},
     {"params": {"stop": 1.5}}, {"params": [30]}, {"research": [3000, 300.0]},
     {"research": [1, 1.0, 1.0]}, {"research": [3000, float("nan"), 3000.0]},
     {"research": [3000, 300.0, 0.0]}, {"research": ["3000", 300.0, 3000.0]}])

@@ -15,7 +15,7 @@ import numpy as np
 from algua.funnel.panel import MINUTES, index
 from algua.funnel.score import ADR_DAYS, Scorer
 from algua.funnel.steps import EARLY
-from algua.markets.specs import TRADED
+from algua.markets.specs import CALIBRATED
 
 MOMENTS = {"20:00": index(20), "02:00": index(2), "08:30": index(8, 30), "10:30": index(10, 30),
            "12:30": index(12, 30)}
@@ -60,14 +60,14 @@ def measure(scorer: Scorer) -> Measured:
     blank = (len(moments), n)
     facts: list[Fact] = []
     known: list[np.ndarray] = []
-    after = np.full((len(TRADED), len(AHEAD), *blank), np.nan)
+    after = np.full((len(CALIBRATED), len(AHEAD), *blank), np.nan)
     moved: dict[str, np.ndarray] = {}
 
     def keep(name: str, about: tuple[str, ...], values: np.ndarray, ratio: bool = False) -> None:
         facts.append(Fact(name, about, ratio))
         known.append(np.clip(values, -CUT, CUT_RATIO if ratio else CUT))
 
-    for k, (m, daily) in enumerate((m, scorer.daily[m]) for m in TRADED):
+    for k, (m, daily) in enumerate((m, scorer.daily[m]) for m in CALIBRATED):
         since, hour, volume, width = (np.full(blank, np.nan) for _ in range(4))
         for own, row in enumerate(daily.at):
             bars = np.asarray(panel.bars[m][row])
@@ -97,7 +97,7 @@ def measure(scorer: Scorer) -> Measured:
         keep(f"{m}: the last five sessions' moves", (m,), np.tile(week, (len(moments), 1)))
         keep(f"{m}: volume so far, against its usual", (m,), _usual(volume, daily.at), True)
         keep(f"{m}: range so far, against its usual", (m,), _usual(width, daily.at), True)
-    for a, b in combinations(TRADED, 2):
+    for a, b in combinations(CALIBRATED, 2):
         keep(f"{a} minus {b}: moves since the session opened", (a, b), moved[a] - moved[b])
     for name, on in _calendar(panel.days).items():
         keep(name, (), np.tile(on.astype(float), (len(moments), 1)))
@@ -150,7 +150,7 @@ def strengths(got: Measured, shift: int = 0) -> np.ndarray:
         t = np.where(bad, np.nan, r * np.sqrt((n - 2) / np.maximum(1 - r**2, 1e-12)))
         out[..., at] = t.reshape(len(known), *after.shape[:2])
     for f, fact in enumerate(got.facts):
-        for k, m in enumerate(TRADED):
+        for k, m in enumerate(CALIBRATED):
             if m in fact.about:
                 out[f, k] = np.nan
     return out
@@ -170,7 +170,7 @@ def strongest(t: np.ndarray) -> list[Link]:
         if seen.get((f, k), 0) < PER_PAIR:
             seen[f, k] = seen.get((f, k), 0) + 1
             h = int(ahead[f, k, at])
-            out.append(Link(f, list(TRADED)[k], at, h, float(t[f, k, h, at])))
+            out.append(Link(f, CALIBRATED[k], at, h, float(t[f, k, h, at])))
     return out
 
 
@@ -184,7 +184,7 @@ def size(got: Measured, link: Link, share: float = 0.1) -> float:
     """The average move the link's way on its strongest ``share`` of early days, before costs, as
     percent of the average range. Shown to writers, never used to choose."""
     x, usual = got.known[link.fact, link.moment][got.early], 0.0
-    y = got.after[list(TRADED).index(link.market), link.ahead, link.moment][got.early]
+    y = got.after[CALIBRATED.index(link.market), link.ahead, link.moment][got.early]
     if got.facts[link.fact].ratio:
         usual = float(np.nanmedian(x))
     both = ~np.isnan(x) & ~np.isnan(y) & (x != usual)
