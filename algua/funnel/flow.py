@@ -15,7 +15,7 @@ from math import isfinite
 from pathlib import Path
 from typing import Any
 
-from algua.funnel import exam, steps
+from algua.funnel import exam, steps, tag
 from algua.funnel.attacks import attack
 from algua.funnel.engine import desk_ready, entries_in_code
 from algua.funnel.fixes import FIRST, MENU, NAMES, SIGNALS, refine
@@ -115,16 +115,17 @@ class Flow:
         tried = [a for a in done if a.step == "fix"]
         return self._idea(name), [a.fixes[-1] for a in tried if a.result["kept"]], tried
 
-    def test(self, name: str, source: str, link: bool = False) -> dict[str, Any]:
-        """Step 4. Freezes the code, whatever the outcome. Asked again, it gives the same answer.
-        ``link``: the idea came from the link search, which saw these same years."""
+    def test(self, name: str, source: str, link: bool = False, theme: str = "owner"
+             ) -> dict[str, Any]:
+        """Step 4. Freezes the code and its ``theme``, whatever the outcome. Asked again, it gives
+        the same answer. ``link``: the idea came from the link search, which saw these years."""
         try:
             idea = Idea.load(name, source)
         except MemoryError:  # the machine's fault
             raise
         except (Exception, SystemExit) as exc:
             raise Refused(f"{name}: {exc}") from exc
-        self.ledger.freeze(name, source)
+        self.ledger.freeze(name, source, theme)
         if done := self.ledger.attempts(name, ("test",)):
             return done[0].result
         try:
@@ -221,7 +222,7 @@ class Flow:
                 {t.entry for _, t, _ in got.fills})
 
     def submit(self, name: str, inbox: Path) -> dict[str, Any]:
-        """Step 7: the refined idea to the judge's mailbox, with its evidence from the ledger."""
+        """Step 7: the refined idea to the judge's mailbox, with its evidence and tag (ledger)."""
         done = self.ledger.attempts(name, ("screen",))
         if not done or not done[0].result["passed"]:
             raise Refused(f"{name}: has not passed the screen")
@@ -234,7 +235,8 @@ class Flow:
                           "reaches the exam")
         return exam.submit(inbox, name, idea.refined_source(last.fixes), {
             "params": idea.params, "markets": list(idea.markets),
-            "research": last.result["research"]}, desk_ready=desk_ready(last.result))
+            "research": last.result["research"]}, desk_ready=desk_ready(last.result),
+            hold=tag.hold(self.ledger.origin(name)))  # the ledger's tag, never the sheet's
 
 
 def check(name: str, source: str) -> dict[str, Any]:

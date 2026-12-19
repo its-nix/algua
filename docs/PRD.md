@@ -339,6 +339,13 @@ files, and **no read access to the trading database**.
   and on 2026-12-19 the owner chose the usual one-sided 5% bar, 1.65, to start from: about 5% of the luck
   that passes the screen, for 2 to 13 points more power (8 to 13 at +0.2 R). Every verdict names its
   rule; verdicts already given stand under the rule that gave them.
+- **Owner amendment (2026-12-19):** an idea built from outside material (the `reading` theme, or an owner
+  row not marked `blind`) is tagged in the ledger at its first test and never takes the sealed exam, whose
+  years that material may describe. It is judged once on a forward record instead: the sessions that open
+  after its code was frozen, under the same bar (rule `forward-t1.65`), at the first judge run with 30
+  traded forward sessions. Until then it waits, never a pass; with fewer than 30 a year on, it is
+  inconclusive. Blind ideas keep the sealed exam unchanged
+  ([spec](superpowers/specs/2026-12-19-survey-and-ideation-design.md), option A).
 - **Blind:** research never learns the result (rule 1), so no shot counts or caps are needed. **The owner
   sees pass / fail / inconclusive only, never the numbers**, and steers research only by broad themes,
   never in response to a specific result.

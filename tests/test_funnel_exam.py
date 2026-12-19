@@ -284,7 +284,7 @@ def test_judge_scores_once_and_publishes_counts_only(tmp_path, sealed):
     assert _judge(tmp_path) == first  # nothing is judged twice, old submissions are left alone
     assert set(json.loads((state / "summary.json").read_text())) == {
         "judge", "rule", "judged", "pass", "fail", "inconclusive", "error", "by_rule",
-        "unreadable_submissions", "waiting_for_review"}
+        "unreadable_submissions", "waiting_for_review", "forward"}
     assert first["by_rule"]["earlier judge"]["fail"] == 1
     (state / "verdicts.jsonl").chmod(0o600)
     assert (state / "owner.json").stat().st_mode & 0o077 == 0

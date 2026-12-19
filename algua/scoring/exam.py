@@ -14,6 +14,8 @@ MIN_DAYS = 30  # fewer separate sealed days with a filled trade: inconclusive, u
 VERDICTS = ("pass", "fail", "inconclusive", "error")
 POOLED = "pooled-t3"  # the judge's rule until 2026-12-18
 SEALED_BARS = (1.65, 2.0, 2.33)  # the preregistered candidates (2026-12-18)
+FORWARD_BARS = (1.65,)  # owner, 2026-12-19: the sealed bar, on a tagged idea's forward sessions
+FORWARD_LUCK = 0.05  # how often a worthless idea passes t >= 1.65, one-sided
 
 Research = tuple[int, float, float]
 Rule = Callable[[Research, np.ndarray], dict[str, float | bool]]
@@ -52,6 +54,11 @@ def sealed_rule(bar: float) -> str:
     return f"sealed-t{bar:.2f}"
 
 
+def forward_rule(bar: float) -> str:
+    """The same arithmetic as ``sealed_rule``, on the sessions after an idea's code froze."""
+    return f"forward-t{bar:.2f}"
+
+
 def _at(bar: float) -> Rule:
     def rule(research: Research, sealed: np.ndarray) -> dict[str, float | bool]:
         return sealed_exam(sealed, bar)
@@ -59,7 +66,8 @@ def _at(bar: float) -> Rule:
     return rule
 
 
-RULES: dict[str, Rule] = {POOLED: exam} | {sealed_rule(bar): _at(bar) for bar in SEALED_BARS}
+RULES: dict[str, Rule] = {POOLED: exam} | {sealed_rule(bar): _at(bar) for bar in SEALED_BARS} | {
+    forward_rule(bar): _at(bar) for bar in FORWARD_BARS}
 
 
 def tally(rows: Iterable[dict[str, Any]], unnamed: Callable[[dict[str, Any]], str]

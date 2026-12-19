@@ -12,11 +12,12 @@ LINK = "From this link"  # marks a link idea's pitch
 
 def source(row: dict[str, str]) -> str:
     """Where a pitch in the sheet comes from. A link idea whose record was deleted is still one: it
-    must reach the bar of 2019 to 2023, whatever the sheet says."""
+    must reach the bar of 2019 to 2023, whatever the sheet says. An owner row whose ``from`` says
+    ``blind`` is blind (``funnel.tag``); a blank or unknown one is the owner's, and tagged."""
     if f"[{LINK}: " in row["pitch"]:
         return "links"
     said = row.get("from", "").strip()
-    return said if said in THEMES else "owner"
+    return said if said in THEMES or said == "blind" else "owner"
 
 
 def pick(writer: Ask, critic: Ask, theme: str, free: list[str], *, about: str, earlier: str,

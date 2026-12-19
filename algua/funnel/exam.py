@@ -1,4 +1,5 @@
-"""The blind final exam (PRD §9.2): the sealed years, once per idea, by the judge alone.
+"""The blind final exam (PRD §9.2): the sealed years, once per idea, by the judge alone. A tagged
+idea, built from outside material, is held for a forward exam instead (``funnel.forward``).
 
 Research side: ``submit`` puts a reviewed idea, its refined setting, its markets and its research
 evidence (sessions, sum and sum of squares of daily R) in the judge's one-way mailbox. The same code
@@ -27,8 +28,6 @@ touches only what has been reviewed: the ``ticket`` of the whole submission must
 import hashlib
 import importlib.util
 import json
-import math
-import os
 import signal
 import sys
 import tempfile
@@ -41,10 +40,16 @@ from typing import Any
 
 import numpy as np
 
+from algua.funnel import forward
 from algua.funnel.engine import VERSION as ENGINE
+from algua.funnel.mailbox import append as _append
+from algua.funnel.mailbox import check_evidence as _check_evidence
+from algua.funnel.mailbox import names
+from algua.funnel.mailbox import read as _read
+from algua.funnel.mailbox import write as _write
 from algua.funnel.panel import Panel
 from algua.funnel.score import IdeaFault, Rule, Scorer
-from algua.markets.specs import SEALED, TRADED
+from algua.markets.specs import SEALED
 from algua.scoring.exam import MIN_DAYS, POOLED, RULES, VERDICTS, sealed_rule, tally
 
 END = date(2026, 11, 26)  # first date after the owned sealed data
@@ -54,62 +59,41 @@ MAX_GAP = timedelta(days=10)  # longer without a session means missing files
 MAX_KILLS = 3
 LIMIT = 600  # seconds for one idea; an ordinary one takes a few
 BUDGET = 2700  # start no idea later than this in one run: the service is stopped after 3600
-JUDGE_VERSION = "funnel-2"  # rules also see ``Day.events`` and ``Day.month_end``
-TAKES = ("funnel-1", JUDGE_VERSION)  # a funnel-1 rule scores the same here
+# funnel-2: rules also see ``Day.events`` and ``Day.month_end``. funnel-3 (2026-12-19): a tagged
+# idea's forward exam (``funnel.forward``); a blind one scores as before.
+JUDGE_VERSION = "funnel-3"
+TAKES = ("funnel-1", "funnel-2", JUDGE_VERSION)  # an earlier rule scores the same here
 RULE = sealed_rule(1.65)  # owner, 2026-12-19; docs/research/2026-12-18-exam-sealed-only-result.md
 
 
-def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any],
-           desk_ready: bool) -> dict[str, Any]:
+def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any], desk_ready: bool,
+           hold: dict[str, str] | None = None) -> dict[str, Any]:
     """Queue one idea. ``evidence`` holds ``params``, ``markets`` and ``research``. ``desk_ready``:
-    whether the paper desk can place its entries; recorded beside the ticket, never in it."""
+    whether the paper desk can place its entries; recorded beside the ticket, never in it.
+    ``hold``: a tagged idea's forward hold, its ledger's freeze time; in the ticket."""
     _check_evidence(evidence)
+    if hold is not None:
+        forward.check(hold)
     if not isinstance(idea, str) or not idea:
         raise ValueError("an idea needs a name")
     sha = hashlib.sha256(source.encode()).hexdigest()
     inbox.mkdir(parents=True, exist_ok=True)
     for path in inbox.glob("*.json"):
-        if {sha, idea} & _names(path):
+        if {sha, idea} & names(path):
             return {"submitted": False, "reason": "already submitted", "sha": sha, "id": idea}
     doc = {"judge": JUDGE_VERSION, "engine": ENGINE, "desk_ready": desk_ready, "id": idea,
            "sha": sha, "source": source, "exam": evidence,
-           "submitted_at": datetime.now(UTC).isoformat(timespec="seconds")}
+           "submitted_at": datetime.now(UTC).isoformat(timespec="seconds")} | (
+               {} if hold is None else {"forward": hold})
     _write(inbox / f"{ticket(doc)}.json", json.dumps(doc), 0o644)
     return {"submitted": True, "sha": sha, "id": idea, "ticket": ticket(doc),
             "desk_ready": desk_ready}
 
 
 def ticket(doc: dict[str, Any]) -> str:
-    """What a reviewer approves: the hash of the name, the code and the evidence together."""
-    parts = {k: doc[k] for k in ("id", "source", "exam")}
+    """What a reviewer approves: the hash of the name, the code, the evidence and a hold."""
+    parts = {k: doc[k] for k in ("id", "source", "exam", "forward") if k in doc}
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
-
-
-def _check_evidence(evidence: Any) -> None:
-    """Refuse evidence the judge could not score."""
-    if not isinstance(evidence, dict) or set(evidence) != {"params", "markets", "research"}:
-        raise ValueError("evidence needs exactly params, markets and research")
-    params, markets, research = (evidence[k] for k in ("params", "markets", "research"))
-    if not isinstance(params, dict) or not all(
-            isinstance(k, str) and type(v) is int for k, v in params.items()):
-        raise ValueError("params must map names to whole numbers")
-    if not isinstance(markets, list | tuple) or not markets or not all(
-            isinstance(m, str) and m in TRADED for m in markets) or len(set(markets)) < len(
-            markets):
-        raise ValueError(f"markets must be among {list(TRADED)}, each once")
-    if not isinstance(research, list | tuple) or len(research) != 3 or not all(
-            type(x) in (int, float) and math.isfinite(x) for x in research) or (
-            research[0] < 2 or research[0] != int(research[0]) or research[2] <= 0):
-        raise ValueError("research must be sessions (2 or more), sum and sum of squares of daily R")
-
-
-def _names(path: Path) -> set[str]:
-    """The idea and the code hash a mailbox file holds; empty when the file cannot be read."""
-    try:
-        doc = json.loads(path.read_text())
-        return {x for x in (doc.get("id"), doc.get("sha")) if isinstance(x, str)}
-    except Exception:  # noqa: BLE001 - whatever is wrong with it, it names nothing
-        return set()
 
 
 def load_rule(source: str):
@@ -145,7 +129,7 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
     record.touch(mode=0o600, exist_ok=True)
     rows = [json.loads(x) for x in record.read_text().splitlines() if x.strip()]
     taken = {r["sha"] for r in rows} | {r["id"] for r in rows}
-    docs, unreadable = _mailbox(inbox)
+    docs, unreadable = _read(inbox, TAKES)
     started = state / "started.txt"
     tries = started.read_text().split() if started.exists() else []
     approved = state / "approved.txt"
@@ -162,21 +146,23 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
         todo.append(doc)
     todo.sort(key=lambda d: tries.count(d["sha"]))
     begun = time.monotonic()
-    faults = []
+    faults, given = [], set()
     if todo:
         panel = Panel.load(panel_path, END)
         _check_coverage(panel)
-        scorer = Scorer(panel)
+        scorers = {END: Scorer(panel)}  # and the forward panel, once a tagged idea needs it
         for doc in todo:
             if time.monotonic() - begun > BUDGET:
                 break  # the next run goes on from here
+            if "forward" in doc and not forward.due(doc, END):
+                continue  # waiting: no session after its freeze is owned yet
             if tries.count(doc["sha"]) >= MAX_KILLS:
                 got = {"verdict": "error", "error": f"ended the judge {MAX_KILLS} times"}
             else:
                 _write(started, "\n".join([*tries, doc["sha"]]), 0o600)
                 got = {}
                 try:
-                    got = _one(scorer, doc)
+                    got = _one(_scorer(scorers, panel_path, doc), doc)
                 except Exception as exc:  # noqa: BLE001 - the judge's fault, reported below
                     faults.append(type(exc).__name__)  # the message could hold sealed values
                     if isinstance(exc, MemoryError):  # counts as ending the judge
@@ -185,22 +171,35 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
                 if not got:
                     continue
             row = {"id": doc["id"], "sha": doc["sha"], "judge": JUDGE_VERSION, "engine": ENGINE,
-                   "judged_at": datetime.now(UTC).isoformat(timespec="seconds"), "rule": RULE,
-                   **got}
+                   "judged_at": datetime.now(UTC).isoformat(timespec="seconds"),
+                   "rule": forward.RULE if "forward" in doc else RULE, **got}
             _append(record, json.dumps(row) + "\n")
+            given.add(doc["sha"])
+    waiting = [d for d in todo if "forward" in d and d["sha"] not in given]
     summary = _publish(record, state, {"unreadable_submissions": unreadable,
-                                       "waiting_for_review": unreviewed})
+                                       "waiting_for_review": unreviewed}, waiting)
     if faults:
         raise RuntimeError(f"{len(faults)} submissions not judged, judge fault: {sorted(faults)}")
     return summary
 
 
-def _check_coverage(panel: Panel) -> None:
+def _scorer(scorers: dict[date, Scorer], panel_path: Path, doc: dict[str, Any]) -> Scorer:
+    """The sealed exam's scorer, or for a tagged idea one on the panel through ``forward.OWNED``."""
+    end = forward.OWNED if "forward" in doc else END
+    if end not in scorers:
+        panel = Panel.load(panel_path, end)
+        _check_coverage(panel, end)  # short: a judge fault, so the hold waits and spends nothing
+        scorers[end] = Scorer(panel)
+    return scorers[end]
+
+
+def _check_coverage(panel: Panel, through: date | None = None) -> None:
     """Refuse a panel with any part of the years missing: it would spend the ideas' one exam."""
-    if panel.through != END:
-        raise ValueError(f"the judge's panel must run from {FIRST} through {END}")
+    through = through or END
+    if panel.through != through:
+        raise ValueError(f"the judge's panel must run from {FIRST} through {through}")
     for market, contract in panel.contract.items():
-        end = min(ENDS.get(market, END), END)
+        end = min(ENDS.get(market, through), through)
         here = [d for d, c in zip(panel.days, contract, strict=True) if c > 0 and d < end]
         marks = [FIRST, *here, end]
         for a, b in zip(marks, marks[1:], strict=False):
@@ -208,39 +207,20 @@ def _check_coverage(panel: Panel) -> None:
                 raise ValueError(f"the judge's panel has no {market} between {a} and {b}")
 
 
-def _mailbox(inbox: Path) -> tuple[list[dict[str, Any]], int]:
-    """This judge's submissions, and how many files could not be read. A bad file is left where it
-    is and spends no exam; submissions to a judge before funnel-1 are not this one's."""
-    docs, unreadable = [], 0
-    for path in sorted(inbox.glob("*.json")):
-        try:
-            if not path.is_file():  # a pipe would keep the judge waiting
-                raise ValueError("not a file")
-            doc = json.loads(path.read_text())
-            if doc.get("judge") not in TAKES:
-                continue
-            texts = [doc.get(k) for k in ("id", "sha", "source", "submitted_at")]
-            if not all(isinstance(x, str) for x in texts):
-                raise ValueError("incomplete submission")
-            if doc["sha"] != hashlib.sha256(doc["source"].encode()).hexdigest():
-                raise ValueError("altered submission")
-            _check_evidence(doc.get("exam"))
-        except Exception:  # noqa: BLE001 - research can write here: no file may stop the judge
-            unreadable += 1
-            continue
-        docs.append(doc)
-    return docs, unreadable
-
-
 def _one(scorer: Scorer, doc: dict[str, Any]) -> dict[str, Any]:
-    e = doc["exam"]
+    """Its verdict; for a tagged idea with too few forward sessions, nothing yet (waiting)."""
+    e, ahead = doc["exam"], "forward" in doc
+    first, end = forward.window(doc, END) if ahead else (SEALED, END)
     try:
         with _limit(LIMIT):
             rule = _rule(doc["source"])
-            got = scorer.score(rule, e["params"], e["markets"], SEALED, END, restate=False)
+            got = scorer.score(rule, e["params"], e["markets"], first, end, restate=False)
     except IdeaFault as exc:
         return {"verdict": "error", "error": f"{type(exc).__name__}: {exc}"[:300]}
-    return verdict(e["research"], got.total(), int((got.trades.sum(axis=0) > 0).sum()))
+    daily, days = got.total(), int((got.trades.sum(axis=0) > 0).sum())
+    if ahead and days < MIN_DAYS:
+        return forward.short(doc, END, days, len(daily))
+    return verdict(e["research"], daily, days, forward.RULE if ahead else RULE)
 
 
 def _rule(source: str) -> Rule:
@@ -266,33 +246,16 @@ def _limit(seconds: float) -> Iterator[None]:
         signal.signal(signal.SIGALRM, before)
 
 
-def _publish(record: Path, state: Path, queue: dict[str, int]) -> dict[str, Any]:
+def _publish(record: Path, state: Path, queue: dict[str, int], waiting: list[dict[str, Any]]
+             ) -> dict[str, Any]:
     rows = [json.loads(x) for x in record.read_text().splitlines() if x.strip()]
     counts = {k: sum(r["verdict"] == k for r in rows)
               for k in VERDICTS}
     named = tally(rows, lambda r: POOLED if r.get("judge") in TAKES else "earlier judge")
     summary = {"judge": JUDGE_VERSION, "rule": RULE, "judged": len(rows), **counts,
-               "by_rule": named, **queue}
+               "by_rule": named, **queue, "forward": forward.counts(rows, len(waiting))}
     _write(state / "summary.json", json.dumps(summary), 0o644)
-    owner = [{"id": r["id"], "sha": r["sha"][:12], "verdict": r["verdict"]} for r in rows]
+    owner = [{"id": r["id"], "sha": r["sha"][:12], "verdict": r.get("verdict", "waiting")}
+             for r in [*rows, *waiting]]
     _write(state / "owner.json", json.dumps(owner, indent=1), 0o600)
     return summary
-
-
-def _append(path: Path, line: str) -> None:
-    """One write, on the disk before anything else happens: a kill leaves no half line."""
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND)
-    try:
-        os.write(fd, line.encode())
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-
-
-def _write(path: Path, text: str, mode: int) -> None:
-    tmp = path.with_suffix(".tmp")
-    tmp.unlink(missing_ok=True)
-    tmp.touch(mode=0o600)  # never readable by others while it is written
-    tmp.write_text(text)
-    tmp.chmod(mode)
-    tmp.replace(path)
