@@ -9,6 +9,8 @@ Rules of the desk:
 - Entry: at a minute from 17:00 Chicago the evening before to 14:43.
 - Every trade has a stop and a target, in percent of the market's average daily range of the last 20 sessions.
   **The target is at least twice the stop (2R)**: a card with `target_pct` under 2 x `stop_pct` is refused.
+  An idea that exits with a trailing stop instead of a real target sets a far target; it counts as 2R only if
+  its average win is at least twice its average loss after costs.
 - **Simple:** one signal that follows from the cause, and at most one more condition. Every extra condition
   costs trades and is one more way to be right by luck.
 
