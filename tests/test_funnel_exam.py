@@ -11,6 +11,8 @@ from algua.cli.main import app
 from algua.funnel import exam, panel
 from algua.funnel import score as s
 from algua.funnel.engine import Trade
+from algua.scoring import exam as scoring
+from algua.scoring.exam import POOLED, SEALED_BARS, sealed_rule
 
 IDEA = '''
 from algua.funnel.engine import Trade
@@ -209,18 +211,56 @@ def test_a_judge_fault_spends_no_exam_and_stops_nobody(tmp_path, sealed, monkeyp
     assert _judge(tmp_path)["judged"] == 2
 
 
-def test_verdict_needs_thirty_days_a_sealed_profit_and_t_three():
+def test_the_pooled_rule_still_gives_its_old_verdicts():
     edge, flat = np.array([1.0, -0.5] * 250), np.array([0.5, -0.5] * 250)
     strong = [3000, 300.0, 3000.0]  # t 5.5 before the sealed window
-    assert exam.verdict(strong, edge, 29)["verdict"] == "inconclusive"
-    assert exam.verdict(strong, edge, 30)["verdict"] == "pass"
-    assert exam.verdict(strong, flat, 30)["verdict"] == "fail"
-    assert exam.verdict([3000, 10.0, 3000.0], edge, 30)["verdict"] == "fail"
+    assert exam.verdict(strong, edge, 29, POOLED)["verdict"] == "inconclusive"
+    assert exam.verdict(strong, edge, 30, POOLED)["verdict"] == "pass"
+    assert exam.verdict(strong, flat, 30, POOLED)["verdict"] == "fail"
+    assert exam.verdict([3000, 10.0, 3000.0], edge, 30, POOLED)["verdict"] == "fail"
+    # The pooled t to the digit, as main gave it (c9861c38) before rules had names.
+    got = exam.verdict(strong, edge, 30, POOLED)
+    assert got["rule"] == POOLED and got["combined_t"] == pytest.approx(7.441467928930, abs=1e-12)
+
+
+@pytest.mark.parametrize("bar", SEALED_BARS)
+def test_the_sealed_rule_reads_the_sealed_sessions_alone(bar):
+    rule = sealed_rule(bar)
+    rng = np.random.default_rng(1)
+    noise = rng.normal(0, 1, 500)
+    noise -= noise.mean()
+    at = noise + (bar + 0.01) / 500**0.5 * noise.std(ddof=1)  # t just over the bar
+    under = noise + (bar - 0.01) / 500**0.5 * noise.std(ddof=1)
+    for research in ([3000, 300.0, 3000.0], [3000, -300.0, 3000.0]):  # research decides nothing
+        assert exam.verdict(research, at, 30, rule)["verdict"] == "pass"
+        assert exam.verdict(research, under, 30, rule)["verdict"] == "fail"
+    assert exam.verdict([3000, 300.0, 3000.0], at, 29, rule)["verdict"] == "inconclusive"
+    assert exam.verdict([3000, 300.0, 3000.0], np.zeros(500), 30, rule)["verdict"] == "fail"
+
+
+def test_luck_the_pooled_rule_passes_fails_the_sealed_rule():
+    """A research t of about 3.2 and a sealed window with next to no edge: the old defect."""
+    research = [3640, 3640 * 0.053, 3640 * (1 + 0.053**2)]
+    sealed = np.array([0.51, -0.5] * 250)  # net +2.5 R, sealed t 0.22
+    assert scoring.sealed_t(sealed) == pytest.approx(0.2212, abs=1e-4)
+    assert exam.verdict(research, sealed, 30, POOLED)["verdict"] == "pass"
+    for bar in SEALED_BARS:
+        assert exam.verdict(research, sealed, 30, sealed_rule(bar))["verdict"] == "fail"
+
+
+def test_every_verdict_names_its_rule(tmp_path, sealed):
+    assert exam.RULE == sealed_rule(1.65)  # the owner's choice, 2026-12-19
+    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE, True)
+    got = _judge(tmp_path)
+    row = json.loads((tmp_path / "state" / "verdicts.jsonl").read_text())
+    assert row["rule"] == exam.RULE and got["rule"] == exam.RULE
+    assert sum(got["by_rule"][exam.RULE].values()) == 1
 
 
 def test_thirty_trades_must_be_on_separate_days(tmp_path, sealed, monkeypatch):
     seen = []
-    monkeypatch.setattr(exam, "verdict", lambda r, x, n: seen.append(n) or {"verdict": "fail"})
+    monkeypatch.setattr(exam, "verdict",
+                        lambda r, x, n, rule=exam.RULE: seen.append(n) or {"verdict": "fail"})
     exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE, True)
     _judge(tmp_path)
     got = s.Scorer(sealed).score(exam.load_rule(IDEA).rule, {"stop": 30}, ("GC", "HG"),
@@ -243,8 +283,9 @@ def test_judge_scores_once_and_publishes_counts_only(tmp_path, sealed):
     assert first["unreadable_submissions"] == 0
     assert _judge(tmp_path) == first  # nothing is judged twice, old submissions are left alone
     assert set(json.loads((state / "summary.json").read_text())) == {
-        "judge", "judged", "pass", "fail", "inconclusive", "error", "unreadable_submissions",
-        "waiting_for_review"}
+        "judge", "rule", "judged", "pass", "fail", "inconclusive", "error", "by_rule",
+        "unreadable_submissions", "waiting_for_review"}
+    assert first["by_rule"]["earlier judge"]["fail"] == 1
     (state / "verdicts.jsonl").chmod(0o600)
     assert (state / "owner.json").stat().st_mode & 0o077 == 0
     assert [r["id"] for r in json.loads((state / "owner.json").read_text())] == ["before", "demo"]
@@ -271,7 +312,8 @@ def test_copper_ending_early_leaves_the_group_running(tmp_path, sealed, monkeypa
     monkeypatch.setattr(exam.Panel, "load", classmethod(lambda cls, path, end: short))
     seen = []
     real = exam.verdict
-    monkeypatch.setattr(exam, "verdict", lambda r, x, n: seen.append((x, n)) or real(r, x, n))
+    monkeypatch.setattr(exam, "verdict",
+                        lambda r, x, n, rule=exam.RULE: seen.append((x, n)) or real(r, x, n, rule))
     monkeypatch.setattr(exam, "ENDS", {"HG": exam.SEALED})
     exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE, True)
     assert _judge(tmp_path)["error"] == 0
@@ -305,3 +347,12 @@ def test_a_bad_mailbox_file_blocks_nobody(tmp_path, sealed):
     (tmp_path / "state" / "approved.txt").write_text(exam.ticket(good))
     got = _judge(tmp_path, approve=False)
     assert got["judged"] == 1 and got["unreadable_submissions"] == 8 and got["error"] == 0
+
+
+def test_verdicts_are_counted_by_the_rule_that_gave_them():
+    rows = [{"verdict": "fail", "judge": "holdout-v2"}, {"verdict": "pass", "judge": "funnel-1"},
+            {"verdict": "fail", "judge": "funnel-2", "rule": sealed_rule(2.0)}]
+    got = scoring.tally(rows, lambda r: POOLED if r["judge"].startswith("funnel") else "earlier")
+    assert got == {"earlier": {"pass": 0, "fail": 1, "inconclusive": 0, "error": 0},
+                   POOLED: {"pass": 1, "fail": 0, "inconclusive": 0, "error": 0},
+                   sealed_rule(2.0): {"pass": 0, "fail": 1, "inconclusive": 0, "error": 0}}

@@ -332,6 +332,13 @@ files, and **no read access to the trading database**.
   risk per trade. The 5% test alone passes only about 4 in 10 strategies with a yearly Sharpe of 1.
   Best-days deletion becomes a reported warning. Design:
   [volatility-sized measurement](superpowers/specs/2026-12-10-volatility-sized-measurement.md).
+- **Owner amendment (2026-12-18):** the exam judges the sealed sessions on their own: net R above zero and a
+  t of daily R over the sealed sessions of at least **1.65** (rule `sealed-t1.65`). The pooled t let about
+  a quarter of the luck that passed the screen through. A preregistered fake-idea run, never sealed data,
+  measured each candidate bar ([result](research/2026-12-18-exam-sealed-only-result.md)); its rule picked 2.00,
+  and on 2026-12-19 the owner chose the usual one-sided 5% bar, 1.65, to start from: about 5% of the luck
+  that passes the screen, for 2 to 13 points more power (8 to 13 at +0.2 R). Every verdict names its
+  rule; verdicts already given stand under the rule that gave them.
 - **Blind:** research never learns the result (rule 1), so no shot counts or caps are needed. **The owner
   sees pass / fail / inconclusive only, never the numbers**, and steers research only by broad themes,
   never in response to a specific result.

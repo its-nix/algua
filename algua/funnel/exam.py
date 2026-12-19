@@ -6,9 +6,9 @@ or the same idea name is accepted once.
 
 Judge side: ``judge`` runs as the ``algua-judge`` user, which alone can build and read a panel of
 the sealed years and has no network. It scores the idea once with the research engine (rule 10), at
-actual costs. A pass needs positive sealed R and t >= 3 over research and sealed sessions
-together. Fewer than ``MIN_DAYS`` separate sealed days with a filled trade is inconclusive: several
-markets traded on one day are close to one bet.
+actual costs, under the exam rule ``RULE`` (``algua.scoring.exam.RULES``), and every verdict
+names its rule. Fewer than ``MIN_DAYS`` separate sealed days with a filled trade is inconclusive:
+several markets traded on one day are close to one bet.
 
 Full records stay in the judge's private ``verdicts.jsonl``, which also holds the verdicts of the
 earlier single-market judge. The owner reads pass / fail / inconclusive per idea, everyone else
@@ -19,7 +19,7 @@ use up its exam as an ``error``. A fault of the judge or its data records nothin
 still there afterwards. If the whole process is killed, for memory say, the submission it was on
 goes to the back of the queue (``started.txt``); after ``MAX_KILLS`` such ends it is an ``error``.
 
-The idea's code runs as the judge and its research evidence counts in the verdict, so the judge
+The idea's code runs as the judge and its research evidence is kept with the verdict, so the judge
 touches only what has been reviewed: the ``ticket`` of the whole submission must be in
 ``approved.txt``, in the judge's private folder, which research cannot write.
 """
@@ -45,18 +45,18 @@ from algua.funnel.engine import VERSION as ENGINE
 from algua.funnel.panel import Panel
 from algua.funnel.score import IdeaFault, Rule, Scorer
 from algua.markets.specs import SEALED, TRADED
-from algua.scoring.exam import exam
+from algua.scoring.exam import MIN_DAYS, POOLED, RULES, VERDICTS, sealed_rule, tally
 
 END = date(2026, 11, 26)  # first date after the owned sealed data
 FIRST = date(2023, 9, 1)  # the judge's panel starts here: over 250 sessions of history
 ENDS = {"HG": date(2026, 1, 1)}  # owned data that stops before END
 MAX_GAP = timedelta(days=10)  # longer without a session means missing files
 MAX_KILLS = 3
-MIN_DAYS = 30
 LIMIT = 600  # seconds for one idea; an ordinary one takes a few
 BUDGET = 2700  # start no idea later than this in one run: the service is stopped after 3600
 JUDGE_VERSION = "funnel-2"  # rules also see ``Day.events`` and ``Day.month_end``
 TAKES = ("funnel-1", JUDGE_VERSION)  # a funnel-1 rule scores the same here
+RULE = sealed_rule(1.65)  # owner, 2026-12-19; docs/research/2026-12-18-exam-sealed-only-result.md
 
 
 def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any],
@@ -126,14 +126,15 @@ def load_rule(source: str):
     return module
 
 
-def verdict(research: list[float], sealed: np.ndarray, days: int) -> dict[str, Any]:
-    """``days`` is the number of separate sealed days with a filled trade."""
+def verdict(research: list[float], sealed: np.ndarray, days: int, rule: str = RULE
+            ) -> dict[str, Any]:
+    """``days``: separate sealed days with a filled trade. ``rule``: a past verdict's own rule."""
     if days < MIN_DAYS:
-        return {"verdict": "inconclusive", "days": days, "sessions": len(sealed)}
+        return {"verdict": "inconclusive", "rule": rule, "days": days, "sessions": len(sealed)}
     n, total, squares = research
-    result = exam((int(n), total, squares), sealed)
-    return {"verdict": "pass" if result.pop("passed") else "fail", **result, "days": days,
-            "sessions": len(sealed), "net_r": round(float(sealed.sum()), 2)}
+    result = RULES[rule]((int(n), total, squares), sealed)
+    return {"verdict": "pass" if result.pop("passed") else "fail", "rule": rule, **result,
+            "days": days, "sessions": len(sealed), "net_r": round(float(sealed.sum()), 2)}
 
 
 def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
@@ -184,7 +185,8 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
                 if not got:
                     continue
             row = {"id": doc["id"], "sha": doc["sha"], "judge": JUDGE_VERSION, "engine": ENGINE,
-                   "judged_at": datetime.now(UTC).isoformat(timespec="seconds"), **got}
+                   "judged_at": datetime.now(UTC).isoformat(timespec="seconds"), "rule": RULE,
+                   **got}
             _append(record, json.dumps(row) + "\n")
     summary = _publish(record, state, {"unreadable_submissions": unreadable,
                                        "waiting_for_review": unreviewed})
@@ -267,8 +269,10 @@ def _limit(seconds: float) -> Iterator[None]:
 def _publish(record: Path, state: Path, queue: dict[str, int]) -> dict[str, Any]:
     rows = [json.loads(x) for x in record.read_text().splitlines() if x.strip()]
     counts = {k: sum(r["verdict"] == k for r in rows)
-              for k in ("pass", "fail", "inconclusive", "error")}
-    summary = {"judge": JUDGE_VERSION, "judged": len(rows), **counts, **queue}
+              for k in VERDICTS}
+    named = tally(rows, lambda r: POOLED if r.get("judge") in TAKES else "earlier judge")
+    summary = {"judge": JUDGE_VERSION, "rule": RULE, "judged": len(rows), **counts,
+               "by_rule": named, **queue}
     _write(state / "summary.json", json.dumps(summary), 0o644)
     owner = [{"id": r["id"], "sha": r["sha"][:12], "verdict": r["verdict"]} for r in rows]
     _write(state / "owner.json", json.dumps(owner, indent=1), 0o600)
