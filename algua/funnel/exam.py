@@ -56,9 +56,7 @@ MIN_DAYS = 30
 LIMIT = 600  # seconds for one idea; an ordinary one takes a few
 BUDGET = 2700  # start no idea later than this in one run: the service is stopped after 3600
 JUDGE_VERSION = "funnel-1"
-# The exam rule applied now: the sealed sessions alone at t 2.00, the bar the preregistered
-# fake-idea run chose (docs/research/2026-12-18-exam-sealed-only-result.md). A verdict already
-# given keeps the rule that gave it (rule 5).
+# Sealed sessions alone at t 2.00: docs/research/2026-12-18-exam-sealed-only-result.md (rule 5).
 RULE = sealed_rule(2.0)
 
 
@@ -127,8 +125,7 @@ def load_rule(source: str):
 
 def verdict(research: list[float], sealed: np.ndarray, days: int, rule: str | None = None
             ) -> dict[str, Any]:
-    """``days`` is the number of separate sealed days with a filled trade. ``rule`` names the
-    exam rule, ``RULE`` unless given: a past verdict is worked out again with its own."""
+    """``days``: separate sealed days with a filled trade. ``rule``: a past verdict's own rule."""
     rule = RULE if rule is None else rule
     if days < MIN_DAYS:
         return {"verdict": "inconclusive", "rule": rule, "days": days, "sessions": len(sealed)}
