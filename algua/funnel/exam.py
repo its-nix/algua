@@ -19,9 +19,10 @@ use up its exam as an ``error``. A fault of the judge or its data records nothin
 still there afterwards. If the whole process is killed, for memory say, the submission it was on
 goes to the back of the queue (``started.txt``); after ``MAX_KILLS`` such ends it is an ``error``.
 
-The idea's code runs as the judge and its research evidence counts in the verdict, so the judge
-touches only what has been reviewed: the ``ticket`` of the whole submission must be in
-``approved.txt``, in the judge's private folder, which research cannot write.
+The idea's code runs as the judge, and its research evidence goes in the record (the pooled rule of
+past verdicts needs it), so the judge touches only what has been reviewed: the ``ticket`` of the
+whole submission must be in ``approved.txt``, in the judge's private folder, which research cannot
+write.
 """
 
 import hashlib
@@ -44,7 +45,7 @@ import numpy as np
 from algua.funnel.panel import Panel
 from algua.funnel.score import IdeaFault, Rule, Scorer
 from algua.markets.specs import SEALED, TRADED
-from algua.scoring.exam import POOLED, RULES
+from algua.scoring.exam import POOLED, RULES, sealed_rule
 
 END = date(2026, 11, 26)  # first date after the owned sealed data
 FIRST = date(2023, 9, 1)  # the judge's panel starts here: over 250 sessions of history
@@ -55,8 +56,10 @@ MIN_DAYS = 30
 LIMIT = 600  # seconds for one idea; an ordinary one takes a few
 BUDGET = 2700  # start no idea later than this in one run: the service is stopped after 3600
 JUDGE_VERSION = "funnel-1"
-# The exam rule applied now. A verdict already given keeps the rule that gave it (rule 5).
-RULE = POOLED
+# The exam rule applied now: the sealed sessions alone at t 2.00, the bar the preregistered
+# fake-idea run chose (docs/research/2026-12-18-exam-sealed-only-result.md). A verdict already
+# given keeps the rule that gave it (rule 5).
+RULE = sealed_rule(2.0)
 
 
 def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any]) -> dict[str, Any]:

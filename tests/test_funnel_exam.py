@@ -249,6 +249,7 @@ def test_luck_the_pooled_rule_passes_fails_the_sealed_rule():
 
 
 def test_every_verdict_names_its_rule(tmp_path, sealed):
+    assert exam.RULE == sealed_rule(2.0)  # the preregistered run's choice, 2026-12-18
     exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
     got = _judge(tmp_path)
     row = json.loads((tmp_path / "state" / "verdicts.jsonl").read_text())
