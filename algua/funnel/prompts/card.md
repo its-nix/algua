@@ -4,8 +4,8 @@ Make the case for this trading idea on one short card, before any code.
 **Who pays us:** $who_pays
 
 Rules of the desk:
-- Markets: SP (S&P), ZN (10-year notes), CL (crude), NG (natural gas), GC (gold), HG (copper), 6E (euro),
-  6J (yen). Name only those where the cause really applies; each carries equal risk.
+- Markets: SP (S&P), NQ (Nasdaq 100), ZN (10-year notes), CL (crude), NG (natural gas), GC (gold), HG (copper),
+  6E (euro), 6J (yen). Name only those where the cause really applies; each carries equal risk.
 - Entry: at a minute from 17:00 Chicago the evening before to 14:43.
 - Every trade has a stop and a target, in percent of the market's average daily range of the last 20 sessions.
   **The target is at least twice the stop (2R)**: a card with `target_pct` under 2 x `stop_pct` is refused.

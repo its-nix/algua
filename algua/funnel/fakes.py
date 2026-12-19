@@ -38,7 +38,7 @@ from algua.funnel.steps import (
     nearby,
     screen,
 )
-from algua.markets.specs import GROUPS, TRADED
+from algua.markets.specs import CALIBRATED, GROUPS
 from algua.scoring.exam import exam
 
 SEED = 20261216
@@ -60,8 +60,8 @@ def _coins(seed: int, day: int, hours: tuple[int, int]) -> tuple[int, list[float
     """One day's side, and each market's signal strength and minute."""
     rng = np.random.default_rng([SEED, seed, day])
     side = 1 if rng.random() < 0.5 else -1
-    return (side, rng.exponential(100.0, len(TRADED)).tolist(),
-            rng.integers(*hours, len(TRADED)).tolist())
+    return (side, rng.exponential(100.0, len(CALIBRATED)).tolist(),
+            rng.integers(*hours, len(CALIBRATED)).tolist())
 
 
 @dataclass(frozen=True)
@@ -82,7 +82,7 @@ class Fake:
     def draw(cls, seed: int, often: float, group: bool, edge: float = 0.0,
              entry: str = "limit") -> "Fake":
         rng = np.random.default_rng([SEED, seed])
-        names = list(GROUPS) if group else list(TRADED)
+        names = list(GROUPS) if group else list(CALIBRATED)
         pick = names[int(rng.integers(len(names)))]
         hours = WHOLE if rng.random() < 0.25 else DAY
         fixed = int(rng.integers(*hours)) if rng.random() < 0.5 else None
@@ -99,7 +99,7 @@ class Fake:
     def rule(self, day: Day, params: dict[str, int]) -> list[Trade]:
         side, strength, minutes = _coins(self.seed, day.date.toordinal(), self.hours)
         out = []
-        for k, m in enumerate(TRADED):
+        for k, m in enumerate(CALIBRATED):
             if m in day.markets and strength[k] >= params["threshold"]:
                 stop = max(round(day.adr[m] * params["stop"] / 100), 1)
                 target = max(round(day.adr[m] * params["target"] / 100), TWO_R * stop)

@@ -44,7 +44,7 @@ def build_panel(
     raw_dir: Path = typer.Option(..., "--raw-dir", help="Root of the owned Databento folders."),
     for_judge: bool = typer.Option(False, help="Judge user only: the sealed years' panel."),
 ) -> None:
-    """Write the eight-market minute panel (ALGUA_FUNNEL_PANEL) from the owned price files."""
+    """Write the minute panel of every funnel market (ALGUA_FUNNEL_PANEL) from the owned files."""
     from algua.funnel import exam, panel
 
     if for_judge:

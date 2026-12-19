@@ -1,5 +1,5 @@
-Pitch 20 trading ideas, one line each, for eight futures markets: S&P (SP), 10-year notes (ZN), crude oil
-(CL), natural gas (NG), gold (GC), copper (HG), euro (6E), yen (6J).
+Pitch 20 trading ideas, one line each, for nine futures markets: S&P (SP), Nasdaq 100 (NQ), 10-year notes
+(ZN), crude oil (CL), natural gas (NG), gold (GC), copper (HG), euro (6E), yen (6J).
 
 A position opens any time from 17:00 Chicago time the evening before and is closed by 14:55 the same
 session.

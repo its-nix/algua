@@ -220,7 +220,7 @@ def test_a_rule_that_breaks_is_a_recorded_failure(run):
 
 
 @pytest.mark.parametrize("old, new", [
-    ('{"stop": 30, "gap": 10}', "{}"), ('"gap": 10', '"gap": 0.5'), ('("GC", "HG")', '("NQ",)'),
+    ('{"stop": 30, "gap": 10}', "{}"), ('"gap": 10', '"gap": 0.5'), ('("GC", "HG")', '("FDAX",)'),
     ('("GC", "HG")', '("GC", "GC")'), ('("gap", 1)', '("size", 1)'),
     ("MARKETS", "PLACES"), ('("gap", 1)', "1"), ('("gap", 1)', '(["gap"], 1)'),
     ("SIGNAL", 'REGIME = "rainy"\nSIGNAL')])
