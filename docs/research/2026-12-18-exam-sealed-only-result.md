@@ -6,10 +6,18 @@ amendments made before any result was read. Command: `algua funnel exam-bar --id
 --screened-in fakes/run1.jsonl`, with the sizes fixed in the code (but see "Main changed during the run"). Run on the VPS (systemd-run, Nice=19), research panel 2010-06 to 2024-11. No sealed data, exam record or
 verdict was read.
 
-**Outcome: the exam's bar is a sealed t of 2.00 (`sealed-t2.00`).** It is the lowest candidate that keeps luck
-after the screen under 5%: 2.3% (upper bound 2.5%). It keeps 78% of the screened ideas with +0.2 R a trade at
-about 100 trades a year, over the 50% needed. The old pooled rule let **24%** of the luck that passed the screen
-through (upper bound 32%). The judge now applies `sealed-t2.00` (`algua/funnel/exam.py`, `RULE`).
+**Outcome: the preregistered rule chose a sealed t of 2.00 (`sealed-t2.00`); the owner chose 1.65
+(`sealed-t1.65`), and the judge applies that (`algua/funnel/exam.py`, `RULE`).** 2.00 is the lowest candidate
+that keeps luck after the screen under 5%: 2.3% (upper bound 2.5%). It keeps 78% of the screened ideas with
++0.2 R a trade at about 100 trades a year, over the 50% needed. The old pooled rule let **24%** of the luck that
+passed the screen through (upper bound 32%).
+
+**Owner decision, 2026-12-19, after reading this note:** start from 1.65, the usual one-sided 5% bar. It lets
+5.1% (upper bound 5.5%) of the luck that passes the screen through, against 2.3%, and passes 51% / 69% / 86% of
+the +0.2 R ideas at about 24 / 49 / 97 trades a year, against 38% / 57% / 78%. Through the whole funnel that is
+about 1 worthless idea in 8,300 rather than 1 in 19,000. This departs from the preregistered choice; the run
+read no sealed data, so the decision was made without seeing any sealed result. A later bar is a new named
+rule, and verdicts keep the rule that gave them.
 
 ## Luck: the 14 worthless ideas that passed the screen
 The 6,000 worthless ideas of the [2026-12-16 run](2026-12-16-funnel-fake-ideas-result.md); 14 passed the screen at
@@ -53,8 +61,8 @@ cell at about 100 trades a year, complete at 100 ideas.
 The sealed-only exam is honest about luck, and it pays for that in power: two sealed years hold about 50 to 200
 trades, and that is all it reads. A real edge of +0.2 R that trades about 50 times a year passes about 57% of the
 time; at 20 a year, 38%; a +0.1 R edge mostly fails. The pooled rule passed most of these, but it passed a quarter
-of the luck too, so its passes could not be trusted. By the preregistered rule the choice was made; a lower bar
-(1.65) would give 6 to 13 points more power for about twice the luck (5.1%), and is the owner's to weigh if wanted.
+of the luck too, so its passes could not be trusted. The preregistered rule chose 2.00; a lower bar
+(1.65) gives 6 to 13 points more power for about twice the luck (5.1%), and the owner chose it on 2026-12-19.
 
 ## Ideas that took the exam
 `algua funnel exam-summary` (aggregate counts, read 2026-12-18): 6 judged, 0 pass, 3 fail, 3 inconclusive, 0

@@ -56,7 +56,7 @@ LIMIT = 600  # seconds for one idea; an ordinary one takes a few
 BUDGET = 2700  # start no idea later than this in one run: the service is stopped after 3600
 JUDGE_VERSION = "funnel-2"  # rules also see ``Day.events`` and ``Day.month_end``
 TAKES = ("funnel-1", JUDGE_VERSION)  # a funnel-1 rule scores the same here
-RULE = sealed_rule(2.0)  # docs/research/2026-12-18-exam-sealed-only-result.md
+RULE = sealed_rule(1.65)  # owner, 2026-12-19; docs/research/2026-12-18-exam-sealed-only-result.md
 
 
 def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any],

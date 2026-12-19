@@ -333,9 +333,11 @@ files, and **no read access to the trading database**.
   Best-days deletion becomes a reported warning. Design:
   [volatility-sized measurement](superpowers/specs/2026-12-10-volatility-sized-measurement.md).
 - **Owner amendment (2026-12-18):** the exam judges the sealed sessions on their own: net R above zero and a
-  t of daily R over the sealed sessions of at least **2.00** (rule `sealed-t2.00`). The pooled t let about
-  a quarter of the luck that passed the screen through; the bar was chosen by a preregistered fake-idea run,
-  never from sealed data ([result](research/2026-12-18-exam-sealed-only-result.md)). Every verdict names its
+  t of daily R over the sealed sessions of at least **1.65** (rule `sealed-t1.65`). The pooled t let about
+  a quarter of the luck that passed the screen through. A preregistered fake-idea run, never sealed data,
+  measured each candidate bar ([result](research/2026-12-18-exam-sealed-only-result.md)); its rule picked 2.00,
+  and on 2026-12-19 the owner chose the usual one-sided 5% bar, 1.65, to start from: about 5% of the luck
+  that passes the screen, for 6 to 13 points more power. Every verdict names its
   rule; verdicts already given stand under the rule that gave them.
 - **Blind:** research never learns the result (rule 1), so no shot counts or caps are needed. **The owner
   sees pass / fail / inconclusive only, never the numbers**, and steers research only by broad themes,
