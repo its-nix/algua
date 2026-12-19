@@ -1,4 +1,4 @@
-"""Eight futures markets on one minute grid: what every rule, test and exam reads.
+"""The funnel's futures markets on one minute grid: what every rule, test and exam reads.
 
 A session runs from 17:00 Chicago the evening before to 15:00 and is labelled by the day it ends,
 so a position that closes by the last minute is flat every day. Each market is one integer array of
