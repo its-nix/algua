@@ -56,10 +56,11 @@ def test_the_note_keeps_only_plain_fetcher_links(tmp_path):
 def test_a_damaged_file_is_skipped(tmp_path):
     _doc(tmp_path, "queue", "a", "2026-12-20T05:00:00+00:00")
     (tmp_path / "queue" / "bad.json").write_text("{not json")
+    _doc(tmp_path, "queue", "naive", "2026-12-21T05:00:00")
     (tmp_path / "queue" / "partial.json").write_text('{"fetched_at": "2026-12-20T06:00:00+00:00"}')
     got = survey.items(tmp_path, datetime(2026, 12, 19, tzinfo=UTC),
                        datetime(2026, 12, 24, tzinfo=UTC))
-    assert [d["id"] for d in got] == ["a"]
+    assert [d["id"] for d in got] == ["a", "naive"]
     assert survey.mechanism(lambda q: "mail a@b.co or javascript:alert(1) at 9:30", {}) == \
         "mail or at 9:30"
 

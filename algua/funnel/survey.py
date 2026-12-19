@@ -12,7 +12,7 @@ the fetcher's own URL, and strips anything that could act as markup or a link.
 
 import json
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +53,8 @@ def items(folder: Path, since: datetime, until: datetime) -> list[dict[str, Any]
             try:
                 doc = json.loads(path.read_text())
                 fetched = datetime.fromisoformat(doc["fetched_at"])
+                if fetched.tzinfo is None:
+                    fetched = fetched.replace(tzinfo=UTC)
                 doc["id"], doc["venue"]  # noqa: B018 - the note needs both
             except (ValueError, KeyError, TypeError):
                 continue  # a damaged file is skipped, not allowed to stop the note
