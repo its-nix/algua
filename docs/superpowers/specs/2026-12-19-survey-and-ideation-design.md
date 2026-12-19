@@ -1,6 +1,6 @@
 # Survey and ideation loops
 
-**Status:** draft for the owner, 2026-12-19. Owner decisions already made: two loops, the survey
+**Status:** approved by the owner, 2026-12-19 (with a standing $5 a month cap for the top-up, and kit PR #44 merged). Owner decisions already made: two loops, the survey
 before ideation; the survey every 4 days; ideas built from outside material are tagged and judged
 on a forward record, sessions after the idea's code was frozen, not the sealed years (option A); blind ideas keep the
 sealed exam; every idea is at least 2R and flat by the end of the session (already enforced by
