@@ -9,7 +9,7 @@ the card check, the scorer and the engine's 14:55 close).
 ## What already exists (extend it, build nothing parallel)
 
 - `deploy/futures/sources.yaml`: the owner's list of channels, arXiv queries and X topics.
-- `scripts/fetch_mac_sources.sh` on the Mac (launchd `com.algua.video-sources`, daily 07:30):
+- `scripts/fetch_mac_sources.sh` on the Mac (until this spec, launchd `com.algua.video-sources`, daily):
   videos through the kit's `watch` skill, X posts through the `grok` CLI. Each item goes to the
   VPS queue once (`algua futures source-add`, `algua/futures/idea_sources.py`). arXiv is fetched
   on the VPS.
@@ -23,22 +23,21 @@ the card check, the scorer and the engine's 14:55 close).
 
 1. **Sources.** Add the nine creator channels from the 2026-12-18 creators survey to
    `sources.yaml` (Algovibes is already there). Keep `latest` small (5 to 10 a channel).
-2. **Schedule.** The whole Mac job (`com.algua.video-sources`: videos and X posts) runs every 4
-   days instead of daily, at most 5 videos a run (`ALGUA_VIDEO_MAX`, as today), with a new
+2. **Schedule.** The whole Mac job (videos and X posts) runs every 4 days instead of daily, from
+   one T3 scheduled task that follows `docs/agent/survey-run.md` (the launchd job is retired), at most 5 videos a run (`ALGUA_VIDEO_MAX`, as today), with a new
    10-second pause between videos in `fetch_video_sources.sh` (YouTube flags a fast address
    again). `fetch_mac_sources.sh` runs `fetch_video_sources.sh` and `fetch_x_sources.sh`. arXiv stays on the VPS as it is. If videos stay blocked, the survey runs on X and arXiv
    alone and the note says so.
 3. **Log.** After each run, a dated note in `algua-kb/sources/<date>-survey/README.md`: each new
    item with its URL, date and the one mechanism it claims, plus what was blocked or skipped. It
-   is written by a scheduled agent on the Mac and merged as one small PR a run, through the same
-   review gate. Transcripts and posts are untrusted data, so the agent's tools bound what an
-   injected instruction could do: it reads only that run's fetched files, writes only
-   `algua-kb/sources/<date>-survey/`, and runs only `git` and `gh` for its own branch and PR,
-   enforced by the scheduled task's tool allowlist; it has no other shell, no network fetch of its
-   own, and no other secrets. `main` is protected, so its PR merges only after CI and the review
-   gate pass. The fetch scripts do all the
-   network work. The note carries no licensed data. Idea writers never
-   read `algua-kb/` (rule kept).
+   is built by trusted code (`algua futures survey-note`, `algua/funnel/survey.py`) on the VPS:
+   for each item, a funnel model with every tool off (rule 12) answers in one line what mechanism
+   it claims, and the code strips links and markup from that line and lists only plain https
+   source links. Transcripts and posts are untrusted data, so the scheduled agent on the Mac never
+   reads them: it copies the finished note unchanged into `algua-kb/sources/<date>-survey/` and
+   merges it as one small PR a run, through the same review gate. `main` is protected, so the PR
+   merges only after CI and the review gate pass. The fetch scripts do all the network work. The
+   note carries no licensed data. Idea writers never read `algua-kb/` (rule kept).
 
 ## The ideation loop: unchanged, after the survey
 
