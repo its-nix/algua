@@ -42,21 +42,26 @@ queue, so survey items reach ideas on the next batches. A creator strategy worth
 
 ## Option A: tagged ideas get a forward exam
 
-- **Tagged** = an idea whose `from` in the Ideas sheet is `reading`, or `owner` (an owner row
-  is tagged unless it says `blind`). The judge reads the tag from the submission, which takes it
-  from the ledger, never from the idea's own text. Its sealed years are not blind: the material
+- **Tagged** = an idea whose theme is `reading`, or `owner` (an owner row is tagged unless it
+  says `blind`). The work loop writes the theme when it creates the idea's row
+  (`algua/funnel/pitches.source`); the funnel copies it into the ledger at the first test, and from
+  then on only the ledger counts: a later edit of the sheet changes nothing, and the idea's own
+  code never sets it. The submission carries the ledger's tag to the judge. Its sealed years are not blind: the material
   may describe them. A blind-theme idea that happens to resemble a surveyed strategy stays blind:
   its writer never saw the material.
 - A tagged idea goes through the same test, screen and validation year. Instead of the sealed
   exam it is **held for a forward record**: the judge scores only sessions that start after its
   code was frozen (the ledger's freeze time), which is after any material it was built from,
-  under the same rule (`sealed-t1.65`, at least 30 traded sessions). Until 30 traded sessions
-  exist the verdict is "waiting", never a pass. A blind idea's exam is unchanged.
-- The forward record needs new data. Each month the nine markets' last month of one-minute bars
-  is bought into the judge's folder only: about $0.11 a market a month ($0.98 for nine markets,
-  2026-11-18 to 2026-12-18, by today's quotes). Each top-up still needs the owner's OK on its
-  price, unless the owner sets a standing monthly cap. Owned exam data ends 2026-12-18 today, so
-  no forward session exists until the first top-up.
+  under the same rule (`sealed-t1.65`). It is judged **once**: at the first top-up after which it
+  has at least 30 traded forward sessions, never re-checked on later data. Until then it is
+  "waiting", never a pass; after 12 months of waiting it is retired as inconclusive. A blind
+  idea's exam is unchanged.
+- The forward record needs new data. Each month, one-minute bars of the nine markets from the day
+  after the last owned bar to the latest complete day are bought into the judge's folder only.
+  A month costs about $0.11 a market (a quote today for the past month, 2026-11-18 to 2026-12-18:
+  $0.98 for all nine). Each top-up still needs the owner's OK on its price, unless the owner sets
+  a standing monthly cap. Owned exam data ends 2026-12-18, so the first top-up (2026-12-19 on)
+  is due about 2027-01-19, and no forward session exists before it.
 - A forward record takes months: at 100 trades a year, 30 traded sessions is about 4 months.
 
 ## Failure modes
