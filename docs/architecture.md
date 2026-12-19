@@ -93,8 +93,8 @@ numbers, 197 in all, plus 6 new trend train numbers). One trial ledger now count
 system (`algua/trials`; 15,381 trials). The one-off tests and loaders the shared layer replaced were
 deleted on 2026-12-15 (`docs/research/2026-12-14-shared-layer-reproduction.md`, "Old code retired").
 
-The funnel's engine (2026-12-16) trades eight markets over the funded trading day and the judge runs
-on it. It plays every trade of the old ideas exactly as the old engine did
+The funnel's engine (2026-12-16) trades the funnel's markets (nine since 2026-12-19) over the
+funded trading day and the judge runs on it. It plays every trade of the old ideas exactly as the old engine did
 (`docs/research/2026-12-16-funnel-engine-parity.md`). Since funnel-2 (2026-12-18) a rule also sees
 today's scheduled releases and the sessions left in the month, both from schedules published in
 advance (`funnel/dates.py`); the desk does not run funnel rules yet, and when it does it must hand
