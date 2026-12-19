@@ -76,15 +76,16 @@ def stronger(params: dict[str, int], signal: tuple[str, int], fixes: Sequence[st
     return out
 
 
-def refine(rule: Rule, fixes: Sequence[str], signal: tuple[str, int] | None = None) -> Rule:
-    """``rule`` with ``fixes`` applied in order."""
+def refine(rule: Rule, fixes: Sequence[str], signal: tuple[str, int] | None = None,
+           two_r: bool = True) -> Rule:
+    """``rule`` with ``fixes`` applied in order. ``two_r=False`` only for the EDA pages."""
     unknown = [f for f in fixes if f not in NAMES]
     if unknown or (signal is None and any(f in SIGNALS for f in fixes)):
         raise ValueError(f"fixes must come from the menu and fit the idea: {list(fixes)}")
 
     def refined(day: Day, params: dict[str, int]) -> list[Trade]:
         found = rule(day, stronger(params, signal, fixes) if signal else params)
-        if not isinstance(found, list) or any(
+        if not isinstance(found, list) or two_r and any(
                 isinstance(t, Trade) and t.target < TWO_R * t.stop for t in found):
             return found  # unfixed, so the scorer judges the rule's own trades (2R rule)
         for fix in fixes:

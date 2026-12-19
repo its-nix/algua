@@ -252,6 +252,7 @@ FLAGS = {
                        "2: time exits trim the wins.",
     "one_kind_of_day": "Only calm or only wild days make money; the other kind loses.",
     "losers_were_winning": "Over a third of the losers were 1R up first: the exit gives it back.",
+    "under_2r_design": "Some trades aim under 2R: an idea from before the 2R rule (funnel-3).",
 }
 
 
