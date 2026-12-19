@@ -3,10 +3,39 @@
 # text, and every idea written from it records the source. Add a channel or a query to widen
 # the funnel; delete one that keeps yielding nothing.
 
-youtube:  # fetched on the operator Mac (YouTube refuses the VPS): scripts/fetch_video_sources.sh
+youtube:  # fetched on the operator Mac every 4 days (YouTube refuses the VPS): scripts/fetch_video_sources.sh
   - key: youtube/algovibes
     url: https://www.youtube.com/@Algovibes/videos
     latest: 15  # newest uploads considered per run; each video is transcribed at most once
+  # Systematic-trading creators from the 2026-12-18 survey (owner, 2026-12-19). Their claims are
+  # leads: an idea built from one is tagged and gets the forward exam, not the sealed one.
+  - key: youtube/kevin-davey
+    url: https://www.youtube.com/@AlgoTradingWithKevinDavey/videos
+    latest: 10
+  - key: youtube/statoasis
+    url: https://www.youtube.com/@StatOasis/videos
+    latest: 10
+  - key: youtube/unger-academy
+    url: https://www.youtube.com/@UngerAcademyENGLISH/videos
+    latest: 10
+  - key: youtube/rene-balke
+    url: https://www.youtube.com/@ReneBalke/videos
+    latest: 10
+  - key: youtube/better-system-trader
+    url: https://www.youtube.com/@BetterSystemTraderPodcast/videos
+    latest: 5
+  - key: youtube/no-nonsense-forex
+    url: https://www.youtube.com/@NoNonsenseForex/videos
+    latest: 5
+  - key: youtube/part-time-larry
+    url: https://www.youtube.com/@parttimelarry/videos
+    latest: 5
+  - key: youtube/trading-rush
+    url: https://www.youtube.com/@TRADINGRUSH/videos
+    latest: 5
+  - key: youtube/the-moving-average
+    url: https://www.youtube.com/@TheMovingAverage/videos
+    latest: 5
 
 arxiv:  # fetched on the VPS: `algua futures sources-fetch` (abstract, full text when arXiv has HTML)
   - key: arxiv/futures-intraday

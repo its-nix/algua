@@ -18,13 +18,14 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOST="${ALGUA_VPS_HOST:-vps}"
 GROK="${GROK_BIN:-$HOME/.grok/bin/grok}"
-IDEA_DIR=/home/algua/algua-data/futures-ideas
+# The funnel's reading folder: its `reading` theme takes one item per draw (algua/cli/funnel_cmd.py).
+QUEUE=/home/algua/algua-data/funnel/work/reading
 ALGUA=/home/algua/Projects/algua/.venv/bin/algua
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 log() { echo "$(date -u +%FT%TZ) x-sources: $*"; }
 
 [ -x "$GROK" ] || { log "grok CLI not found at $GROK"; exit 1; }
-SEEN="$(ssh -n "$HOST" "sudo -u algua cat $IDEA_DIR/sources/seen.txt 2>/dev/null || true")"
+SEEN="$(ssh -n "$HOST" "sudo -u algua cat $QUEUE/seen.txt 2>/dev/null || true")"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -77,8 +78,8 @@ PY
     grep -qx "x-$status" <<<"$SEEN" && continue
     remote="/tmp/algua-x-$status.txt"
     scp -q "$WORK/items/$status.txt" "$HOST:$remote" </dev/null
-    if ! ssh -n "$HOST" "chmod a+r $remote && sudo -u algua env ALGUA_FUTURES_IDEA_DIR=$IDEA_DIR \
-      $ALGUA futures source-add --kind x --venue '$venue' --id 'x-$status' --url '$url' \
+    if ! ssh -n "$HOST" "chmod a+r $remote && sudo -u algua \
+      $ALGUA futures source-add --dir $QUEUE --kind x --venue '$venue' --id 'x-$status' --url '$url' \
       --title '@$handle $date' --text-file $remote >/dev/null; rc=\$?; rm -f $remote; exit \$rc"; then
       log "VPS refused $url"; continue
     fi

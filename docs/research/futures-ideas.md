@@ -171,9 +171,10 @@ sources are fetched:
 - **Papers** are fetched on the VPS by `algua futures sources-fetch`, at most once a day, inside the
   cycle.
 - **Video transcripts** are made on the operator Mac by `scripts/fetch_video_sources.sh` with the Nix
-  `watch` skill. Both Mac steps run daily from one launchd job (`deploy/macos/`,
-  `scripts/fetch_mac_sources.sh`). YouTube refuses the VPS's
-  datacenter address.
+  `watch` skill. Both Mac steps run every 4 days from one T3 scheduled task
+  (`scripts/fetch_mac_sources.sh`, `docs/agent/survey-run.md`), which also writes the survey note
+  in `algua-kb/sources/`. YouTube refuses the VPS's datacenter address. Both steps queue into the
+  funnel's reading folder, which the `reading` theme reads.
 
 - **X posts** are found on the operator Mac by `scripts/fetch_x_sources.sh`. It runs the official
   `grok` CLI headless and read-only, with X post search under the owner's SuperGrok sign-in. It
