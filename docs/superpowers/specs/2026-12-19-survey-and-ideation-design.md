@@ -33,8 +33,10 @@ the card check, the scorer and the engine's 14:55 close).
    is written by a scheduled agent on the Mac and merged as one small PR a run, through the same
    review gate. Transcripts and posts are untrusted data, so the agent's tools bound what an
    injected instruction could do: it reads only that run's fetched files, writes only
-   `algua-kb/sources/<date>-survey/`, and runs only `git` and `gh` for its own branch and PR; it
-   has no other shell, no network fetch of its own, and no secrets. The fetch scripts do all the
+   `algua-kb/sources/<date>-survey/`, and runs only `git` and `gh` for its own branch and PR,
+   enforced by the scheduled task's tool allowlist; it has no other shell, no network fetch of its
+   own, and no other secrets. `main` is protected, so its PR merges only after CI and the review
+   gate pass. The fetch scripts do all the
    network work. The note carries no licensed data. Idea writers never
    read `algua-kb/` (rule kept).
 
@@ -50,8 +52,8 @@ queue, so survey items reach ideas on the next batches. A creator strategy worth
   `from` cell says `blind` (a new value: `pitches.source` returns `blind` for it, and a blank or
   unknown cell stays `owner`, so the safe default is tagged). Ideas from the other themes stay
   blind: `forced`, `failures` and `other_fields` see no outside material, and `links` ideas come
-  from the link search over our own research panel, which ends at the sealed start (they keep
-  their own 2019-2023 bar). The work loop writes the theme when it creates the idea's row
+  from the link search, which reads only our own research panel (`algua/funnel/links.py`, never
+  the queue), and the panel ends at the sealed start (they keep their own 2019-2023 bar). The work loop writes the theme when it creates the idea's row
   (`algua/funnel/pitches.source`); the funnel copies it into the ledger at the first test, and from
   then on only the ledger counts: a later edit of the sheet changes nothing, and the idea's own
   code never sets it. The submission carries the ledger's tag to the judge. Its sealed years are not blind: the material
@@ -62,7 +64,8 @@ queue, so survey items reach ideas on the next batches. A creator strategy worth
   code was frozen (the ledger's freeze time), which is after any material it was built from,
   under the same rule (`sealed-t1.65`). It is judged **once**: at the first top-up after which it
   has at least 30 traded forward sessions, never re-checked on later data. Until then it is
-  "waiting", never a pass; after 12 months of waiting it is retired as inconclusive. A blind
+  "waiting", never a pass. An idea with fewer than 30 traded forward sessions 12 months after its
+  freeze time is retired as inconclusive (rare traders end here). A blind
   idea's exam is unchanged.
 - **Luck.** 1.65 is the owner's bar (2026-12-19), inherited on purpose. A worthless tagged idea
   that reaches the forward exam passes about 5% of the time, and each gets one verdict; `funnel
@@ -72,7 +75,11 @@ queue, so survey items reach ideas on the next batches. A creator strategy worth
   A month costs about $0.11 a market (a quote today for the past month, 2026-11-18 to 2026-12-18:
   $0.98 for all nine). Each top-up still needs the owner's OK on its price, unless the owner sets
   a standing monthly cap. Owned exam data ends 2026-12-18, so the first top-up (2026-12-19 on)
-  is due about 2027-01-19, and no forward session exists before it.
+  is due about 2027-01-19, and no forward session exists before it. The top-up gates the forward
+  hold: until decision 1 below is made, tagged ideas only wait.
+- **Tests for the forward judge:** exactly 30 traded sessions judges, 29 waits; a session on the
+  freeze date is not counted; a judged idea is never judged again on later data; a ledger tag that
+  disagrees with the sheet wins; 12 months without 30 sessions retires.
 - A forward record takes months: at 100 trades a year, 30 traded sessions is about 4 months.
 
 ## Failure modes
