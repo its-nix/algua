@@ -3,8 +3,8 @@ Another model pitched the trading ideas below. Pick the 3 that are **newest** an
 - "Sounds unlikely" is never a reason against an idea. A test will decide that.
 - Prefer an idea whose cause is unlike anything in the two lists of earlier ideas.
 - Prefer three that differ from each other.
-- The only data is one-minute prices and volume of eight futures markets (S&P, 10-year notes, crude,
-  natural gas, gold, copper, euro, yen) and calendars published in advance. Skip an idea that needs more.
+- The only data is one-minute prices and volume of nine futures markets (S&P, Nasdaq 100, 10-year notes,
+  crude, natural gas, gold, copper, euro, yen) and calendars published in advance. Skip an idea that needs more.
 
 The pitches:
 $pitches

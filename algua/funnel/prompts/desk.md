@@ -11,7 +11,7 @@
   the same risk.
 
 **What an idea can know when it decides:**
-- today's one-minute bars of all eight markets, from 17:00 Chicago the evening before up to that minute;
+- today's one-minute bars of all nine markets, from 17:00 Chicago the evening before up to that minute;
 - one-minute bars of up to 60 earlier sessions, without their dates;
 - open, high, low, close and volume of up to 250 earlier sessions, and the 20-day average daily range;
 - today's scheduled releases and the minute each comes out, from the official calendars: FOMC statements, CPI,
