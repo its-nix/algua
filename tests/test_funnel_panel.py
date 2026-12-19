@@ -1,4 +1,4 @@
-"""The funnel's eight-market minute panel on invented files (no licensed data)."""
+"""The funnel's minute panel on invented files (no licensed data)."""
 
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo

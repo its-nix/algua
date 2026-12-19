@@ -170,7 +170,7 @@ def strongest(t: np.ndarray) -> list[Link]:
         if seen.get((f, k), 0) < PER_PAIR:
             seen[f, k] = seen.get((f, k), 0) + 1
             h = int(ahead[f, k, at])
-            out.append(Link(f, list(CALIBRATED)[k], at, h, float(t[f, k, h, at])))
+            out.append(Link(f, CALIBRATED[k], at, h, float(t[f, k, h, at])))
     return out
 
 
@@ -184,7 +184,7 @@ def size(got: Measured, link: Link, share: float = 0.1) -> float:
     """The average move the link's way on its strongest ``share`` of early days, before costs, as
     percent of the average range. Shown to writers, never used to choose."""
     x, usual = got.known[link.fact, link.moment][got.early], 0.0
-    y = got.after[list(CALIBRATED).index(link.market), link.ahead, link.moment][got.early]
+    y = got.after[CALIBRATED.index(link.market), link.ahead, link.moment][got.early]
     if got.facts[link.fact].ratio:
         usual = float(np.nanmedian(x))
     both = ~np.isnan(x) & ~np.isnan(y) & (x != usual)
