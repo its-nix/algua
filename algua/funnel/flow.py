@@ -20,6 +20,7 @@ from algua.funnel.attacks import attack
 from algua.funnel.engine import desk_ready, entries_in_code
 from algua.funnel.fixes import FIRST, MENU, NAMES, SIGNALS, refine
 from algua.funnel.ledger import Attempt, Ledger, Refused
+from algua.funnel.luck import LINK_BARS, shares
 from algua.funnel.panel import synthetic
 from algua.funnel.score import IdeaFault, Rule, Score, Scorer, UnderTwoR
 from algua.markets.specs import TRADED
@@ -35,12 +36,6 @@ from algua.markets.specs import TRADED
 VERSION = "funnel-6"
 KEPT_BACK = ("research", "validation_r", "error", "entries")  # in the ledger, never in an answer
 MAX_FIXES = 0  # set by the fake-idea run: with even one, over 2% of worthless ideas can pass
-# Share of worthless ideas that pass the screen in that run's worst cell, for 0 to 3 fixes: as seen,
-# and its 95% upper bound (docs/research/2026-12-16-funnel-fake-ideas-result.md).
-LUCK = ((0.004, 0.0091), (0.019, 0.0278), (0.029, 0.0393), (0.037, 0.0484))
-# The same for link ideas, and the t they need on 2019 to 2023 alone (the links result).
-LINK_LUCK = ((0.012, 0.0194), (0.012, 0.0194), (0.012, 0.0194), (0.01, 0.0169))
-LINK_BARS = (1.85, 2.25, 2.25, 2.2)
 INVENTED = 320  # sessions of invented prices for ``check``
 
 
@@ -271,14 +266,16 @@ def report(ledger: Ledger) -> dict[str, Any]:
     """How far every idea came."""
     done = ledger.attempts()
     ideas: dict[str, dict[str, Any]] = {}
-    luck = [0.0, 0.0]
+    luck: list[float] | None = [0.0, 0.0]
     for a in done:
         idea = ideas.setdefault(a.idea, {"first_test": None, "fixes": [], "screen": None})
         if a.step == "test":
             idea["first_test"] = a.result["passed"]
             idea |= _shape(a.result, "test")
-            shares = (LINK_LUCK if a.result.get("link") else LUCK)[MAX_FIXES]
-            luck = [x + share for x, share in zip(luck, shares, strict=True)]
+            got = shares(MAX_FIXES, bool(a.result.get("link")),
+                         entries_in_code(ledger.source(a.idea)))
+            luck = None if luck is None or got is None else [
+                x + y for x, y in zip(luck, got, strict=True)]
         elif a.step == "fix" and a.result["kept"]:
             idea["fixes"].append(a.fixes[-1])
         elif a.step == "screen":
@@ -294,6 +291,6 @@ def report(ledger: Ledger) -> dict[str, Any]:
             "passed_screen": sum(bool(i["screen"]) for i in ideas.values()),
             "passed_validation_year": sum(bool(i["screen"]) and i["validation_year_profit"] is True
                                           for i in ideas.values() if "validation_year_profit" in i),
-            "passes_by_luck_if_all_worthless": {"seen": round(luck[0], 2),
-                                                "at_most": round(luck[1], 2)},
+            "passes_by_luck_if_all_worthless": None if luck is None else  # not measured
+            {"seen": round(luck[0], 2), "at_most": round(luck[1], 2)},
             "settings_scored": sum(a.step != "screen" for a in done), "by_idea": ideas}
