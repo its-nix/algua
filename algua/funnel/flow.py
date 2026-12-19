@@ -17,6 +17,7 @@ from typing import Any
 
 from algua.funnel import exam, steps
 from algua.funnel.attacks import attack
+from algua.funnel.engine import desk_ready, entries_in_code
 from algua.funnel.fixes import FIRST, MENU, NAMES, SIGNALS, refine
 from algua.funnel.ledger import Attempt, Ledger, Refused
 from algua.funnel.panel import synthetic
@@ -30,8 +31,9 @@ from algua.markets.specs import TRADED
 # kill-only screen checks: a coin for each trade's side, a decision a minute later, double costs,
 # and an average cost per trade of at most 0.1R (``funnel.attacks``, ``steps.screen``). funnel-5
 # (2026-12-19, owner): an idea that loses in the year after training never reaches the exam.
-VERSION = "funnel-5"
-KEPT_BACK = ("research", "validation_r", "error")  # in the ledger, never in a step's answer
+# funnel-6 (2026-12-19): market and stop entries (funnel-engine-2); a limit one plays as before.
+VERSION = "funnel-6"
+KEPT_BACK = ("research", "validation_r", "error", "entries")  # in the ledger, never in an answer
 MAX_FIXES = 0  # set by the fake-idea run: with even one, over 2% of worthless ideas can pass
 # Share of worthless ideas that pass the screen in that run's worst cell, for 0 to 3 fixes: as seen,
 # and its 95% upper bound (docs/research/2026-12-16-funnel-fake-ideas-result.md).
@@ -202,22 +204,26 @@ class Flow:
         except IdeaFault as exc:
             result = {"passed": False, "t": None, "checks": {"runs": False}}
             kept_back["error"] = str(exc)[:300]
+            kept_back["entries"] = sorted(entries_in_code(idea.source) | {"unknown"})
         else:
-            kept_back["research"], kept_back["validation_r"] = self._research(idea, kept)
+            kept_back["research"], kept_back["validation_r"], entries = self._research(idea, kept)
+            kept_back["entries"] = sorted(entries | {t.entry for _, t, _ in got.fills}
+                                          | entries_in_code(idea.source))
         self._add(idea, "screen", kept, result | kept_back, near)
         return result
 
     def _research(self, idea: Idea, fixes: Sequence[str]
-                  ) -> tuple[list[float] | None, float | None]:
-        """The exam's evidence, and the net R of the year after training. That year never decides
-        the screen; since funnel-5 an idea that does not make money in it never reaches the exam."""
+                  ) -> tuple[list[float] | None, float | None, set[str]]:
+        """The exam's evidence, net R of the year after training (which never decides the screen;
+        since funnel-5 an idea losing in it never reaches the exam) and the entries used."""
         try:
             got = self._score(idea, fixes, window=steps.RESEARCH)
         except IdeaFault:
-            return None, None
+            return None, None, set()
         daily = got.total()
         later = float(daily[steps.inside(got, steps.VALIDATION)].sum())
-        return [len(daily), float(daily.sum()), float((daily**2).sum())], later
+        return ([len(daily), float(daily.sum()), float((daily**2).sum())], later,
+                {t.entry for _, t, _ in got.fills})
 
     def submit(self, name: str, inbox: Path) -> dict[str, Any]:
         """Step 7: the refined idea to the judge's mailbox, with its evidence from the ledger."""
@@ -233,7 +239,7 @@ class Flow:
                           "reaches the exam")
         return exam.submit(inbox, name, idea.refined_source(last.fixes), {
             "params": idea.params, "markets": list(idea.markets),
-            "research": last.result["research"]})
+            "research": last.result["research"]}, desk_ready=desk_ready(last.result))
 
 
 def check(name: str, source: str) -> dict[str, Any]:
@@ -279,6 +285,7 @@ def report(ledger: Ledger) -> dict[str, Any]:
             t = a.result["t"]
             idea |= {"screen": a.result["passed"], "t": None if t is None else round(t, 2),
                      "failed": [k for k, ok in a.result["checks"].items() if not ok],
+                     "desk_ready": desk_ready(a.result),
                      "validation_year_profit": None if a.result.get("validation_r") is None
                      else a.result["validation_r"] > 0,
                      **_shape(a.result, "screen")}

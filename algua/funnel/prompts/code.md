@@ -38,7 +38,7 @@ that keeps the cause, and say so in one comment that starts with `# DIFFERS:`.
   Prices of two sessions compare only when the contract id is the same.
 - `day.prior(m, back)`: that market's minute bars `back` sessions ago (1 to 60), or None.
 
-**`Trade(index, side, stop, target, market, exit_index=None, trail=None, breakeven=None)`**
+**`Trade(index, side, stop, target, market, exit_index=None, trail=None, breakeven=None, entry="limit", offset=None)`**
 - `index`: the minute that decides. **Use bars only up to and including it.** Later minutes are faked in a
   check, and a trade that changes is refused. The order fills from the next minute on.
 - That minute needs volume above 0, or the trade is dropped. The last allowed index is 1303 (14:43).
@@ -46,6 +46,10 @@ that keeps the cause, and say so in one comment that starts with `# DIFFERS:`.
 - **`target` is at least `2 * stop`** (the 2R rule); one trade under it stops the idea. Rounding can break
   it, so compute the stop first and take `max(round(...), 2 * stop)` for the target.
 - `exit_index`: leave at that minute's open; at least `index + 2`.
+- `entry`: `"limit"` (a limit at the decision close: a pullback entry), `"market"` (the next minute's open) or
+  `"stop"` (a breakout entry, `offset` whole ticks beyond the decision close in the trade's direction, for
+  example `max(round(adr * p["beyond"] / 100), 1)`). Use the one the card's idea needs; `offset` only with
+  `"stop"`.
 - `market` is required. One position per market at a time; a later trade waits for the first to end.
 
 A small example of the form:

@@ -230,11 +230,16 @@ def fakes(
     ideas: int = typer.Option(1000, help="Worthless ideas in each of the six cells."),
     power: int = typer.Option(200, help="Ideas with a real edge in each power cell."),
     jobs: int = typer.Option(4, help="Processes."),
+    entry: str = typer.Option("limit", help="The fake ideas' entry: limit, market or stop."),
+    rounds: int = typer.Option(3, help="Refinement rounds, each screened (0 to 3)."),
 ) -> None:
-    """How often worthless ideas pass the funnel (preregistered 2026-12-16)."""
+    """How often worthless ideas pass the funnel (preregistered 2026-12-16; entries 2026-12-18)."""
     from algua.funnel import fakes as f
 
-    emit(ok({"cells": f.table(f.run_all(_panel(), out, f.cells(ideas, power), jobs))}))
+    if entry not in f.ENTRIES or not 0 <= rounds <= f.ROUNDS:
+        raise ValueError(f"entry is one of {list(f.ENTRIES)}; rounds 0 to {f.ROUNDS}")
+    rows = f.run_all(_panel(), out, f.cells(ideas, power, entry), jobs, work=f.worker(rounds))
+    emit(ok({"cells": f.table(rows)}))
 
 
 @funnel_app.command("links")
