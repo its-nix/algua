@@ -2,8 +2,9 @@
 
 Rules: [preregistration](2026-12-18-exam-sealed-only-preregistration.md), committed before the run, with three
 amendments made before any result was read. Command: `algua funnel exam-bar --ideas 1000 --power 100
---screened-in fakes/run1.jsonl`, run on the VPS (systemd-run, Nice=19), research panel 2010-06 to 2024-11. No
-sealed data, exam record or verdict was read.
+--screened-in fakes/run1.jsonl` at commit `ed9c0056` (today the sizes are fixed in the code and the options are
+gone), run on the VPS (systemd-run, Nice=19), research panel 2010-06 to 2024-11. No sealed data, exam record or
+verdict was read.
 
 **Outcome: the exam's bar is a sealed t of 2.00 (`sealed-t2.00`).** It is the lowest candidate that keeps luck
 after the screen under 5%: 2.3% (upper bound 2.5%). It keeps 78% of the screened ideas with +0.2 R a trade at
@@ -65,6 +66,17 @@ judge`.
 
 The command fails for the `algua` user (`Permission denied`: the judge's folder `/var/lib/algua-judge` is 0700, so
 its `summary.json` cannot be opened by name). The counts above were read as root. That is a separate fix.
+
+## Main changed during the run
+While the run went on, main gained the 2R rule (#920: the fakes' 25/25 stop and target became 20/40), four kill-only
+screen checks (#921: coin-flip side, late entry, double cost, cost per trade), a validation-year check before the
+exam (#922) and market and stop entries (#925). The run used the code before them, and `exam_bar.py` now calls the
+new screen. What this means:
+- **The bar stands.** A coin's sealed t is close to normal whichever ideas reach the exam, so luck at 2.00 stays
+  near 2.3%. The new checks only remove ideas before the exam.
+- The pooled rule's 24% would change: fewer and different lucky ideas would reach the exam. It is no longer used.
+- Power was measured on the older fake ideas. With 2R sizes a trade's spread is wider, which lowers power at a given
+  edge a little. Rerunning the +0.2 R cells on today's code is a cheap check (about 300 ideas), not done here.
 
 ## Limits
 - Only 14 worthless ideas reached the exam, so the pooled rule's luck is uncertain (24% to 32% at the upper bound).
