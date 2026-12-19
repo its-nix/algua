@@ -44,7 +44,9 @@ that keeps the cause, and say so in one comment that starts with `# DIFFERS:`.
 - That minute needs volume above 0, or the trade is dropped. The last allowed index is 1303 (14:43).
 - `side`: 1 or -1. Sizes are whole ticks of at least 1: `max(round(day.adr[m] * p["stop"] / 100), 1)`.
 - **`target` is at least `2 * stop`** (the 2R rule); one trade under it stops the idea. Rounding can break
-  it, so compute the stop first and take `max(round(...), 2 * stop)` for the target.
+  it, so compute the stop first and take `max(round(...), 2 * stop)` for the target. An idea that exits with
+  `trail` instead of a real target still sets a target, a far one; the screen then needs its average win to be
+  at least twice its average loss.
 - `exit_index`: leave at that minute's open; at least `index + 2`.
 - `entry`: `"limit"` (a limit at the decision close: a pullback entry), `"market"` (the next minute's open) or
   `"stop"` (a breakout entry, `offset` whole ticks beyond the decision close in the trade's direction, for

@@ -30,9 +30,9 @@ per entry type at Nice 19. Later commits on the branch rename a variable and add
 fills, 40 finished ideas (20 per entry type, 12 of them among those that passed the screen) were scored again on
 `6fa96e0b`: all 40 rows came back identical. Counted 2026-12-19 02:17 UTC.
 
-**Answer: in every cell that finished, a worthless idea with a market or stop entry passes the screen as rarely as one
+**Answer: in every cell, a worthless idea with a market or stop entry passes the screen as rarely as one
 with a limit. Every 95% upper bound is under the 2% limit, the highest 1.44%. The bar stays at 2.70.** The sixth cell
-(a signal every day, a group of markets) has not finished: see Limits.
+(a signal every day, a group of markets) was stopped a third of the way through, also under the limit: see Limits.
 
 Share passing the screen at zero fixes, with the one-sided 95% upper bound in brackets. The limit column is the
 [preregistered run](2026-12-16-funnel-fake-ideas-result.md).
@@ -44,7 +44,7 @@ Share passing the screen at zero fixes, with the one-sided 95% upper bound in br
 | 30% | one | 0.1% (0.5%) | 0.5% (1.05%) | 0.8% (1.44%) | 88% | 90% |
 | 30% | group | 0.4% (0.9%) | 0.2% (0.63%) | 0.2% (0.63%) | 99% | 99% |
 | every day | one | 0.1% (0.5%) | 0.4% (0.91%) | 0.2% (0.63%) | 96% | 98% |
-| every day | group | 0.2% (0.6%) | not finished (0 of 3) | not finished (0 of 43) | | |
+| every day | group | 0.2% (0.6%) | 0.3% (1.43%), 329 ideas | 0.0% (0.90%), 330 ideas | | |
 
 1,000 ideas a cell unless stated.
 
@@ -59,11 +59,12 @@ Share passing the screen at zero fixes, with the one-sided 95% upper bound in br
 
 ## Limits
 
-- **The sixth cell is unfinished.** A fake idea that signals every day in a group of up to eight markets takes three to six
-  minutes on the server's two shared cores, so 1,000 of them take two to four days for each entry type. The two runs are
-  still going (`algua-entry-fakes-market` and `algua-entry-fakes-stop`, output in
-  `/home/algua/scratch/entry-fakes-3cf62210/` on the research server) and resume where they stop. This cell passed 0.2%
-  with a limit entry. Until it finishes, the claim covers five of the six cells.
+- **The sixth cell was stopped early.** A fake idea that signals every day in a group of up to eight markets takes
+  three to six minutes on the server's two shared cores, so 1,000 of them would take two to four days for each entry
+  type, and the two runs were slowing the rest of the server. The owner chose on 2026-12-19 to stop them and accept
+  the result as it stood: 1 of 329 market ideas and 0 of 330 stop ideas passed the screen. Both upper bounds are
+  under 2%, but they rest on a third of the planned ideas. The files stay in `/home/algua/scratch/entry-fakes-3cf62210/`
+  on the research server, and a rerun resumes where the runs stopped.
 - **The screen has changed since the run.** It ran on the funnel-1 screen. Main has since added the 2R rule
   (funnel-3), four kill-only checks (funnel-4) and the validation-year check before the exam (funnel-5). The new
   checks can only stop more ideas. The 2R rule also changes the fake ideas themselves: a target is now at least twice

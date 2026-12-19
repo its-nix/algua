@@ -103,7 +103,9 @@ win rate, payoff, worst day, drawdown and longest losing streak (`funnel/shape.p
 (2026-12-19) the owner's 2R rule is enforced: a card's target is at least twice its stop
 (`funnel/card.py`), one trade with a target under twice its stop stops the idea (`score.py`,
 `UnderTwoR`; fixes and nearby settings never go under it), and the screen fails an idea whose
-average win is under twice its average loss after costs (`payoff_at_least_2r`). Since funnel-4
+average win is under twice its average loss after costs (`payoff_at_least_2r`). An idea that exits
+with a trailing stop sets a far target, and that measured payoff is what makes it 2R (owner,
+2026-12-19). Since funnel-4
 (2026-12-19) the screen also attacks an idea that reaches the bar with four checks that can only
 fail it (`funnel/attacks.py`, `steps.screen`): its own trades with a fair coin for each side, 1,000
 draws from a fixed seed, must not reach its training net R at their 95th percentile
