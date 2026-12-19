@@ -11,7 +11,7 @@ the screen, as recorded. Pages and their JSON stay in the VPS data folder.
 - 40 of 41 ideas traded; median 285 filled trades each over the training years.
 - **R per trade:** median -0.09 net. 8 of 40 were above 0.
 - **Payoff** (average win over average loss): median 1.18. None reached 2. Median win rate 41%.
-- **Cost per trade:** median 0.057R; 8 of 40 above the screen's 0.1R limit.
+- **Cost per trade:** median 0.058R; 8 of 40 above the screen's 0.1R limit.
 - The screen's recorded failures (one idea can fail several): profit before costs 34, beats random
   timing 23, trades enough 21, t at the bar 4.
 
@@ -37,11 +37,11 @@ the next 23). None has a payoff of 2.
 1. **The side is the problem, not only costs.** In 26 ideas a coin choosing long or short did as
    well, so most stated causes did not pick the direction. The coin-flip check (funnel-4) now stops
    these at the screen.
-2. **Time exits break 2R.** In 23 ideas the time exit closed trades before the target, which is
-   why payoffs sit near 1.2 even where targets were set wider. Since funnel-3 the screen needs a
-   measured payoff of at least 2, so cards need targets that are reached within the session, or no
-   early time exit.
-3. **Stops sized at a small share of the day's range cost too much** in 8 ideas.
+2. **Time exits break 2R.** In 23 ideas more trades ended by time than at the target, with a
+   payoff under 2 (median payoff over all ideas 1.18). Since funnel-3 the screen needs a measured
+   payoff of at least 2 (`payoff_at_least_2r` in `algua/funnel/steps.py`), so cards need targets
+   that can be reached within the session, or no early time exit.
+3. **Stops that look too tight for the market's costs**, per the flag, in 8 ideas.
 4. Gold leads, but on few trades and under 2R. A gold idea is worth a new card only with a 2R
    target and enough trades a year (the screen needs 40 over the training years at least).
 
