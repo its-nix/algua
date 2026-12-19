@@ -141,6 +141,20 @@ def test_a_forward_session_opens_after_the_freeze():
     assert forward.first(_frozen(day, 16)) == day + timedelta(days=1)
 
 
+def test_a_backdated_freeze_never_opens_the_sealed_years(tmp_path, ahead, monkeypatch):
+    doc = {"forward": {"frozen": _frozen(exam.SEALED)}}  # research claims a freeze in the exam
+    assert forward.window(doc, exam.END)[0] == exam.END
+    traded = _traded(ahead, exam.END)
+    _submit(tmp_path, _frozen(exam.SEALED))
+    monkeypatch.setattr(forward, "OWNED", traded[MIN_DAYS - 1] + timedelta(days=1))
+    (row,) = (_judge(tmp_path), *_rows(tmp_path))[1:]
+    assert row["days"] == MIN_DAYS  # counted from the sealed end on, never inside the years
+
+
+def test_no_forward_session_is_owned_yet():
+    assert forward.OWNED == exam.END  # every market but NQ ends there until the first top-up
+
+
 def test_thirty_traded_forward_sessions_judge_and_twenty_nine_wait(tmp_path, ahead, monkeypatch):
     freeze = ahead.days[430]
     traded = _traded(ahead, freeze + timedelta(days=1))

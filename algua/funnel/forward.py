@@ -20,7 +20,9 @@ from zoneinfo import ZoneInfo
 from algua.markets.specs import CT
 from algua.scoring.exam import FORWARD_LUCK, forward_rule
 
-OWNED = date(2026, 12, 19)  # owned exam data runs through 2026-12-18; a top-up moves this on
+# Every market the judge holds runs through 2026-11-25 (NQ alone runs to 2026-12-18), so no forward
+# session is owned yet; the first monthly top-up (spec, step 5) moves this on with the data.
+OWNED = date(2026, 11, 26)
 HOLD = timedelta(days=365)  # from the first forward session: retired after this with too few
 RULE = forward_rule(1.65)  # the owner's bar (2026-12-19), inherited on purpose
 OPEN = time(17)  # a session opens at 17:00 Chicago time on the evening before its date
@@ -44,20 +46,22 @@ def first(frozen: str) -> date:
     return at.date() + timedelta(days=1 if at.time() < OPEN else 2)
 
 
-def window(doc: dict[str, Any]) -> tuple[date, date]:
-    """The sessions ``[first, end)`` the judge may score now; empty before any are owned."""
-    start = first(doc["forward"]["frozen"])
+def window(doc: dict[str, Any], sealed_end: date) -> tuple[date, date]:
+    """The sessions ``[first, end)`` the judge may score now; empty before any are owned. The
+    freeze time comes from the research side, so a forward window never starts inside the sealed
+    years (before ``sealed_end``), whatever time a submission claims."""
+    start = max(first(doc["forward"]["frozen"]), sealed_end)
     return start, min(OWNED, start + HOLD)
 
 
-def due(doc: dict[str, Any]) -> bool:
-    start, end = window(doc)
+def due(doc: dict[str, Any], sealed_end: date) -> bool:
+    start, end = window(doc, sealed_end)
     return start < end
 
 
-def short(doc: dict[str, Any], days: int, sessions: int) -> dict[str, Any]:
+def short(doc: dict[str, Any], sealed_end: date, days: int, sessions: int) -> dict[str, Any]:
     """Too few traded sessions: retired once its year is owned, else waiting (nothing recorded)."""
-    start, _ = window(doc)
+    start, _ = window(doc, sealed_end)
     if OWNED < start + HOLD:
         return {}
     return {"verdict": "inconclusive", "rule": RULE, "days": days, "sessions": sessions,

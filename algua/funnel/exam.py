@@ -154,7 +154,7 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
         for doc in todo:
             if time.monotonic() - begun > BUDGET:
                 break  # the next run goes on from here
-            if "forward" in doc and not forward.due(doc):
+            if "forward" in doc and not forward.due(doc, END):
                 continue  # waiting: no session after its freeze is owned yet
             if tries.count(doc["sha"]) >= MAX_KILLS:
                 got = {"verdict": "error", "error": f"ended the judge {MAX_KILLS} times"}
@@ -210,7 +210,7 @@ def _check_coverage(panel: Panel, through: date | None = None) -> None:
 def _one(scorer: Scorer, doc: dict[str, Any]) -> dict[str, Any]:
     """Its verdict; for a tagged idea with too few forward sessions, nothing yet (waiting)."""
     e, ahead = doc["exam"], "forward" in doc
-    first, end = forward.window(doc) if ahead else (SEALED, END)
+    first, end = forward.window(doc, END) if ahead else (SEALED, END)
     try:
         with _limit(LIMIT):
             rule = _rule(doc["source"])
@@ -219,7 +219,7 @@ def _one(scorer: Scorer, doc: dict[str, Any]) -> dict[str, Any]:
         return {"verdict": "error", "error": f"{type(exc).__name__}: {exc}"[:300]}
     daily, days = got.total(), int((got.trades.sum(axis=0) > 0).sum())
     if ahead and days < MIN_DAYS:
-        return forward.short(doc, days, len(daily))
+        return forward.short(doc, END, days, len(daily))
     return verdict(e["research"], daily, days, forward.RULE if ahead else RULE)
 
 
