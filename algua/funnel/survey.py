@@ -2,7 +2,7 @@
 
 Every 4 days the operator Mac fetches videos and X posts into the funnel's reading folder
 (``scripts/fetch_mac_sources.sh``); arXiv papers arrive there too. This module lists the items
-fetched in a window and writes a dated note for ``algua-kb/sources/`` (spec
+fetched in a window and writes a dated note for the venture's learning log (spec
 ``docs/superpowers/specs/2026-12-19-survey-and-ideation-design.md``).
 
 The items are untrusted outside text. A model with every tool off (``funnel.ask``) gives each one
