@@ -19,10 +19,9 @@ use up its exam as an ``error``. A fault of the judge or its data records nothin
 still there afterwards. If the whole process is killed, for memory say, the submission it was on
 goes to the back of the queue (``started.txt``); after ``MAX_KILLS`` such ends it is an ``error``.
 
-The idea's code runs as the judge, and its research evidence goes in the record (the pooled rule of
-past verdicts needs it), so the judge touches only what has been reviewed: the ``ticket`` of the
-whole submission must be in ``approved.txt``, in the judge's private folder, which research cannot
-write.
+The idea's code runs as the judge and its research evidence is kept with the verdict, so the judge
+touches only what has been reviewed: the ``ticket`` of the whole submission must be in
+``approved.txt``, in the judge's private folder, which research cannot write.
 """
 
 import hashlib
@@ -42,10 +41,11 @@ from typing import Any
 
 import numpy as np
 
+from algua.funnel.engine import VERSION as ENGINE
 from algua.funnel.panel import Panel
 from algua.funnel.score import IdeaFault, Rule, Scorer
 from algua.markets.specs import SEALED, TRADED
-from algua.scoring.exam import POOLED, RULES, sealed_rule
+from algua.scoring.exam import POOLED, RULES, sealed_rule, tally
 
 END = date(2026, 11, 26)  # first date after the owned sealed data
 FIRST = date(2023, 9, 1)  # the judge's panel starts here: over 250 sessions of history
@@ -55,13 +55,15 @@ MAX_KILLS = 3
 MIN_DAYS = 30
 LIMIT = 600  # seconds for one idea; an ordinary one takes a few
 BUDGET = 2700  # start no idea later than this in one run: the service is stopped after 3600
-JUDGE_VERSION = "funnel-1"
-# Sealed sessions alone at t 2.00: docs/research/2026-12-18-exam-sealed-only-result.md (rule 5).
-RULE = sealed_rule(2.0)
+JUDGE_VERSION = "funnel-2"  # rules also see ``Day.events`` and ``Day.month_end``
+TAKES = ("funnel-1", JUDGE_VERSION)  # a funnel-1 rule scores the same here
+RULE = sealed_rule(2.0)  # docs/research/2026-12-18-exam-sealed-only-result.md
 
 
-def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any]) -> dict[str, Any]:
-    """Queue one idea. ``evidence`` holds ``params``, ``markets`` and ``research``."""
+def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any],
+           desk_ready: bool) -> dict[str, Any]:
+    """Queue one idea. ``evidence`` holds ``params``, ``markets`` and ``research``. ``desk_ready``:
+    whether the paper desk can place its entries; recorded beside the ticket, never in it."""
     _check_evidence(evidence)
     if not isinstance(idea, str) or not idea:
         raise ValueError("an idea needs a name")
@@ -70,10 +72,12 @@ def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any]) -> dic
     for path in inbox.glob("*.json"):
         if {sha, idea} & _names(path):
             return {"submitted": False, "reason": "already submitted", "sha": sha, "id": idea}
-    doc = {"judge": JUDGE_VERSION, "id": idea, "sha": sha, "source": source, "exam": evidence,
+    doc = {"judge": JUDGE_VERSION, "engine": ENGINE, "desk_ready": desk_ready, "id": idea,
+           "sha": sha, "source": source, "exam": evidence,
            "submitted_at": datetime.now(UTC).isoformat(timespec="seconds")}
     _write(inbox / f"{ticket(doc)}.json", json.dumps(doc), 0o644)
-    return {"submitted": True, "sha": sha, "id": idea, "ticket": ticket(doc)}
+    return {"submitted": True, "sha": sha, "id": idea, "ticket": ticket(doc),
+            "desk_ready": desk_ready}
 
 
 def ticket(doc: dict[str, Any]) -> str:
@@ -123,10 +127,9 @@ def load_rule(source: str):
     return module
 
 
-def verdict(research: list[float], sealed: np.ndarray, days: int, rule: str | None = None
+def verdict(research: list[float], sealed: np.ndarray, days: int, rule: str = RULE
             ) -> dict[str, Any]:
     """``days``: separate sealed days with a filled trade. ``rule``: a past verdict's own rule."""
-    rule = RULE if rule is None else rule
     if days < MIN_DAYS:
         return {"verdict": "inconclusive", "rule": rule, "days": days, "sessions": len(sealed)}
     n, total, squares = research
@@ -182,7 +185,7 @@ def judge(panel_path: Path, inbox: Path, state: Path) -> dict[str, Any]:
                 _write(started, "\n".join(tries), 0o600)  # it did not end the judge
                 if not got:
                     continue
-            row = {"id": doc["id"], "sha": doc["sha"], "judge": JUDGE_VERSION,
+            row = {"id": doc["id"], "sha": doc["sha"], "judge": JUDGE_VERSION, "engine": ENGINE,
                    "judged_at": datetime.now(UTC).isoformat(timespec="seconds"), "rule": RULE,
                    **got}
             _append(record, json.dumps(row) + "\n")
@@ -208,14 +211,14 @@ def _check_coverage(panel: Panel) -> None:
 
 def _mailbox(inbox: Path) -> tuple[list[dict[str, Any]], int]:
     """This judge's submissions, and how many files could not be read. A bad file is left where it
-    is and spends no exam; submissions to the earlier judge are not this one's."""
+    is and spends no exam; submissions to a judge before funnel-1 are not this one's."""
     docs, unreadable = [], 0
     for path in sorted(inbox.glob("*.json")):
         try:
             if not path.is_file():  # a pipe would keep the judge waiting
                 raise ValueError("not a file")
             doc = json.loads(path.read_text())
-            if doc.get("judge") != JUDGE_VERSION:
+            if doc.get("judge") not in TAKES:
                 continue
             texts = [doc.get(k) for k in ("id", "sha", "source", "submitted_at")]
             if not all(isinstance(x, str) for x in texts):
@@ -268,12 +271,9 @@ def _publish(record: Path, state: Path, queue: dict[str, int]) -> dict[str, Any]
     rows = [json.loads(x) for x in record.read_text().splitlines() if x.strip()]
     counts = {k: sum(r["verdict"] == k for r in rows)
               for k in ("pass", "fail", "inconclusive", "error")}
-    by_rule: dict[str, dict[str, int]] = {}
-    for r in rows:  # this judge named no rule before versioning: it was the pooled one
-        name = r.get("rule") or (POOLED if r.get("judge") == "funnel-1" else "earlier judge")
-        by_rule.setdefault(name, dict.fromkeys(counts, 0))[r["verdict"]] += 1
+    named = tally(rows, lambda r: POOLED if r.get("judge") in TAKES else "earlier judge")
     summary = {"judge": JUDGE_VERSION, "rule": RULE, "judged": len(rows), **counts,
-               "by_rule": by_rule, **queue}
+               "by_rule": named, **queue}
     _write(state / "summary.json", json.dumps(summary), 0o644)
     owner = [{"id": r["id"], "sha": r["sha"][:12], "verdict": r["verdict"]} for r in rows]
     _write(state / "owner.json", json.dumps(owner, indent=1), 0o600)

@@ -1,0 +1,499 @@
+---
+type: source
+validity: provisional
+owner: venture-lead
+created: "2026-12-17"
+updated: "2026-12-18"
+sources:
+  - "README.md"
+---
+**PROVISIONAL.** Generated from the agents' findings files; outside claims, not Algua results. Many cover years Algua keeps sealed (futures from 2024-11-26): idea-writing agents must not read this page.
+
+# Does not work: 121 findings
+
+Outside claims, sorted by strength of evidence (live money first) and then confidence. Each one names its source. The per-source logs stay in the private research store; only the logs in the `logs` folder beside this file are published (README.md names them).
+
+- **Day trading index futures loses money for almost everyone, even for people who persist, and the losses exist before any costs.** (live-money, confidence high; Brazilian equity index futures; same day)
+  - Evidence: Brazil, regulator data on ALL individuals who began day trading equity index futures in 2013-2015 and lasted 300+ days: 97% lost money, 0.4% earned more than a bank teller (US$54 a day), best person US$310 a day with a standard deviation of US$2,560, no evidence of learning. Follow-up, Mar 2020 to Dec 2023: individuals lost R$9.9 billion before any costs.
+  - For Algua: Agrees with our 41 intraday ideas (about 0 before costs, -0.086R after). Stop spending most of the trial budget on same-day price-only ideas. Limit: this is mostly discretionary retail trading, not systematic.
+  - Source: https://ideas.repec.org/p/fgv/eesptd/525.html ; https://periodicos.fgv.br/rbfin/article/download/94291/87989/218914
+- **People overriding their own system is a repeated cause of live losses, even after full testing and paper trading.** (live-money, confidence medium; Not named; Nightly and intraday)
+  - Evidence: Hacker News 2018. One trader lost about $100k in roughly two years running one algorithm on three markets nightly; he cut trades short because he did not trust it, despite backtests and paper trading. Another lost about $10k day trading and blamed emotion interrupting trades. Anonymous accounts.
+  - For Algua: Supports our rule of one code path from test to trade. Log any manual stop or early exit as a separate event so its cost can be measured.
+  - Source: (link removed: forum post by a private person) ; (link removed: forum post by a private person)
+- **The best of a large parameter search on the same data collapses out of sample.** (out-of-sample, confidence high; 5 major forex pairs; days to years)
+  - Evidence: Searching 324 settings on 2016-2021 gave a winner making 31.5% a year in sample and 1.3% a year from 2022. The winner of the full 1,571-setting sweep made -1.1% a year in 2026. Of 1,571 settings the typical one lost 56% and only 105 made money, yet the best one made +689%, or +965% at 1.48% risk (7:52-9:32).
+  - For Algua: Agrees with our rules 3 and 4 (sealed exam, count every attempt). A good worked example of the luck we can expect from picking the best of many settings.
+  - Source: Algovibes, https://www.youtube.com/watch?v=haHLNEa-r_Y at 9:05
+- **Most simple intraday Nasdaq rules fail, on new years or on costs.** (out-of-sample, confidence high; Nasdaq futures (NQ); same day, entries 10:00 to 15:00)
+  - Evidence: Of 313 rules, 282 failed discovery, 28 failed validation and 3 survived. The best discovery Sharpe (1.61, follow the day's extreme at 15:00) became -0.57 in validation. Another rule made $44,055 before costs and -$855 after, in discovery.
+  - For Algua: Agrees with our 41 failed intraday ideas, and covers the Nasdaq, which our batch did not.
+  - Source: https://www.youtube.com/watch?v=Kztnv63U6AE, frame at 4:40
+- **Bitcoin intraday momentum (trade the last half hour in the direction of the day) worked in its sample, never covered its fee and died after publication.** (out-of-sample, confidence high; Bitcoin; 30 minutes)
+  - Evidence: 2016-2020: paper 9.6%/yr, rebuild 8.9%. From 2021: 1%/yr before fees, statistically zero. Gain about 0.1% per trade against a 0.25% fee. With that fee, $1,000 ends at $14 unlevered, $0.19 at 2x and zero at 5x or 10x.
+  - For Algua: Agrees with our 2026-12-14 check: real before costs, negative after, in 8 futures markets. Do not test it again. Leverage never fixes a cost problem, because the fee scales with it.
+  - Source: 7Gaksh4yHOQ 1:41-5:54
+- **Candle Range Theory (sweep of the prior candle's high or low, then reversal) has no edge on Nasdaq futures in any of 167,362 variants.** (out-of-sample, confidence high; Nasdaq futures; intraday to multi-day (holding times not stated))
+  - Evidence: Textbook 4-hour version: 2,636 trades, 49% wins, +$8 a trade after $14 costs, t 0.3, better than only 66% of 500 coin runs. Grid: 1.3% looked like winners in 2020-23 against 1.1% for coins; 45% stayed profitable from 2024 against 53% for coins; profitable in both periods: 16 against 15.
+  - For Algua: Agrees with our rejected MES idea local_stop_sweep_reclaim (t -1.51, 107 trades). Drop sweep and liquidity-grab ideas on stock indexes, with or without indicator filters.
+  - Source: MZLT8K6FrV4 3:13-4:36, 5:54-6:20
+- **The VWAP edge also vanished after publication, even before costs.** (out-of-sample, confidence high; QQQ and Nasdaq 100 future; intraday)
+  - Evidence: t before costs 4.4 in the paper's years, 0.7 in the more than three years after. After the paper: QQQ +15% with no costs, -36% with the spread, buy and hold +77%. One Nasdaq future: +$206,664 from 2020 to the paper, -$94,990 after it, after costs.
+  - For Algua: For every idea taken from a paper, report the years after publication as a separate line and give them the most weight.
+  - Source: hA07k__fdfU 484-533, 644-655
+- **A preregistered Nasdaq opening-range breakout, with all 51 variants counted, looked good in 2020 to 2026 and failed its one-time test on 2015 to 2019.** (out-of-sample, confidence high; Nasdaq-100 futures (MNQ, NQ); Intraday, out at 15:55)
+  - Evidence: 2020 to Nov 2026 MNQ: 649 trades, +0.210R mean, 16.8% a year, Sharpe 0.63, largest loss -16.6%. 2015 to 2019: 426 trades, -0.005R, Sharpe -0.18 at trigger price; -0.33 and -31.7% largest loss with simulated NQ orders. Deflated Sharpe 0.83 against a required 0.95. Ten best trades are 66% of profit. 'Real orders' means QuantConnect-simulated orders, not live money.
+  - For Algua: Agrees with our NQ result (gross t 2.64, net t -0.17, weak before 2017). Close the stand-alone intraday Nasdaq breakout; do not spend more trials on variants of it.
+  - Source: (link removed: forum post by a private person) ; (link removed: private person)
+- **The overnight drift in S&P futures, a popular forum trade, has disappeared since 2021.** (out-of-sample, confidence high; S&P 500 futures; Overnight, one hour)
+  - Evidence: New York Fed authors, July 2026: the 2:00 to 3:00 a.m. ET window earned roughly 3.7% a year before and has averaged close to zero since 2021. The 2020 Elite Trader thread promoting the buy-the-close trade posted no trading results and no costs.
+  - For Algua: Do not spend a trial on it. For any published effect, check the years after publication first.
+  - Source: https://libertystreeteconomics.newyorkfed.org/tag/overnight-drift ; (link removed: forum post by a private person)
+- **Five-minute opening-range breakout on Nasdaq fails for other careful testers too; the edge is about the size of the cost.** (out-of-sample, confidence high; NQ / MNQ; Intraday)
+  - Evidence: QuantConnect author: 2020-Nov 2026 Sharpe 0.63, but the preregistered 2015-2019 test gave Sharpe -0.33 and -0.005R a trade; ten best trades were 66% of profit; slippage 0.16R with minute fills against 0.04R with second fills. EdgeLab: plain ORB 2010-2026 -27.0%, drawdown 56.9%; a long-only opening-move version made +1.61bp a trade after 2018 and lost at double cost.
+  - For Algua: Agrees with our NQ result (2.6bp gross against 2.63bp cost). Do not reopen plain ORB. Check whether minute-bar fills overstate stop slippage in our simulator.
+  - Source: (link removed: forum post by a private person) ; https://edgelabtrading.com/blog/opening-range-breakout-nasdaq/
+- **The overnight drift in S&P futures has vanished.** (out-of-sample, confidence high; S&P 500 E-mini; Overnight)
+  - Evidence: New York Fed: the 2-3am ET window earned about 3.7% a year in 1998-2020 and about zero from Jan 2021 to Dec 2025. Two ETFs that held index futures overnight closed 14 months after their June 2022 launch.
+  - For Algua: Reject ideas that rest on this effect. Show results since 2021 separately for any published anomaly.
+  - Source: https://libertystreeteconomics.newyorkfed.org/2026/07/the-disappearing-overnight-drift/
+- **Opening-range breakout on liquid futures has no edge left after realistic costs, in any of 225 pre-registered versions.** (out-of-sample, confidence high; 9 US futures; same session)
+  - Evidence: Fetna: 9 futures (NQ, ES, RTY, YM, GC, SI, HG, CL, NG), 1-minute bars 2010-2026, 2 session anchors, 4 range lengths, 3 exit rules plus a comparator. Confirmation window +$1.57M before costs, -$6.49M at $25 a round trip. 0 of 225 passed. Median gross edge -0.01 ticks a trade. The best cell did no better than ranges anchored at random hours. Author's page opened; the SSRN paper refused (403). He sells mentoring and strategy validation.
+  - For Algua: Agrees with our S&P fail and our Nasdaq result (real before costs, gone after). Stop testing plain breakout variants. Add his random-anchor control to our checks: the same rule started at random hours must do clearly worse.
+  - Source: https://mulhamfetna.com/projects/trading-strategy-finder/orb-null-study/ (2026-09-07); on X https://x.com/QuantifiedStrat/status/2109910143659856093 (2026-10-13)
+- **The famous SPY noise-band result (Sharpe 1.33) fell to a Sharpe of 0.39 or lower after publication.** (out-of-sample, confidence high; SPY and S&P 500 futures; Intraday)
+  - Evidence: Paper: 19.6%/yr, Sharpe 1.33, 7,668 trades, 2007 to early 2024, net of $0.0045 per share. A GitHub user's replication: in-sample Sharpe 1.34, then May 2024 to March 2026 4.8%/yr, Sharpe 0.39. TestedAlpha: Sept 2025 to Aug 2026 -8.1%, Sharpe -0.46. A second GitHub user: recent Sharpe about 0 on SPY and ES; re-tuning each quarter gave 0.57 against 0.92 for fixed settings.
+  - For Algua: Agrees with our S&P failure; close it. Two lessons to keep: the trailing exit did most of the work in the paper (Sharpe 0.61 to 1.24), and re-tuning hurt.
+  - Source: (link removed: private person)
+- **The 5-minute opening-range breakout is a real directional edge of about 0.13R before costs and about zero after.** (out-of-sample, confidence high; NQ, S&P, Dow, DAX, FTSE CFDs; Intraday, open to close)
+  - Evidence: Five index CFDs, Jan 2015 to June 2026, about 2,900 sessions each. NQ gross +0.131R (t 2.9, win rate 23.2%), net +0.002R. Net: S&P -0.081R, Dow -0.081R, DAX -0.038R, FTSE -0.079R. Costs were 6% to 12% of the risk per trade. NQ 2021-26 at best +0.06R.
+  - For Algua: Same result as our 2026-12-13 test (2.6 bp gross against 2.63 bp cost). The stop is too tight for the cost. Any intraday idea needs cost well under 5% of risk before it is worth testing.
+  - Source: https://www.mql5.com/en/blogs/post/776235
+- **A preregistered Nasdaq opening-range breakout looked good from 2020 and then failed its held-out years.** (out-of-sample, confidence high; Nasdaq-100 futures (NQ, MNQ); Intraday, out by 15:55)
+  - Evidence: MNQ with simulated exchange orders 2020 to Nov 2026: 16.8%/yr, Sharpe 0.63, 649 trades. Held-out 2015-2019: -4.0%/yr, Sharpe -0.33, 426 trades, -0.005R per trade. 51 variants searched. Top 10 trades made 66% of profit. Slippage was 0.16R per trade with minute bars and 0.04R with second bars.
+  - For Algua: The fill model alone moves the result by 0.12R, more than most edges. Check how our stop fills on 5-minute bars compare with 1-second data. The Nasdaq breakout edge appears only from about 2017-2020 in several sources.
+  - Source: (link removed: forum post by a private person)
+- **The overnight drift in index futures is gone, according to its own discoverers.** (out-of-sample, confidence high; S&P, Nasdaq and Dow E-mini futures; 1 to 2 hours overnight)
+  - Evidence: 2:00 to 3:00 ET E-mini S&P return was about 3.7%/yr in 1998-2020 and close to zero in 2021-2025 (1,245 days); also flat on Nasdaq and Dow E-minis. Even in the original 2004-2020 sample Sharpe went from 1.10 before to -0.54 after bid/ask. Two ETFs built on overnight returns closed after 14 months.
+  - For Algua: Agrees with our failed MES overnight tests. Stop generating overnight-drift ideas.
+  - Source: https://libertystreeteconomics.newyorkfed.org/2026/07/the-disappearing-overnight-drift/
+- **A Nasdaq rule that follows the 9:30-10:30 move to 15:55 made money before it was frozen, then lost on the frozen later period. It lost even before costs, so the signal failed, not the costs.** (out-of-sample, confidence medium; Nasdaq futures (1 NQ); intraday, 10:30 to 15:55, no stop)
+  - Evidence: Before the freeze, 2020 to Apr 2025: 962 trades, $267,715, Sharpe 1.22, PF 1.30, win rate 56.4%. Frozen test, May 2025 to Sep 2026: 246 trades, -$38,735, Sharpe -0.56, PF 0.89, max drawdown $73,770 [t 0:25, 2:42, 5:16; frames 178s, 325s]. Our arithmetic: -$112 a trade before the $45 cost.
+  - For Algua: Agrees with our results: Nasdaq intraday momentum is real before costs (t 2.77) but negative after. This first-hour-to-close rule is new to us. The payoff is about 1 to 1, so it breaks the 2R rule.
+  - Source: Algovibes, https://www.youtube.com/watch?v=EruGJ-YIBWA
+- **Choosing the best ICT versions on past data is worthless: the top 10% did worse than average on the next period.** (out-of-sample, confidence medium; Nasdaq futures; intraday)
+  - Evidence: Best 10% on 2020-2023 had PF 1.12. On 2024-2025 they made 0.78, against 1.00 for the average version. The single best went from 1.65 to 0.25. Rank correlation 0.056 [t 11:06-11:46, F 11:55]. Exception: in 2024-2025 the rules beat the coin in 75% of versions. In 2026, 69.6% of versions made money, but so did 65.5% of coin versions [F 12:40].
+  - For Algua: Agrees with our view that picking past winners does not carry forward. The 2024-2026 stretch is inside our sealed futures years, so we must not chase it in research.
+  - Source: Algovibes, https://www.youtube.com/watch?v=PbHtktrW3rU
+- **Adding stops and trailing stops to weak signals cuts drawdown but creates no edge.** (out-of-sample, confidence medium; 31 markets, names not returned; not stated)
+  - Evidence: 8% stop plus 5% trailing stop: average out-of-sample worst drawdown 30.3% to 21.1%, average Sharpe 0.038 to -0.057. This is an average over mostly empty signals; it does not show what trailing does for a real edge. Costs and years not returned.
+  - For Algua: Our intraday ideas earned about 0 before costs, so replacing the fixed target will not save them. Change exits only on entries that already beat random entries.
+  - Source: https://www.youtube.com/watch?v=o0INvuabn7I (indexed excerpt)
+- **A broad search over 63 strategy families found nothing that could be told apart from luck.** (out-of-sample, confidence medium; 31 markets, names not returned; not stated)
+  - Evidence: 133,461 backtests, five-part walk-forward: best out-of-sample Sharpe 3.63, but 0 passed the deflated Sharpe test at 95% (highest 12.5%). Earlier search: 65 of 131,441 passed normal filters, all below the 2.32 expected from chance. The bar is so high that a normal real edge would also fail, so this is not proof that no edge exists.
+  - For Algua: Agrees with our practice of counting every attempt. Supports fewer ideas with a stated reason over bigger searches, and showing the best score expected by luck beside each result.
+  - Source: https://www.youtube.com/watch?v=o0INvuabn7I (indexed excerpts)
+- **Costs and a luck correction removed nearly all of 3.2 million intraday stock backtests.** (out-of-sample, confidence medium; US stocks (920, from his separate video vBwzMD8i8P4); intraday)
+  - Evidence: 3.2 million tested, 852,000 left after costs, 2 at the end. Both survivors were the same 3% dip buy on 5-minute bars in one stock, with about two and a half trading days of out-of-sample proof. Cost levels not stated.
+  - For Algua: Agrees with our intraday result. Also shows that a minimum number of independent days must come before any statistical pass.
+  - Source: https://www.youtube.com/watch?v=6B3ibD1T0KQ (indexed excerpts)
+- **After an honest correction for the size of the search, no SPY mean-reversion setting out of 4,360 is proven, and the best one does not beat holding SPY.** (out-of-sample, confidence medium; SPY; daily to weekly bars)
+  - Evidence: 4,360 settings -> 100 chosen on rolling tests -> 16 significant at 5% in the final 20% -> 0 after bootstrap max-t correction. Best candidate: 'near 0.3%' chance of luck before correction, 'approximately 22.7%' after, against a 5% limit (transcript excerpts). 'Doesn't beat buying and holding SPY' (description). Years conflict: 'more than 33 years' in the captions, '15 years' in the description.
+  - For Algua: Agrees with our rv_rsi2_index near miss (train Sharpe 0.54, t 2.07, failed the attempts correction). The portfolio containing it later failed our sealed exam. Do not run another search over SPY dip-buying settings. 'Not proven' is not the same as 'proven dead'.
+  - Source: https://www.youtube.com/watch?v=7G8HOUttqIw (Algovibes; Gemini via Google index, partial; sells lab access)
+- **Nine of ten viral YouTube strategies lost money on untouched Nasdaq data after costs.** (out-of-sample, confidence medium; Nasdaq (exact instrument not returned); not returned)
+  - Evidence: Ten strategies with 12.8 million combined views, same market, same costs, next-bar fills, same untouched period. Nine finished negative, including momentum crossover + Parabolic SAR + 200-period average, volatility breakout, indicator crossover, Bollinger band and Supertrend. Instrument, years, costs and trade counts of the losers not returned.
+  - For Algua: No reason to spend our tests on these popular indicator rules. Views say nothing about profit.
+  - Source: https://www.youtube.com/watch?v=lJXSgvtUa8I (Gemini via Google index: caption excerpts and description)
+- **Mixing many weak strategies does not create an edge: every portfolio of 51 common strategies lost money, whichever of 5 weighting methods was used.** (out-of-sample, confidence medium; 31 assets; list not returned for this video; not stated; weights reset monthly)
+  - Evidence: 70 strategies, 51 passed a data-quality bar; 16 made money alone, 35 lost. All 5 mixes (equal weight, inverse volatility, risk parity, mean-variance, minimum variance) lost money with monthly walk-forward weights after costs. 0 of 5 methods passed the multiple-testing correction. Look-ahead check 20 of 20 clean. Years, cost amounts and trade counts not returned.
+  - For Algua: Agrees with our one combination test (port_slow_independent failed the sealed screen). Combine only strategies that already pass alone. It does not show that combining truly independent positive edges fails, because this line-up had none.
+  - Source: https://www.youtube.com/watch?v=DHqtJgEvZdc (description and caption excerpts via Google index, no timestamps)
+- **A pre-registered Nasdaq-100 opening-range rule that looked good in 2020-2026 failed on untouched 2015-2019 data.** (out-of-sample, confidence medium; Nasdaq-100 futures (NQ, MNQ); intraday, exit 15:55 New York)
+  - Evidence: 51 variants, all counted. 2020 to Nov 2026 (MNQ): 16.8% a year, Sharpe 0.63, 649 trades. 2015-2019 (NQ): -4.0% a year, Sharpe -0.33, largest loss -31.7%, 426 trades. Held-out mean -0.005R at the trigger price, better than only 30% of random-direction runs. Stated as after costs; 'real orders' means simulated orders on QuantConnect. The page is marked as a draft post.
+  - For Algua: Found while checking the videos. Strongest outside evidence against this family, and it agrees with our own failure.
+  - Source: (link removed: forum post by a private person)
+- **The same Nasdaq trend strategy does not generalise: it loses on the S&P before 2020, earns almost all its money on the long side, and most likely lost money in the 2000s.** (out-of-sample, confidence medium; S&P 500, Russell 2000, and Nasdaq before 2010; intraday)
+  - Evidence: 2010-2019: longs +161R, shorts +14R. S&P 500 before 2020: loses (amount not stated). One viewer's test of 1999-2019: overall loss with a 360R drawdown; two other viewers also found losses in the 2000s (not verified by the channel). First video: Russell 2000 -104R and Dow +47R for 2020-2026.
+  - For Algua: Agrees with our S&P failures. Treat it as a Nasdaq-only effect of roughly the last 12 years; do not port it to other index futures and do not assume it is permanent.
+  - Source: NrtGeVg9NTw 290-314, 496-514; vP9YNnrftiA 526-556
+- **The VWAP trend rule is a bet on wild days, and three simple morning filters could not identify those days in advance.** (out-of-sample, confidence medium; QQQ; intraday)
+  - Evidence: On the wildest fifth of days it makes about 1% a day, before and after the paper; calm days lose. Wild days fell from about a quarter of days to about 1 in 8. Filters set on the paper's years and then frozen (after a volatile day, after a big overnight gap, after a wild first 30 minutes) all lost money afterwards.
+  - For Algua: Explains why intraday trend profits come in bursts. Do not assume a volatility filter will rescue an intraday trend idea; it needs its own unseen-data proof. Split results by how wild the period was.
+  - Source: hA07k__fdfU 550-632
+- **The 'best of 100,000' 4-hour swing-high breakout with a 1R target is no better than buying at random times.** (out-of-sample, confidence medium; Nasdaq and S&P 500 futures; 4-hour chart, holding time not stated)
+  - Evidence: Two locked years, one contract: $62,059 on Nasdaq and $38,989 on S&P (rebuilt within $100 of the claim). 300 random-time versions with the same stops and target: 82% made money, typical $43,000, and the strategy beat only about two in three. Holding one Nasdaq contract made $256,000. Never took a short.
+  - For Algua: Warning for our move to multi-day ideas: long-only breakouts on indices can just be market drift. Require the same-side random-time control.
+  - Source: fqotAkCaGqo 432-536
+- **A Bitcoin hidden-Markov model tuned on a grid failed on unseen data.** (out-of-sample, confidence medium; Bitcoin; not stated)
+  - Evidence: 240 settings, best one kept: +226% on the first 70% of the data, -60% on the last 30%. The promoted headline was +233% and marked 'grid optimized'.
+  - For Algua: Agrees with our trial-counting and sealed-exam rules. No reason to prioritise hidden Markov regime models.
+  - Source: fqotAkCaGqo 59-187
+- **Wrong fill assumptions at the market open turned an excellent backtest into a loss.** (out-of-sample, confidence medium; US stocks, Russell 1000; Intraday, open to close)
+  - Evidence: Reader's variant of the gap strategy, 2000 to 2020. At 5 bp slippage per side: about 29% a year, Sharpe 1.91, drawdown 21%. Forward testing showed 30-40 bp on entry and about 10 bp on exit. Re-run at 30/10 bp: 6% a year, Sharpe 0.52, drawdown 61%. At 40/10 bp: -6% a year, drawdown 87%.
+  - For Algua: Doubling costs is not a hard enough test for entries at the open or in auctions. Measure real fills by time of day on paper and feed those numbers back into the scorer.
+  - Source: https://epchan.blogspot.com/2012/04/life-and-death-of-strategy.html (comment, 2021-12-19)
+- **Tuned intraday futures strategies keep only a small part of their backtest result on new data.** (out-of-sample, confidence medium; 9 US futures; intraday to 4-hour bars)
+  - Evidence: Fetna, 54 optimised configurations on 9 futures, 3,733 new trades: +$29,807 raw (t 0.88), -$7,523 at $10 and -$63,518 at $25 a round trip. They kept 17.6% of the promised profit per trade. The 4-hour timeframe stayed positive at $25 (+$10,106); small timeframes earned only $4-7 a trade before costs. 44 of 54 had too few trades to judge. The test also exposed a one-day look-ahead in vendor levels.
+  - For Algua: Expect a tuned winner to keep about a fifth. Report 'too few trades to judge' apart from 'failed'; 17 of our 32 retested ideas traded on fewer than 20 days a year. Longer bars are the better place to look.
+  - Source: https://mulhamfetna.com/projects/trading-strategy-finder/forward-decay/
+- **AI agents that search for strategies produce excellent backtests that fail on sealed years, even with few tries.** (out-of-sample, confidence medium; crypto; not stated)
+  - Evidence: JeremieCG: 10 crypto assets, data to end of 2024, at most 20 backtests per agent, criteria written first. 14 of 20 finalists passed every in-sample check (up to +2,900%); 0 of 20 passed on 2025-2026; the best made +14.6%. The post exists, but its text was readable only through grok's search index. The author sells an AI strategy product.
+  - For Algua: Same shape as our 41 tested ideas with none passing. The problem is the generator and the market choice, not only our gates. Keep the sealed exam.
+  - Source: https://x.com/JeremieCG/status/2114650491909030229 (2026-10-26)
+- **Common 5-minute price and volume patterns on the Nasdaq micro future have almost no edge even before costs, including drift after scheduled US news.** (out-of-sample, confidence medium; Micro Nasdaq-100 futures (MNQ); 5 to 75 minutes)
+  - Evidence: MNQ 5-minute bars, Dec 2021 to Aug 2025, 947 days, walk-forward, 2.0 points round-trip cost. None of 14 signal families passed; 11 had gross of 0.07 to 1.50 points per trade. Opening-range long held 75 minutes: net +2.82 points, t 0.88, 447 trades. Post-news trend: t 0.14 to 0.69.
+  - For Algua: Same picture as our 41 ideas (about zero before costs). Adding the Nasdaq to the current idea generator will not fix it by itself; the idea type must change.
+  - Source: https://arxiv.org/pdf/2605.04004
+- **The US turn-of-the-month effect has mostly faded.** (out-of-sample, confidence medium; US index ETFs (SPY, QQQ, IWM); 4 to 7 days a month)
+  - Evidence: Older data: +77 bp from 3 days before to 3 days after month end, US stocks 1995-2013, gross. QuantSeeker (Feb 2025): the classic window is now 'indistinguishable from returns on other days'; the wider window is in a steady decline; Nasdaq gone to about zero. No numbers are given for the recent sub-period.
+  - For Algua: Agrees with our test (alpha t 0.13). Keep only the month-end rebalancing version, which has a forced seller behind it.
+  - Source: https://www.quantseeker.com/p/turn-of-the-month-strategies-do-they
+- **An independent tester ran about 150 ideas with real FTMO Swing costs and none passed.** (out-of-sample, confidence medium; FTMO CFDs: FX, gold, oil, indexes; 15 minutes to days)
+  - Evidence: 11 FX, gold, oil and index CFDs, pre-registered, walk-forward 2018-2026. One trade's cost as a share of a typical bar's move: 15-minute 71%, 1-hour 36%, 4-hour 17%, daily 10%, weekly 13% because of swaps. Trend holdout 2020-2026: Sharpe -0.70, 3.9% chance of passing. First/last half hour momentum: Sharpe -3.66. He says most FTMO overnight swaps are negative on both sides.
+  - For Algua: Put FTMO Swing spreads, commissions and overnight swaps in the cost model BEFORE testing multi-day ideas for that route; futures costs would flatter them. Self-reported and unaudited, and the author sells indicators, but the result goes against his own interest.
+  - Source: https://www.mql5.com/en/blogs/post/783188
+- **Popular day-trading rules (EMA crossover, RSI, VWAP fade, gap fill, Bollinger, power hour, ICT Silver Bullet) do not survive costs and frozen settings on futures.** (out-of-sample, confidence medium; 10 futures markets (only Nasdaq and gold named); intraday)
+  - Evidence: 9 families, 1,000 settings, 3.58 million trades, 10 futures markets; settings chosen on 2020-2023 and judged on 2024-2026. EMA crossover earned $0.50 a trade against $26 costs; Silver Bullet $5 against $25; RSI was right 60% of the time and still lost; power hour went from +$122,990 to -$42,390. Partial captions via Gemini.
+  - For Algua: Agrees with our nulls: the raw edge is far smaller than one round trip of cost. Do not test these families again with market orders.
+  - Source: https://www.youtube.com/watch?v=8wJQrfn_otM (Algovibes, sells code access)
+- **A simple Donchian breakout on hourly Bitcoin has almost no edge even before costs.** (out-of-sample, confidence medium; Bitcoin, hourly; hours to days, always in the market)
+  - Evidence: Profit factor per hourly bar 1.08 on 2016-2019 with the best lookback (19 hours), 1.04 on 2020. No fees or slippage were included.
+  - For Algua: Do not test this rule. One forward year is short, so it is weak evidence, but nothing here supports it.
+  - Source: https://www.youtube.com/watch?v=NLBXgSmRBgU
+- **The same author's stricter test of the Bitcoin breakout rule did not pass.** (out-of-sample, confidence medium; BTC, 1-hour bars; until the opposite signal)
+  - Evidence: In a separate video: best lookback (19) on 2016-2019 gave a profit factor of 1.08, the 2020 forward test gave 1.04, and shuffled data did as well 22% of the time [transcript excerpts].
+  - For Algua: Agrees with our futures trend test (validation Sharpe -0.13 and -0.50) and with crypto weekly momentum fading from Sharpe 1.40 to 0.06 in validation.
+  - Source: https://www.youtube.com/watch?v=NLBXgSmRBgU (read only in g/NLBXgSmRBgU.txt, to cross-check)
+- **Classic technical indicators (moving averages, MACD, RSI, Bollinger Bands, candlesticks) do not beat buying a random stock of similar volatility on the same day.** (out-of-sample, confidence medium; US stocks on Nasdaq exchanges, daily bars; two weeks (one week and one month also checked))
+  - Evidence: 362 signals, 48 million occurrences, 17,768 stock histories with delisted stocks included, May 2018 to Oct 2026. 51.9% of signals beat the random twin, typical difference 0.05% over two weeks. After multiple-testing correction 11 of 362 survive, none from these families. Figures are from the author's description; partial transcript only.
+  - For Algua: Agrees with our results: our 41 AI-written intraday ideas were about zero before costs, and our lab found classic price-only premia weak or dead in ETFs.
+  - Source: https://www.youtube.com/watch?v=KsymcEPU7hQ (Gemini via Google index, partial; video description; no timestamp)
+- **Picking the best indicators of one period tells almost nothing about the next period.** (out-of-sample, confidence medium; US stocks on Nasdaq exchanges; two weeks)
+  - Evidence: Correlation of signal rankings between 2018-2022 and 2023-2026 was 0.04. Only 4 of the top 20 stayed clearly better.
+  - For Algua: Useful check for our funnel: report the rank correlation between first-period and later-period results over all ideas, not only the pass or fail of the winners.
+  - Source: https://www.youtube.com/watch?v=KsymcEPU7hQ (partial index; video description; no timestamp)
+- **The best settings of one period did not carry over to the next.** (out-of-sample, confidence medium; S&P 500 and Nasdaq micro futures; multi-hour)
+  - Evidence: 240 combinations. The 10 best S&P settings of 2021-2025 had a typical Sharpe of -0.36 in 2026, and only 12% of all 240 made money that year. On the Nasdaq, one small setting change moved the 2026 result between -$5,871 and +$7,748.
+  - For Algua: Agrees with our no-rescue-variants practice. Test published or reasoned settings, not the optimised peak.
+  - Source: https://www.youtube.com/watch?v=0ZM_NRyNvgQ
+- **An automatic search of 100 Bitcoin strategies found a great past result that almost vanished on two unseen years.** (out-of-sample, confidence medium; Bitcoin against USDT, daily, Binance; Daily bars, long or flat; holding time not stated)
+  - Evidence: Winner (a breakout rule) had Sharpe 1.26 in Aug 2017 to Aug 2024, then 0.12 in the next two years, against 0.23 for buy-and-hold and about 0.055 for random trading. Of 35 attempts with Sharpe above 1 in the search years, 0 stayed above 1. The search was a fixed optimiser, not a language model, despite the title. Trade count, rules and cost level: not stated.
+  - For Algua: Agrees with our finding that the best of many tries is mostly luck. Nothing tradable.
+  - Source: https://www.youtube.com/watch?v=0QwE-sTFZ3M caption excerpts and description via Google index
+- **Claude, given 100 rounds to design a Bitcoin strategy, beat buy-and-hold on two locked years but did not clearly beat random search.** (out-of-sample, confidence medium; Bitcoin, one exchange; Not stated (look-back in days))
+  - Evidence: Locked Sharpe: Claude's pick 0.645, buy-and-hold 0.35, middle of 300 'best of 100 random picks' 0.45. Random search does as well about 1 time in 4. 23 other proposals beat the chosen one, and the best locked score came from round 0, before any feedback. The author's verdict: not an edge.
+  - For Algua: Agrees with our 41 AI-written ideas showing no edge, and with allowing zero refinement rounds. Method new to us: compare a search with the best of the same number of random picks from the same menu.
+  - Source: https://www.youtube.com/watch?v=rL3lUFQlWlA caption excerpts via Google index
+- **Standard strategies on Bitcoin almost all fail; none met a 40% drawdown limit.** (out-of-sample, confidence medium; Bitcoin (BTCUSDT, Binance), about 2019 to 2025/26; 5-minute to daily bars)
+  - Evidence: 350,000 settings (70 strategies x 5 timeframes): 4 survived walk-forward, only with a drawdown limit relaxed to 60%. At 40%: zero. Costs not returned. Partial source.
+  - For Algua: Far outside a funded account's 10% loss limit at full size. Also a process lesson: fix the drawdown limit before the run and do not relax it to get survivors.
+  - Source: https://www.youtube.com/watch?v=ic87NID9xH0 (author's description plus Gemini excerpts)
+- **Trend following spread over many markets did not beat buy and hold, and almost no version survived once the number of tries was counted.** (out-of-sample, confidence low; 20 instruments: stocks, commodities, indices, Bitcoin and Ethereum, bonds; not stated)
+  - Evidence: 8,080 versions, 20 instruments, 5 asset classes: 1,576 (about 19.5%) beat buy and hold on unseen data; 10 (about 0.12%) were left after the multiple-testing correction, all on Bitcoin. Yearly return about 16% buy and hold against 3.5-12% for trend portfolios. Half and double costs did not change the conclusion. Years, costs, rules and trade counts not stated. All numbers are third-party summaries found by Gemini, not the video's own words.
+  - For Algua: Agrees with us: both published daily trend rules failed on our 8 futures markets (train Sharpe 0.42 and 0.21, validation -0.13 and -0.50). Supports keeping the trial ledger.
+  - Source: https://www.youtube.com/watch?v=SWu3f6ie5S8 (Gemini index, third-party summary)
+- **Topstep's trailing floor plus the post-payout reset make a funded account a treadmill: the median funded coin flip takes one payout of $150 and dies. Net per attempt is +$38 with free trades and -$15 with $4 commission.** (paper, confidence medium; Topstep 50K; intraday)
+  - Evidence: Average lifetime payout $566, median $150. 26% x $566 = $147, minus $70 challenge fees and $39 activation = +$38, about $12 a month over three months (5:31-6:51). The firm loses exactly $38 per ticket with free trades and gains $15 with commission (7:08, frame 435).
+  - For Algua: New: judge a funded route on net dollars per attempt after fees and commission, not on pass rate. $4 on $200 risk is 0.02R and alone made the coin flip negative (our futures ideas paid 0.08R). This is Topstep-specific: FTMO 2-Step has fixed limits, so check FTMO's rules separately.
+  - Source: Algovibes, https://www.youtube.com/watch?v=kDFD_5CGT0U at 5:31
+- **Buying Nasdaq dips with small targets and averaging down shows a very high win rate, then one move takes most of the account.** (paper, confidence medium; Micro Nasdaq futures; Not stated; the two largest losses were open about 6 and 8 weeks)
+  - Evidence: Collective2 'Nasdaq MNQ Specialist', since Oct 2024: 266 trades, 85.3% wins, average win $284 against average loss $1,427, +39.6% in 2025, then -32.0% in 2026 to date, with a 70.3% drawdown between 6 October and 25 November 2026. Platform labels results hypothetical.
+  - For Algua: Supports the 2R rule. Reject averaging down and any rule whose loss is several times its win, whatever the win rate.
+  - Source: https://collective2.eu/details/149633684
+- **Nineteen strategies selected from 70 made about nothing in an 18-day live-data run; the claim that a simple grid beat AI is unsupported.** (paper, confidence low; crypto; mixed; not stated)
+  - Evidence: 7 in profit, 2 in loss, 10 with no closed trade. Closed +$115, open -$130, net roughly zero. One grid bot on a small altcoin made about $85; the worst, a trend strategy, lost about $45. Real money or paper not stated; rules, costs and trade count not returned. The author says 18 days is very short.
+  - For Algua: No evidence for grids or against AI models. A grid has no stop, so it has no R and conflicts with the 2R rule.
+  - Source: https://www.youtube.com/watch?v=MbGJTUsQHkw
+- **The ICT/TTrades fractal model (sweep a high, fail, reverse, 2R target), coded mechanically on NQ, has no edge. Its strictest reading loses about 0.06R a trade, while its author claims a 65% win rate.** (backtest, confidence high; Nasdaq futures (NQ), ES/YM as confirmation; intraday, flat by 16:00)
+  - Evidence: Jan 2020 to Oct 2026, 1-minute bars, closed candles only, stop counted first when stop and target fall in the same minute, costs $14.50 (about 0.025R). Results: 143 trades, 34.3% made money, 27.3% reached 2R, PF 0.90, -9.0R. Lost in 5 of 7 years. Chance of a result this poor if the true win rate were 65%: about 1 in 13 trillion; our binomial check gives 7.6e-14 [t 7:23-8:10, F 7:55].
+  - For Algua: Agrees with our -0.086R for intraday fixed-target ideas. Here costs are small, so cheap costs alone do not rescue an idea without an edge. Do not spend idea cards on ICT, sweep or CISD patterns.
+  - Source: Algovibes, https://www.youtube.com/watch?v=PbHtktrW3rU
+- **A coin-flip direction does as well as the ICT rules. Across 6,912 coded readings, fewer versions beat their coin twin than luck alone would give.** (backtest, confidence high; Nasdaq futures; intraday)
+  - Evidence: Coin direction on the same entries, 2,000 runs: average PF 0.87 vs 0.90 for the rules; the coin matched or beat them in 42% of runs. Random 15-minute entry and side: PF 0.96, better in 62% of runs. 2,396 versions with 100+ trades: 21% profitable, typical PF 0.92, the same as their coin twins. 32 beat their twin at p<0.05, against about 120 expected [t 9:17-10:58, F 11:02].
+  - For Algua: A method to copy: give every version a coin twin and count wins against the number expected by luck. Our ORB test passed this kind of test (0 of 200 coin runs reached it), so Nasdaq itself is not the problem.
+  - Source: Algovibes, https://www.youtube.com/watch?v=PbHtktrW3rU
+- **A wide automated rule search produces a perfect-looking winner made of nonsense (a euro positioning index plus Pacific Northwest rainfall, used to trade the Nasdaq), ranked on all the data.** (backtest, confidence high; Nasdaq-100 futures (NQ); intraday)
+  - Evidence: 1,002 candidate conditions, up to 2 at a time (about 500,000 combinations). Best: 546 trades, +$171,305, PF 2.06, DD $13,785, t about 4.5 (our arithmetic), which is what luck alone gives at that search size. Speaker: 'I'm using all the data. You should not do that' [23:12-23:15]. 'Vs. Random: No'.
+  - For Algua: A warning for our idea engine: count every combination in the trial ledger, and never let the sealed years rank candidates. Changed from the old log: the speaker now confirms the all-data ranking.
+  - Source: https://www.youtube.com/watch?v=ZhAd4leZVvU frames 22:00-23:00, [23:12]
+- **On 4-hour bars the NR4 breakout earns far too little per trade to survive costs, as the author says himself.** (backtest, confidence high; spot FX (GBP/USD, USD/JPY, EUR/GBP); 1 to 10 days)
+  - Evidence: Best 4-hour results before costs: GBP/USD 30-bar exit, $41.92 a trade (about 4 pips), PF 1.12. USD/JPY about 3 pips, PF 1.02 to 1.12. EUR/GBP $2.95 to $7.60 a trade. Average trade is 0.01 to 0.07 of an average loss (our arithmetic). Speaker: at about $40 a trade before costs, it is 'going to be a money losing strategy' [16:44-17:04].
+  - For Algua: Agrees with our finding that short-bar ideas give too little edge per trade against costs.
+  - Source: https://www.youtube.com/watch?v=f5mZfQ3dVaA [16:33-17:04], frames 840, 930
+- **Daily-trend plus 15-minute swing-high-break entries ('market structure') on major forex pairs do not work after costs and without look-ahead.** (backtest, confidence high; EURUSD, GBPUSD, AUDUSD, USDCHF, USDJPY (Dukascopy 1-minute data); days to years (one trade was held 3 years 2 months))
+  - Evidence: His exact settings, rebuilt with real spreads and commissions, Jan 2016 to Apr 2026: 662 trades, 55% winners, +35% in ten years (about 3% a year, against T-bills a bit over 2%), 44% max drawdown (10:13-10:31). The claimed result was 1,175 trades, 72% winners, +957%, 49.9% drawdown.
+  - For Algua: New to us as a negative: we have not tested forex structure breaks. Do not spend trials on this family without a new reason.
+  - Source: Algovibes, https://www.youtube.com/watch?v=haHLNEa-r_Y at 10:13
+- **One slice that read the full current daily candle (look-ahead) inflated the result, and moving the day boundary turned the clean version from profit to loss.** (backtest, confidence high; 5 major forex pairs; days)
+  - Evidence: The slice `L[sl_confirm_i : i + 1]` let the code know at 9 am whether today's low would break the stop. With the bug: 1,262 trades, 71% winners, +973% at 3% risk. Without it: 64% winners, +61%, 74% drawdown. With a midnight day end instead of 5 pm New York it loses money (12:05-14:21).
+  - For Algua: Agrees with rule 1. New check: a day-boundary test for any rule that uses daily bars on a 24-hour market (futures included).
+  - Source: Algovibes, https://www.youtube.com/watch?v=haHLNEa-r_Y at 12:05
+- **Andrea Cimi's order-flow stop-run strategy on S&P futures has the win rate he claims but loses after costs in every version.** (backtest, confidence high; S&P 500 futures, London session; intraday, tight stop; duration not stated)
+  - Evidence: January 2020 to the recording, 57.5 million trades of tick data, 108 versions, cost $17-29 per round trip: 53% winners, none of the 108 profitable. 2020-2023 about -$21 per trade. 2024 to October 2025 +$52 per trade, but -$13 without one $4,634 trade on 9 April 2025. 33 trades after his video: inconclusive.
+  - For Algua: Agrees with our rejected local_stop_sweep_reclaim (train t -1.51, 107 trades). Tick data did not rescue the idea. Our arithmetic: a 2-point stop risks $100, so this cost is 0.17-0.29R per trade, against our already heavy 0.08R. Reject very tight stops on cost before testing.
+  - Source: -hlGLc144yk 3:45-7:36
+- **The claimed 54% a year from a liquidity-sweep strategy on five markets could not be reproduced; it came from choices made looking back plus leverage.** (backtest, confidence high; gold, Bitcoin, S&P 500, Nasdaq, British pound; not stated; one-hour trailing stop)
+  - Evidence: 12 rebuilds over about 2016-2026: best +377% (16%/yr) with a 45% drawdown, worst -15%; the best about 30%/yr with zero costs. Gold on 5-minute bars: 3,000 trades, lost after costs in most versions; the original author's own table shows gold +345% on 5-minute and a loss on 15-minute. On the Nasdaq, always going long made 76R against the strategy's 15R.
+  - For Algua: Agrees with our rejected S&P sweep rule. Add an 'always long at the same entries and exits' control for stock indices, and report combined portfolios at equal risk so compounding several strategies cannot look like edge.
+  - Source: ie6AtdvYr0U 3:58-7:59
+- **Limit orders do not fix breakout costs: they miss the biggest winners.** (backtest, confidence high; QQQ; intraday)
+  - Evidence: Three fill models on real quotes: filled on 92-95% of days. Filled trades averaged 0.13-0.17R, missed trades would have averaged 2R, and up to 37 of the 200 biggest winners were missed. Market orders $196,000; limit orders $59,000-$99,000.
+  - For Algua: Agrees with our note that passive fills are mostly adverse, now with numbers. Reject 'use limit orders' as a cost cure for breakouts unless missed fills are modelled. Cut costs through a wider stop instead.
+  - Source: SRTTaPZXJqs 11:33-12:15
+- **The VWAP 'Holy Grail' day-trading paper (long above VWAP, short below, flip each time) is not tradable once the real bid-ask spread is paid.** (backtest, confidence high; QQQ, TQQQ; intraday, about 16 flips a day)
+  - Evidence: May 2018-Sep 2023, 21,584 trades: QQQ +414% without spread, +32% with the real spread, +114% with a constant one-cent spread; buy and hold +126%. TQQQ +4,076% without spread, -87% with it. Edge about 9.5 bp a day against about 9.1 bp a day of spread. Filling one minute late loses 66% in the paper's own years.
+  - For Algua: Do not spend a trial on VWAP flipping. Agrees with our finding that published intraday effects are about the size of one round trip. Add an early check: expected gain per trade divided by round-trip cost, plus a one-bar-delay stress.
+  - Source: hA07k__fdfU 254-273, 365-478, 660
+- **The Nasdaq-above-200-day-average-else-gold rule's good result comes from choosing gold after it had already risen.** (backtest, confidence high; Nasdaq and gold; days to months)
+  - Evidence: 24.7% a year rebuilt for 2025 to late 2026 (24.8% claimed, drawdown 11.2%), but gold alone made 25.8% and Nasdaq alone 19.5%; with bonds or cash instead of gold, 11-14%. Gold was up 51% in the locked years when it was chosen.
+  - For Algua: Choosing the market is also a choice that can spoil the exam. If we add Nasdaq or gold because of their recent rise, record that and compare with holding the same asset.
+  - Source: fqotAkCaGqo 697-798
+- **Week-long mean reversion in futures looked excellent only because of look-ahead.** (backtest, confidence high; Futures; About a week)
+  - Evidence: His published book strategy had a backtest Sharpe over 2. The day's closing price had leaked into the calculation. Corrected, it 'shows basically no statistically significant return at all'.
+  - For Algua: Supports our no-look-ahead rule, and a rule of thumb: treat a backtest Sharpe above 2 as a bug until proven otherwise.
+  - Source: https://qoppac.blogspot.com/2025/03/very-slow-mean-reversion-and-some.html
+- **Trading against the Nasdaq first-hour range loses in every version tested: fading a failed break of the high, and buying the range low as support.** (backtest, confidence medium; Nasdaq-100 futures (NQ), 5-minute bars; intraday)
+  - Evidence: Fade all day: 877 trades, -$51,190, PF 0.92. Fade only 10:30-10:55: 119 trades, -$15,690. Buy the range low, hold to close: 1,213 trades, -$65,245. Same with an exit at the range high: -$82,150. All after $20 a trade, 2018-2026. Speaker: 'not great', 'not good' [10:46, 15:39].
+  - For Algua: New to us. The NQ intraday range behaves like momentum, not support and resistance. Do not spend idea slots on range fades.
+  - Source: https://www.youtube.com/watch?v=ZhAd4leZVvU frames 11:00, 13:00, 16:00
+- **A fixed take-profit at the opposite side of the range made the trade worse because it cut off the runners.** (backtest, confidence medium; NQ futures intraday; spot FX daily; intraday and multi-week)
+  - Evidence: Range-low buy: -$54 a trade held to the close vs -$68 a trade with the exit at the range high (1,213 trades each). Speaker: the exit 'cuts profits a little bit short. You don't get those runners ... performance is actually worse' [15:46-15:55]. In the NR4 video, USD/JPY daily 'nothing actually beats the stop and reverse exit' [10:07], and holds of 20+ bars beat 2-6 bars (PF 1.55 at 22 vs 1.14 at 6).
+  - For Algua: Agrees with our suspicion that fixed targets cap the winners in our 41 intraday ideas.
+  - Source: https://www.youtube.com/watch?v=ZhAd4leZVvU [15:39-15:55]; https://www.youtube.com/watch?v=f5mZfQ3dVaA [10:07], frame 615
+- **The NR4 inside-bar breakout with stop-and-reverse is not consistent across currencies: 7 of 11 pairs change sign between daily and 4-hour bars.** (backtest, confidence medium; 11 spot currency pairs; days to weeks (daily) and days (4-hour), always in the market)
+  - Evidence: OANDA spot FX, 2008 to Oct 2022, no costs. Daily: 7 of 11 pairs positive, 2,545 trades. 4-hour: 8 of 11 positive, 21,257 trades. Only AUD/USD, EUR/USD, NZD/USD and USD/JPY are positive on both. The speaker calls most curves 'all over the place' [5:07-8:05].
+  - For Algua: Partly new. We tested NR7 only intraday on the S&P and rejected it. Taken across all pairs, the quiet-bar entry shows no reliable edge.
+  - Source: https://www.youtube.com/watch?v=f5mZfQ3dVaA frames 300, 480
+- **Random-entry twins showed the market-structure signal adds nothing, and a high win rate built from a far stop and a near target still loses.** (backtest, confidence medium; 5 major forex pairs; days)
+  - Evidence: Random entries with the same pair, direction, stop and target won 55%; the real signals won 54% (11:06-11:29). The 72% win rate rebuilt: 1,708 trades, 73% winners, -54% on screen ('lost 55%' in speech) (frame 666). Only win rates were compared, not R.
+  - For Algua: Agrees with our random-direction control and the 2R rule. Note that comparing win rates alone is weaker than comparing R per trade.
+  - Source: Algovibes, https://www.youtube.com/watch?v=haHLNEa-r_Y at 11:06
+- **The 20-day breakout entry did not beat random entry timing on any of 10 futures.** (backtest, confidence medium; 10 futures: Nasdaq, S&P, Russell, Dow, 10y, 30y, oil, gold, euro, yen, 2020-2026; days to weeks)
+  - Evidence: 2,000 random runs, same market, long, same holding time, same costs. Random did better in 61% of runs on Nasdaq, 49% on S&P, 84% on gold (description). A transcript excerpt gives a conflicting 0.4% for gold; unresolved. Nasdaq had only 47 trades, so a small true edge could be missed.
+  - For Algua: Agrees with our 2026-12-08 futures trend test, which failed its random control (placebo p 0.23 and 0.25).
+  - Source: https://www.youtube.com/watch?v=ozTGbOYXVhE (description)
+- **Closing a trend trade for 90 minutes each day and buying back damages it badly on futures.** (backtest, confidence medium; 10 futures, 2020-2026; days to weeks with a daily break)
+  - Evidence: Flat at 16:30 New York, back in at 18:00 if above the stop: portfolio return falls from 33.5% to 16.1% a year, drawdown rises to 50%; worse on all 10 futures.
+  - For Algua: Supports a funded account that allows overnight holding over one that forces a daily flat.
+  - Source: https://www.youtube.com/watch?v=ozTGbOYXVhE (description and indexed excerpt)
+- **SPY dip buying alone is too weak for a funded account with a 10% total loss limit.** (backtest, confidence medium; SPY daily; days)
+  - Evidence: The smallest drawdown of the ten setups was 23.50% at 4.93% a year (frames). Cutting size to about 0.4 to stay under 10% leaves about 2% a year (derived, simple scaling).
+  - For Algua: The 10% profit target would take years. Useful at most as one small part of a portfolio.
+  - Source: https://www.youtube.com/watch?v=5v8f-QbjGV0
+- **Following the first minute after a big US news release loses at every slippage level tested.** (backtest, confidence medium; Nasdaq futures (NQ); 15 minutes)
+  - Evidence: 208 events from 2020 to 2026, entry at the next minute's open, held 15 minutes, 1 to 4 points of slippage per side: tens of thousands of dollars lost (exact figure not returned). In the median event 86% of the first 5 minutes of movement is over within the first minute.
+  - For Algua: No strategy of ours should enter in the first minutes after a release with normal slippage assumptions. New to us as a direct test.
+  - Source: https://www.youtube.com/watch?v=LteukeidgbQ (Gemini, transcript excerpt; partial source)
+- **Popular intraday rules on single US stocks do not survive costs plus a correction for the number of attempts.** (backtest, confidence medium; 286 US stocks; intraday bars, 1 minute to (probably) 1 hour; exact holding time not returned)
+  - Evidence: 286 stocks x 5 bar sizes x 701 rule-and-setting combinations, about 1.0 million backtests, signals filled one bar later, spread, slippage and commission charged, only unseen walk-forward windows counted. After the deflated Sharpe correction: 0 survivors. Cost amounts, years and trade counts not returned. Note: Gemini reads the count as 1,243,030, but 286 x 5 x 701 = 1,002,430, which fits the captions and the title.
+  - For Algua: Agrees with our 41 intraday futures ideas (none passed). The correction treats each stock alone, so a small edge shared by many stocks could be missed.
+  - Source: https://www.youtube.com/watch?v=R61zmsdVarg (Gemini via Google index: caption excerpts and description; no timestamps)
+- **The shorter the bar, the more costs destroy the result. At 30 minutes the typical rule is only flat, not profitable.** (backtest, confidence medium; 286 US stocks; intraday, by bar size)
+  - Evidence: Median Sharpe after costs: 1-minute about -9.6, 5-minute about -2.3, 15-minute still negative, 30-minute basically flat. Cost amounts and before-cost results not returned, so this does not separate 'no edge' from 'edge eaten by costs'.
+  - For Algua: Agrees with our result of about 0 before costs and -0.086R after costs on 5-minute bars. Supports moving to longer holding, but longer holding only removes the cost drag; it does not create an edge.
+  - Source: https://www.youtube.com/watch?v=R61zmsdVarg (caption excerpt)
+- **A high win rate does not make a strategy profitable.** (backtest, confidence medium; Nasdaq (exact instrument not returned); not returned)
+  - Evidence: The momentum crossover + SAR + 200-average strategy was advertised with a 70% win rate. His version won 53.6% of trades and still lost money, because the average winner was smaller than the average loser. His version may differ from the original rules.
+  - For Algua: Supports the owner's rule of at least 2R with a low win rate allowed, and reporting R per trade instead of win rate.
+  - Source: https://www.youtube.com/watch?v=lJXSgvtUa8I (caption excerpt)
+- **Stacking several indicators into one composite strategy almost never made money.** (backtest, confidence medium; 31 assets; list not returned; not stated)
+  - Evidence: The video says composite strategies 'almost entirely failed to survive' among the 16 of 51 profitable ones. Exact counts by category not returned.
+  - For Algua: Supports simple, one-mechanism ideas over indicator stacks in our idea generator.
+  - Source: https://www.youtube.com/watch?v=DHqtJgEvZdc
+- **Many positions did not mean diversification: 44 holdings in 10 currencies fell like the index in the COVID crash.** (backtest, confidence medium; global stocks and ETFs, in EUR; years (buy and hold))
+  - Evidence: -32.7% against -33.6% for the index. Six names were 21% of the money and 43% of the risk.
+  - For Algua: Count risk by contribution, not by number of positions. Buy and hold at full size would break a 10% total loss limit; our arithmetic puts the usable size under about a third.
+  - Source: https://www.youtube.com/watch?v=FPjQcBWeIDs
+- **Nine textbook day-trading strategies (opening-range breakout, VWAP trend and fade, gap fill, RSI, moving-average cross, Bollinger fade, ICT Silver Bullet, power hour) are about a coin toss before costs, and costs kill most of them.** (backtest, confidence medium; CME micro futures: Nasdaq, S&P 500, Dow, Russell, crude, gold, euro; intraday, flat at the close)
+  - Evidence: 63 strategy-market combinations, 2020-01 to 2026-10: 33 made money before costs, 10 after $1.22 commission per micro round trip, 5 after 1 tick slippage each way. No correction for 63 tries; which 5 survived and R per trade are not stated. Partial source, no frames.
+  - For Algua: Agrees with our 41 intraday ideas (about 0 before costs, -0.086R after). It also covers the Nasdaq, which our set lacked.
+  - Source: https://www.youtube.com/watch?v=Y8Y_fjHFJoM (description and quoted transcript excerpts; seller of a community and simulator)
+- **Mixing weak strategies in one funded account does not rescue it; it makes the loss more certain.** (backtest, confidence medium; CME micro futures through Topstep, Apex, MyFundedFutures and Take Profit Trader rules; intraday)
+  - Evidence: Topstep rules, $900 daily swing, 1,000 simulated 14-year lives. 1 strategy: median -$966 a year, 27% of lives in profit. 9 strategies: -$2,688 a year, 0 of 1,000 in profit. Worse at all four firms. This concerns strategies that mostly lose after costs; it says nothing against mixing profitable ones.
+  - For Algua: New to us. Each strategy must make money after costs before it is combined. With several accounts, one strategy per account gave steadier payout timing (figure not returned). FTMO was not tested.
+  - Source: https://www.youtube.com/watch?v=Y8Y_fjHFJoM
+- **The Tori Trades trendline break (4-hour bars, trailing line stop, no target) looks profitable on 10 futures markets, but the profit is mostly one rising market and does not survive small changes.** (backtest, confidence medium; 10 futures markets (Nasdaq, S&P 500, gold, oil, bonds, currencies); multi-day implied by 4-hour bars; not stated)
+  - Evidence: 2020-2026 with costs: +$348,000, only 2% of random entries as good. Nasdaq made $224,000 of it; the S&P lost $28,000. Without Nasdaq, 15% of random entries match it; with 5-candle swings, 30%. On 1-hour bars, about 1 in 6. Holding the same markets at equal risk made $513,000. Trade count, win rate and cost level not stated.
+  - For Algua: Do not build it. Copy the checks: drop the best market and re-score, require the sibling market (S&P for Nasdaq) to agree in sign, and compare with holding at the same risk. Timing of swing-point confirmation is not explained, so look-ahead is possible.
+  - Source: i_mNexA_9TU 2:18-4:10
+- **A high-win-rate VWAP strategy on Nasdaq is mostly the bull market.** (backtest, confidence medium; Nasdaq futures; intraday)
+  - Evidence: 67% wins and $131,000, but buying Nasdaq every day at the same time with the same stop and target made $107,000. Years, trades and drawdown not stated.
+  - For Algua: Add an 'always long, same time, same stop and target' control next to our random-direction control.
+  - Source: YefV4cNKrrw 6:37-7:02
+- **The market does not continue in the direction of its first reaction to CPI news.** (backtest, confidence medium; Not stated for this test (the video is about Nasdaq futures); intraday after the release (window not stated))
+  - Evidence: 79 CPI releases: continued about 47% of the time, against a claimed 70%. Reaction and holding windows not stated.
+  - For Algua: Fits our own finding of no release-day premium on MES (CPI 0.6 bp gross). Do not spend trials on CPI follow-through.
+  - Source: YefV4cNKrrw 7:09-7:32
+- **Index momentum does not transfer to small caps: the Russell loses with both rules.** (backtest, confidence medium; Russell 2000 and Dow futures; intraday)
+  - Evidence: Viewer rules, Jan 2020 to Oct 2026, net: Nasdaq +184R, S&P +135R, Dow +47R (3 losing years), Russell -104R (6 of 7 years negative). Noise band on Russell: t -2.81.
+  - For Algua: Do not spend trials on breakout or trend day trades in the Russell or Dow. The S&P result is 2020 onward only; the follow-up says the same rules lose there before 2020, which agrees with our S&P nulls.
+  - Source: vP9YNnrftiA 8:40-9:25; frame 9:12; rnk-u1Wcn2A frame 8:43
+- **The heavily promoted ICT strategy result disappears when rebuilt without look-ahead.** (backtest, confidence medium; Nasdaq 100 future; intraday time windows, exact holding not stated)
+  - Evidence: Claimed +$251,000 on one contract over two years; rebuilt on 1-minute Nasdaq data with the same 44% win rate: -$3,000. The best reading of the rules lost every year from 2020 to 2025. A viewer reported that the original engine looked at the future. The author's other version showed a Sharpe of 13.
+  - For Algua: Spend no trials on ICT patterns from this source. Treat any extreme Sharpe as a bug alarm and stop for investigation.
+  - Source: fqotAkCaGqo 558-690
+- **Dynamic stops that start tight and widen in profit raise the payoff per trade but destroy most of the profit in a slow trend system.** (backtest, confidence medium; Diversified futures; Weeks to months)
+  - Evidence: Average Sharpe per market, before costs: fixed wide stop 0.19; with volatility-based sizing 0.25; tight-then-widening stop 0.05; both 0.07. Skew of trades rose from 1.95 to 3.07 and 4.00. The author says you cannot buy more skew without selling Sharpe. One stop formula on one 16/64 moving-average system.
+  - For Algua: Bears directly on the minimum-2R rule and our capped-target problem. Do not reach 2R by tightening stops. Test a wide stop, no fixed target, and a signal or time exit instead.
+  - Source: https://qoppac.blogspot.com/2020/12/
+- **The Zarattini and Aziz opening-range paper replicates before costs on index CFDs and earns nothing after spread and slippage.** (backtest, confidence medium; NQ, S&P, Dow, DAX, FTSE index CFDs; Intraday, 10R target or close)
+  - Evidence: Jan 2015 to June 2026. NQ 2,638 trades: +0.147R gross, +0.002R net (t 0.0). Net SPX -0.081R, Dow -0.081R, DAX -0.038R, FTSE -0.079R. Costs are 6 to 12% of risk per trade (NQ 2.5 points). The rule still beats random direction by 0.10 to 0.13R on NQ, DAX and FTSE (t 2.0 to 2.5). The author sells MetaTrader tools.
+  - For Algua: Third agreement with our own result. FTMO accounts trade CFDs, so also cost every candidate with CFD spreads. Keep the random-direction control.
+  - Source: https://www.mql5.com/en/blogs/post/776235
+- **AI agents running a portfolio did worse than one simple trend rule, and more agents did not help.** (backtest, confidence medium; 49 global macro markets; weekly)
+  - Evidence: An X user: weekly, 49 markets, 2004-2026, names and dates hidden from the model. Sharpe: trend rule 0.60, one agent 0.42, five agents 0.43, team of specialist agents 0.06. Five copies were worth about 1.4 independent opinions and agreed on direction 99% of the time; 88% of positions went with the trend. One small cheap model; costs not stated. Full thread read.
+  - For Algua: Do not count several copies of one model as several opinions in our idea panel. Compare any AI idea with a plain trend rule on the same markets, not only with random timing.
+  - Source: (link removed: private person) (2026-10-20)
+- **The trend rules taught by a famous live Nasdaq scalper (Fabio Valentini) roughly break even over almost 7 years when coded.** (backtest, confidence medium; Nasdaq futures; not stated (the trader is a scalper))
+  - Evidence: Author's description: 'roughly break even over 7 years, with a strong run since the stream went online (+49R, too early to call it proven)'. Trades, rules, costs and win rate not stated.
+  - For Algua: Agrees with our own intraday result of about zero before costs. The good recent stretch is absent over the long history, so a recent run should not select an idea.
+  - Source: https://www.youtube.com/watch?v=XxV7gA-JB4Q (video description via Gemini)
+- **A mechanical copy of the scalper's live trading lost heavily, although his live prices and the big orders he named were real.** (backtest, confidence medium; Nasdaq futures; not stated (the trader is a scalper))
+  - Evidence: Description: -130R to -170R over 7 years for the closest mechanical copy. His prices matched exchange data and the big orders were on the tape at his entries. Trade count and costs not stated, so R per trade is unknown. This does not prove or disprove his own skill.
+  - For Algua: Streams and fame are not evidence for an idea. Coding a discretionary trader from a single stream is a poor source of ideas.
+  - Source: https://www.youtube.com/watch?v=XxV7gA-JB4Q (video description via Gemini)
+- **A coded order-flow entry on every exchange trade did worse than a coin flip.** (backtest, confidence medium; Nasdaq futures, trade-by-trade data; not stated (the trader is a scalper))
+  - Evidence: Description: about -200R over 2 years, 'worse than a coin flip'. Caption line: 'That robot loses to a coin'. Trades, rules and costs not stated.
+  - For Algua: Second order-flow failure from this channel (the other is the Andrea Cimi test on the S&P, video -hlGLc144yk). Our crypto taker-flow test also failed. No reason so far to buy tick data for this type of idea.
+  - Source: https://www.youtube.com/watch?v=XxV7gA-JB4Q (video description and one caption line via Gemini)
+- **The plain 24-hour channel breakout on hourly Bitcoin is weak even before fees, and the author says fees would destroy it.** (backtest, confidence medium; Bitcoin, hourly bars; not stated; held until the opposite breakout signal)
+  - Evidence: 'It's not that good and this is without fees or slippage which would destroy' it, because the average trade is quite small [78-90]. No numbers spoken.
+  - For Algua: Agrees with our main problem: the move per trade is too small against cost. The filtered version was never shown after fees.
+  - Source: https://www.youtube.com/watch?v=BM3KZPg6zic [78-90]
+- **Our own two ideas near the Tokyo fix failed, so the gotobi rule must be compared with them before any new test.** (backtest, confidence medium; Yen future 6J; within one session)
+  - Evidence: tokyo_importer_payment_flow (6J): 522 trades 2010-2018, t 0.91 before costs; 2019-2023 +10.2R before costs, -89.3R after, about 0.34R cost per trade (our arithmetic). tokyo_fix_exhaustion: 30 trades, t -0.87. Their exact rules are not in the copies here.
+  - For Algua: Whether the video conflicts with our result is still open: days, direction, stop and venue may differ. Our cost per trade was about three times the video's 0.12R.
+  - Source: docs/research/2026-12-17-funnel-retest-result.md
+- **The 5-minute opening-range breakout on fast-moving US stocks reproduces the paper, then is wiped out by 2 cents of slippage per side.** (backtest, confidence medium; US single stocks with high relative volume at the open; minutes to the same day)
+  - Evidence: 34,852 trades, May 2018 to Oct 2026: Sharpe 2.82 against the paper's 2.81 with no slippage. Average trade 6.7 cents per share; about 5 of 6 trades lose. With 2 cents per side the account loses 98%. Stated margin about 1.5 cents per side; the extract does not explain why that is below half of 6.7 cents.
+  - For Algua: Agrees with our NQ breakout result (2.6 bp earned, 2.63 bp paid per trade): the edge before costs is real and costs take it. With the example 14-cent stop, 4 cents round trip is about 0.29R (our arithmetic), far above our 0.08R.
+  - Source: https://www.youtube.com/watch?v=TgTNbT3VYuE (Gemini via Google index, partial; logs/TgTNbT3VYuE.md)
+- **The two usual repairs for a cost-killed breakout, a wider stop and limit-order entries, both failed.** (backtest, confidence medium; US single stocks with high relative volume at the open; minutes to the same day)
+  - Evidence: Stops at 20, 30, 50 and 100% of the range with 2 cents per side: 'every single one goes negative'. Limit orders fill mostly on failing breakouts: 'the good ones never look back'.
+  - For Algua: New to us. Do not expect a wider stop or limit orders to rescue our failed breakout ideas. Cost must be small against the expected move before anything else is tuned.
+  - Source: https://www.youtube.com/watch?v=TgTNbT3VYuE (partial; logs/TgTNbT3VYuE.md)
+- **The post-earnings strategy shown with a $999 course is mostly a hand-picked list of stocks that went up.** (backtest, confidence medium; 20 hand-picked US stocks, 2018-2026; 60 days)
+  - Evidence: Rule: +6.5% per trade over 60 days. Same 20 stocks on random days: +5.7%. Same rule on 12 large companies that lost money since 2018: +1.5% before costs. About 1 in 5 random runs did as well in both tests.
+  - For Algua: This rejects the stock list, not post-earnings drift in general. A fair test needs a full stock universe including companies that later failed.
+  - Source: https://www.youtube.com/watch?v=3l5YrQl9mnk (partial; logs/3l5YrQl9mnk.md)
+- **None of the 100 most-viewed YouTube strategies held up under testing.** (backtest, confidence medium; Futures, forex, US stocks, Bitcoin, Ether; 2016/2020 to autumn 2026; Minutes to many days, mostly intraday charts)
+  - Evidence: 904,349 trades on 28 markets. 41 of 100 made money before costs, 28 after. Median profit factor 0.90, median win rate 32.6%. 7 of 100 beat buy and hold. Final slide: 0 of 100 robustly work. Cost amounts are not shown.
+  - For Algua: Agrees with our 41 intraday ideas (about 0 before costs, -0.086R after), on far more ideas. Popular chart patterns are a poor idea source.
+  - Source: https://www.youtube.com/watch?v=BtQ_Ns_6XNk slides at about 2:10, 3:55, 4:55-5:20, 10:45
+- **Beating random entries is not the same as making money. Most statistically real effects were too small to pay their costs.** (backtest, confidence medium; 28 markets; example on Bitcoin; Mostly intraday)
+  - Evidence: 16 of 100 beat random twins at p < 5%; 8 beat all 200 sets after a Holm correction; 6 of those 8 still lost money. Example: 3 EMAs + fractals on one-minute BTC, 113,621 trades, better than every random set, still -0.170% per trade.
+  - For Algua: Same pattern as our Nasdaq opening-range breakout: beat all 200 coin-flip runs, gross t 2.64, failed after costs. Keep both tests, random control and net profit.
+  - Source: https://www.youtube.com/watch?v=BtQ_Ns_6XNk slides at about 6:50-7:30
+- **The one strategy that passed every test failed when its hourly bars were built correctly.** (backtest, confidence medium; Bitcoin, 2017-2026; Hours to days)
+  - Evidence: Bitcoin hourly 20-candle breakout: 581 trades, 25.8% winners, +299% (sum of trade returns), +0.51% per trade, 9 of 10 years up, positive at double fees, 0 of 200 random sets as good, 581 of 581 trades matched by a second program. Its bars used New York stock hours only. On 24-hour bars: 1,693 trades, profit factor 0.84, total -3.5%.
+  - For Algua: New for us: test any survivor against how its bars are built (session hours, day boundary, start minute), not only against nearby settings. The flaw survived double fees, random controls and an independent rebuild.
+  - Source: https://www.youtube.com/watch?v=BtQ_Ns_6XNk slides at 9:33 and 10:25
+- **Win rates claimed in strategy videos collapse on large samples.** (backtest, confidence medium; NQ, BTC, EURUSD; Intraday)
+  - Evidence: Claimed against tested: 9/15 EMA 90% against 37% (6,506 trades, +1.3% total in almost seven years); UT Bot + STC 80-95% against 29.6%; 1-minute 50/200 EMA 12 of 14 against 34%; SuperTrend 60% against 29.6%. 8 of the 100 had fewer than 30 trades.
+  - For Algua: Ignore stated win rates when ranking outside ideas. Require trade count, R per trade and costs.
+  - Source: https://www.youtube.com/watch?v=BtQ_Ns_6XNk slides at about 2:50 and 3:55
+- **Ross Cameron's public small-cap day-trading rules lose money, and his main pattern does no better than a random entry minute.** (backtest, confidence medium; US small-cap stocks, 2018-2026; Minutes, 7:00-11:00 New York)
+  - Evidence: Micro pullback: 4,343 trades (count slightly doubtful), 27% winners, -0.21R per trade after 1 cent slippage each way; random minutes in the same stocks with the same stops and exits: -0.25R, not distinguishable. Lost every year. Other setups: gap and go -0.13R, red to green -0.13R, VWAP reclaim -0.11R, half-dollar breakout -0.47R. News and float filters were not coded; a stand-in (stocks up over 100%, 1,385 trades) still lost 0.17R. Partial source, no transcript.
+  - For Algua: New market for us, and no reason to enter it. Agrees that named intraday entry patterns add little over random timing.
+  - Source: https://www.youtube.com/watch?v=zYPdFPufPic (Gemini via Google index, no timestamps)
+- **When stops are tight, execution cost decides the result, and letting half the position run past 2R does not rescue an entry without an edge.** (backtest, confidence medium; US small-cap stocks, 2018-2026; Minutes)
+  - Evidence: Each extra cent of slippage cost the micro pullback about 0.09R per trade, with a target about 20 cents away. Exit was half at 2R, stop to break even, ride the rest; the result was still -0.21R. The video says exits and costs mattered more than entries, but no exit comparison with numbers was found.
+  - For Algua: Our cost was about 0.08R per trade, the same problem. Warns against expecting uncapped winners alone to fix our intraday ideas; wider stops and longer holds shrink cost against risk.
+  - Source: https://www.youtube.com/watch?v=zYPdFPufPic (Gemini via Google index, no timestamps)
+- **Buying strength after it shows (gap-ups, high-volume up closes, 20-day and 52-week highs) was worse than a random stock over two weeks.** (backtest, confidence medium; US stocks on Nasdaq exchanges; two weeks)
+  - Evidence: Excess over the random twin: buy an 8% gap-up -1.9%; buy 4% gap-ups or high-volume higher closes -0.7% to -1.6%; 20-day-high breakout -0.10% (186,841 signals); 52-week-high breakout -0.17%.
+  - For Algua: New to us for single stocks. It says nothing about futures breakouts, and it tests a fixed two-week exit, not trend-following with a trailing exit.
+  - Source: https://www.youtube.com/watch?v=KsymcEPU7hQ (partial index; transcript excerpts; no timestamp)
+- **The crypto carry premium has shrunk to about the cash rate, so it is not worth its exchange risk now and is too slow for a funded account.** (backtest, confidence medium; BTC and ETH, spot and perpetual, Binance; always on)
+  - Evidence: It beat T-bills in 4 of 6 full years. 2025: +3.4% against 4.1% for T-bills. 2026 to 18 Oct: +1.2% against about 3.7%. The 2022 to Oct 2026 figures compound to about 4.4% a year (our arithmetic). 26% of 2026 Bitcoin payments went against the short.
+  - For Algua: New to us. A 10% target would take more than two years at that rate, and whether a funded account offers both legs needs checking. Lesson: compare low-risk ideas with T-bills, not with zero.
+  - Source: https://www.youtube.com/watch?v=Iurt1sAB7HE (partial index; description and transcript excerpts; no timestamp)
+- **Chasing the coins that pay the highest funding loses heavily.** (backtest, confidence medium; Altcoins, spot and perpetual, Binance; daily rotation)
+  - Evidence: Holding the 10 highest-funding coins each day, from all 901 USDT perpetuals ever listed on Binance (469 with usable spot and perpetual history), returned -15.3% a year, and -48.7% in 2025.
+  - For Algua: New to us, and a warning for our own funding idea: ours used a fixed list of 28 large coins and earned more from price than from funding. It is a different trade, so this is not a direct contradiction.
+  - Source: https://www.youtube.com/watch?v=Iurt1sAB7HE (partial index; description and transcript excerpts; no timestamp)
+- **Choosing the best dates or weekdays is not reliable.** (backtest, confidence medium; USDJPY spot; 5 to 35 minutes)
+  - Evidence: Fridays that were not payment days fell about 3.0 pips in 2007-2019 (my arithmetic from Kobe Table 3) but 0.0 in 2020-2026. Ito and Yamada's 1999-2013 chart shows the 10th strong and the 25th weak; in 2020-2026 the 10th is the weakest date (+1.83) and the 25th and 30th are strong (+4.13, +4.64).
+  - For Algua: Any test should use all payment days with nothing tuned.
+  - Source: https://www.econ.kobe-u.ac.jp/wp-content/uploads/2023/05/R2_shirakisho2.pdf ; https://fxblog.co.jp/anomaly-lab/
+- **Fading three closes in a row fails on most currency pairs once costs are considered.** (backtest, confidence medium; 14 currency pairs, daily bars; 1 to 4 days)
+  - Evidence: Perry Kaufman's 3-day rule (buy after three down closes and hold 2 days; short after three up closes and hold 1 day) on 14 pairs over 15 years: most pairs had an average trade too small to cover costs. No trade count, cost figure or profit figure stated.
+  - For Algua: Agrees with our ETF lab: short-horizon reversal was real before costs and died at 3 bps a side. Low priority.
+  - Source: https://www.youtube.com/watch?v=SxH9i4PQB5k (via Google index, third-party summary)
+- **The same breakout rule does not carry over to bonds and currencies, and is too rough on gold and oil.** (backtest, confidence medium; 10y and 30y Treasuries, euro, yen, gold and crude futures; multi-hour)
+  - Evidence: Bonds and currencies: about zero before costs, a loss after. Gold and oil made money in 2021-2025 with drawdowns up to $70,000 per full contract; crude lost $55,000 per contract in 2026.
+  - For Algua: Agrees with our weak intraday results outside stock indexes.
+  - Source: https://www.youtube.com/watch?v=0ZM_NRyNvgQ
+- **Most common retail indicator strategies fail on daily bars once tested on unseen data.** (backtest, confidence medium; US index and sector ETFs, commodities, bonds, international ETFs, BTC, ETH, 7 large US tech stocks; Daily bars; holding time not stated)
+  - Evidence: 131,441 runs (62 strategies x 31 assets x up to 100 settings). 917 looked promising in sample, 358 passed walk-forward, 65 passed six more filters [320-330s, 574s]. That is 65 of at most 1,922 strategy-asset pairs, 3.4% (our arithmetic). No expected-by-luck count, random control or cost figure is given.
+  - For Algua: Agrees with our lab campaign 1 (55 ideas, 0 survivors) and the 857 re-scored futures ideas, which looked no better than chance.
+  - Source: https://www.youtube.com/watch?v=XFocx6K4Ers (full transcript, 320-576s)
+- **That high-volume stock breakout fails when rebuilt with real trade prints, spreads, delay and fees.** (backtest, confidence medium; US single stocks; Intraday)
+  - Evidence: Independent rebuild, top 1,000 US stocks, 2016-2022, about 28,000 trades, 14.4% win rate: Sharpe 2.27 on 1-minute bars, 0.94 on real trade prints with no costs, -2.46 with live spreads and 127 ms delay, -5.13 with all costs. Wider stops or a stricter volume filter still lost in all seven years. One author with his own cost model, who promotes a newsletter.
+  - For Algua: Agrees with our opening-range test: the direction is informative (Nasdaq gross t 2.64) but costs remove it (net t -0.17).
+  - Source: https://fillorkillresearch.substack.com/p/seven-green-years-at-935-am-replicating
+- **The Friday weakness is presented as present in all periods, but the chart shows it mainly late Friday and not clearly in 2010-2013.** (backtest, confidence medium; Nasdaq-100 future (NQ); weekday bias, intraday)
+  - Evidence: Speech 6:56-7:06 says the drop happened in more or less all periods. Frame 400 s (Bias Finder, NQ 60-minute): the 2010-2013 line is roughly flat on Friday; other lines dip mostly late in the day.
+  - For Algua: A reminder to read the chart, not the narration. Calendar biases chosen by eye need a pre-registered test on unseen years.
+  - Source: https://www.youtube.com/watch?v=ZGYfsXdHWO4 (6:04-7:06, frame 400 s)
+- **Studies shown on the author's paid lab pages report more nulls: ICT-style liquidity sweeps on forex have no tradeable edge; machine learning on Bitcoin and S&P 500 daily had 0 of 1,856 variants survive multiple-testing; 0 of 350,000 Bitcoin settings survived a 40% drawdown limit.** (backtest, confidence low; forex 1-minute, Bitcoin, S&P 500 daily; intraday to daily)
+  - Evidence: Seen only on screen about 9:15-9:30 as lab page summaries: 640 settings, 1,072,966 simulated trades, EURUSD and GBPUSD 1-minute, 2022-2026; entries beat random but lose after costs. Not measured in this video.
+  - For Algua: Weak, second-hand leads behind a paywall ($39 a month). They agree with our intraday nulls. Do not treat them as evidence.
+  - Source: Algovibes, https://www.youtube.com/watch?v=kDFD_5CGT0U at about 9:15
+- **A popular day-trading strategy and an AI strategy designer both lost to simply holding.** (backtest, confidence low; Forex; market of the AI test not returned; intraday for the currency test; AI test not stated)
+  - Evidence: 0 of 640 settings beat holding the currency over four years of data. The best of 100 AI-designed strategies lost to buy and hold. Strategy name, trades and costs not returned; the comparison may be on raw return only.
+  - For Algua: Agrees with our 41 AI-written intraday ideas, none of which passed.
+  - Source: https://www.youtube.com/watch?v=6B3ibD1T0KQ (indexed excerpts)
+- **Adding a per-trade stop to a dip-buying strategy removed most of the return and barely reduced the drawdown.** (backtest, confidence low; stock market (instrument not returned); short-term pullbacks (exact hold not returned))
+  - Evidence: Without a stop: 'about 27% rate of return', 'almost 10% maximum draw down'. With a stop: return 9.5%, drawdown 'went down by about 1%' (transcript excerpts). Stop distance, rules, years, trade count and costs not returned. One strategy only.
+  - For Algua: New question for us: we never measured what our fixed stop costs. For any future dip-buying test, compare no stop, a far stop and a near stop, counted as three attempts. No reason to weaken the rule that live trades carry protection at the broker.
+  - Source: https://www.youtube.com/watch?v=n1_SW-OCfIw (Critical Trading; Gemini via Google index, partial; sells strategies and signals)
+- **Even a probability above 0.97 after correcting for 3.2 million attempts can belong to a result its own author would not trade.** (backtest, confidence low; one small biotech stock (RADX); intraday, 5-minute bars according to a search summary; exit not returned)
+  - Evidence: The one survivor described buys RADX when price falls more than 3% below its recent high. Out-of-sample Sharpe is garbled in the captions (54 or 5.4; one search summary says 0.54). The author says he would not trade either survivor; his reasons were not returned. Outside source: RADX only began trading on Nasdaq on 27 November 2024, so its history is short. Bid-ask bounce and a too-low spread assumption are our suspicion, not measured.
+  - For Algua: New check to consider: require the same rule and settings to work across many markets, and a minimum length of history, before trusting a winner from a broad sweep.
+  - Source: https://www.youtube.com/watch?v=vBwzMD8i8P4 ; listing date: https://www.biospace.com/press-releases/radiopharm-achieves-nasdaq-listing-of-american-depositary-shares
+- **Crypto calendar patterns, simple arbitrage and 7 alternative-data signals were rejected, with fees a stated cause for the first two.** (backtest, confidence low; crypto; not stated)
+  - Evidence: Calendar: 'every effect was smaller than the fee required to capture it'. Cross-exchange, triangular and funding-spread arbitrage were rejected on fees, speed or efficiency. Seven alternative-data signals (hash rate, stablecoin flows, DeFi flows, exchange premiums) were listed as rejected. No figures returned.
+  - For Algua: Agrees with our lab lesson that fast signals lose to costs. Not a conflict with our funding-carry near miss, which is a different trade (long low-funding, short high-funding coins).
+  - Source: https://www.youtube.com/watch?v=MbGJTUsQHkw
+- **Market breadth and VIX or volatility-level on/off filters gave little or no consistent improvement in Alvarez's own tests.** (backtest, confidence low; US stocks; not stated)
+  - Evidence: Third-party summary reported by Gemini only, no numbers; the show's article does not mention either.
+  - For Algua: Agrees with our rejected macro_vix_term_structure (placebo p 0.41). Differs from sizing down when volatility is high, which was the most consistent thread in our macro tests (macro_vol_managed, placebo p 0.040, still rejected).
+  - Source: youtubesummary.com as reported by Gemini in g/cOsHyPSXc-8.txt (not checked by us)
+- **Futures-firm plans cut off big winners in several ways: best-day limits, payout caps and being flat every day.** (opinion, confidence high; US futures prop plans; intraday only)
+  - Evidence: FTMO Futures Growth 50K: best day at most 40% of profit in evaluation, $2,500 payout cap, flat with orders cancelled by 16:10 ET. Topstep 50K: best day under 55% of the target, $2,000 standard payout cap, 'No swing trading'. FundedNext Rapid Pro 50K: 40% best-day rule once funded, $1,000 cap on the first three withdrawals.
+  - For Algua: Uncapped trailing exits and overnight holds do not fit these plans. Use them only for 1R to 2R ideas with several small trades a day. Topstep also bans VPS and remote-server orders, and allows no API on live accounts.
+  - Source: https://ftmo.com/en/futures/comparison-table/ ; https://help.topstep.com/en/articles/8284197-trading-combine-parameters ; https://help.topstep.com/en/articles/8284233-topstep-payout-policy ; https://help.topstep.com/en/articles/11187768-topstepx-api-access ; https://helpfutures.fundednext.com/en/articles/18568699-fundednext-futures-rapid-pro
+- **The video itself says the average trade does not cover slippage and commissions, and the strategy is not ready for live trading.** (opinion, confidence high; Nasdaq-100 future (NQ); intraday)
+  - Evidence: Speech 4:50-5:01 and 8:49-9:41 (Italian transcript). Even the filtered $95.28 average trade is called not large enough. No cost figure is given.
+  - For Algua: The seller's own verdict matches ours: ORB on index futures fails once costs are counted. Do not treat it as a known-good strategy.
+  - Source: https://www.youtube.com/watch?v=ZGYfsXdHWO4 (4:50-5:01, 9:22-9:41)
+- **No verified broker statement or bot payout was found for any intraday index system on the forums that could be read.** (opinion, confidence medium; Index futures; Intraday and swing)
+  - Evidence: An Elite Trader member claimed live futures swing results of +$7,451, +$17,147, -$26,675, +$46,065 and +$30,036 (Nov 2021 to 13 Mar 2022) on about $800k, with no statement; his last post on the thread's final page is June 2022. Another member's 109-page live journal shows results only as images. A 34-win, 0-loss Nasdaq bot was in a Topstep evaluation. One Topstep user said he withdrew 'thousands', with no proof. An Elite Trader review of 42 journals gave none its top score for checkability.
+  - For Algua: Treat forum profit claims as ideas only, never as evidence. Reddit and futures.io could not be read, so this is a gap in coverage, not proof that no such record exists.
+  - Source: (link removed: forum post by a private person) ; (link removed: forum post by a private person) ; (link removed: forum post by a private person)
+- **The CME yen future is probably too expensive for this trade today.** (opinion, confidence medium; CME yen future (6J); 35 minutes)
+  - Evidence: One 6J tick is 0.0000005 dollar per yen, which is 1.30 pips at 161.5 yen per dollar and 0.6 pip at 110 (my arithmetic). Each 1 USD of commission adds 0.21 pip. With an example commission of 4.50 USD the cost is about 2.2 pips, leaving about 1.3 pips (t 2.1) on 2020-2026 and a loss in 2026. The tick size comes from search text of CME's page, which did not load.
+  - For Algua: A 2010-2015 test on our own 6J data can check the pattern before costs, but would make today's costs look too low.
+  - Source: https://www.cmegroup.com/education/lessons/japanese-yen-product-overview.html (search text only) ; https://mufgresearch.com/fx/jpy-weekly-14-december-2026/
+- **Small stops hurt breakout strategies; use a wide stop or control risk another way.** (opinion, confidence medium; futures; intraday to multi-day)
+  - Evidence: Pardo: smaller risk stops 'really kill performance' on XT99, and Perry Kaufman told him he was not surprised. He uses stops now, 'but not small ones'. Trailing stops are much harder to make work than people say. No numbers.
+  - For Algua: Supports our suspicion that tight fixed stops make costs large against risk (0.08R per trade). A wider stop makes the same cost a smaller share of R. Testable, but every stop width is a counted trial.
+  - Source: https://www.youtube.com/watch?v=CbjDAIl-dF0 [58:28-59:32]
+- **Almost no public day-trading rule survives proper testing.** (opinion, confidence low; mixed; intraday)
+  - Evidence: The channel's own count: 1,000 day-trading backtests, 1 survivor; the 100 most viewed YouTube strategies, 0. Given as one-liners in a satirical video with no detail. The channel earns from a paid community (about 100 members).
+  - For Algua: Agrees with our 0 of 41. Copying popular rules is a poor source of ideas; prefer effects with independent replication.
+  - Source: YQX7ZoHDumg 7:34-7:55, 9:01
+- **No intraday futures strategy with stated, multi-year live profits turned up in the sources that could be read.** (opinion, confidence low; Index and bond futures; Intraday)
+  - Evidence: The one claimant, trading Nasdaq and 30-year bond futures intraday, gave no numbers. A paid newsletter's simulated forward test of 140+ strategy variations made $1,428 on 671 trades, about $2 a trade. An opening-range thread on the micro Nasdaq showed only backtests. Reddit could not be read, so this is a gap in evidence and not proof.
+  - For Algua: Agrees with our 41 failed intraday ideas (-0.086R per trade). Put new effort into multi-day holds first, and keep intraday only where the edge before costs is several times the cost.
+  - Source: (link removed: forum post by a private person) ; https://automatedtradingstrategies.substack.com/p/the-mudder-report-q3-forward-test ; (link removed: forum post by a private person)
+- **Trend following on short bars (30 minutes to a few days) is limited by costs and needs more and more variables.** (opinion, confidence low; 30 stocks and 18 futures; 30 minutes to a few days)
+  - Evidence: Brennan: 'the more you go down into the short-term space, the more you need to add additional variables to your model.' The listener's system ran on 30 stocks and 18 futures; no results were returned. The speaker is a long-term trend follower.
+  - For Algua: Agrees with our intraday momentum and opening-range results: signs of an edge before costs, nothing after. It is opinion, so it does not rule out holding for several days.
+  - Source: https://www.youtube.com/watch?v=au7YVQKhsis [5:03-12:48, Gemini transcript excerpt]
+- **Simple opening-range breakout and simple short-term momentum have lost much of their edge, because near 24-hour trading removed the single clear 'open'.** (opinion, confidence low; futures; intraday)
+  - Evidence: Toby Crabel, known for the opening-range breakout, as summarised by chapter titles and third parties: results at lows comparable to 1960-1962. No figures, rules or transcript were available.
+  - For Algua: Agrees that our opening-range rule failed after costs on S&P and Nasdaq. Conflicts in part: our Nasdaq version was better from 2017 (net t +1.06) than before (-1.86), so there the edge did not simply fade.
+  - Source: https://www.youtube.com/watch?v=BCZgiRTVOgc [chapters 6:10, 8:04, 14:21; biggo.com and Delphic Alpha summaries]

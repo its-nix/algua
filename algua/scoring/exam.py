@@ -4,7 +4,8 @@ Every verdict names the rule that gave it (rule 5). ``RULES`` holds each rule by
 only ever added to, so a past verdict can always be worked out again with its own rule.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from typing import Any
 
 import numpy as np
 
@@ -57,3 +58,15 @@ def _at(bar: float) -> Rule:
 
 
 RULES: dict[str, Rule] = {POOLED: exam} | {sealed_rule(bar): _at(bar) for bar in SEALED_BARS}
+
+
+def tally(rows: Iterable[dict[str, Any]], unnamed: Callable[[dict[str, Any]], str]
+          ) -> dict[str, dict[str, int]]:
+    """Verdicts counted by the rule that gave them. ``unnamed`` names the rule of a row from
+    before rules had names: for the funnel's own judge that was the pooled rule."""
+    out: dict[str, dict[str, int]] = {}
+    for r in rows:
+        counts = out.setdefault(r.get("rule") or unnamed(r),
+                                dict.fromkeys(("pass", "fail", "inconclusive", "error"), 0))
+        counts[r["verdict"]] += 1
+    return out

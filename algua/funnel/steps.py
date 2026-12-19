@@ -1,7 +1,8 @@
 """The funnel's decisions on a scored idea: first test, one fix, the screen, and the loss report.
 
 Pure functions of ``Score``: no files, no ledger. Real ideas and the worthless ones of ``fakes`` go
-through the same code. All results are daily net R over the idea's markets together.
+through the same code. Each test and screen result also carries the reporting fields of ``shape``,
+which decide nothing. All results are daily net R over the idea's markets together.
 """
 
 from collections.abc import Callable, Sequence
@@ -12,9 +13,11 @@ from typing import Any
 
 import numpy as np
 
+from algua.funnel.attacks import DELAY, SHOWN, Attacks
 from algua.funnel.engine import gross_r, net_r
 from algua.funnel.fixes import block
-from algua.funnel.score import Score, Scorer
+from algua.funnel.score import TWO_R, Score, Scorer
+from algua.funnel.shape import shape
 from algua.markets.specs import SEALED, TRAIN_START, VALIDATION_START
 from algua.scoring.score import BAR
 
@@ -23,12 +26,15 @@ EARLY: Window = (TRAIN_START, date(2019, 1, 1))
 LATE: Window = (date(2019, 1, 1), VALIDATION_START)
 TRAINING: Window = (TRAIN_START, VALIDATION_START)
 RESEARCH: Window = (TRAIN_START, SEALED)
+VALIDATION: Window = (VALIDATION_START, SEALED)  # the year after training: a gate before the exam
 
 FIRST_T = 1.0  # step 4, before costs
 DAYS_A_YEAR = 20
 MIN_TRADES = 40
 NEARBY_POSITIVE = 2 / 3
 TREND_DAYS = 20
+COIN_SHARE = 95  # percentile of the coin-flip runs the idea's net R must beat
+MAX_COST_R = 0.1  # average cost per filled trade, in R
 
 
 def t_stat(daily: np.ndarray) -> float:
@@ -54,7 +60,7 @@ def first_test(score: Score) -> dict[str, Any]:
               "beats_random_timing": float(net.sum()) > float(score.control[:, on].sum())}
     return {"passed": all(checks.values()), "checks": checks, "gross_t": gross,
             "net_t": t_stat(net), "net_r": float(net.sum()),
-            "trades": int(score.trades[:, on].sum())}
+            "trades": int(score.trades[:, on].sum()), **shape(score, on)}
 
 
 @dataclass(frozen=True)
@@ -87,20 +93,26 @@ def nearby(params: dict[str, int]) -> list[dict[str, int]]:
     return [p for p in out if p != params]
 
 
-def screen(score: Score, around: Callable[[], Sequence[Score]], regime: str | None = None,
-           bar: float = BAR, link_bar: float | None = None) -> dict[str, Any]:
-    """Step 6 on all training years after costs. ``around`` scores the nearby settings, and is only
-    called for an idea that reaches the bar. An idea from a link was found in the early years, so
-    it must also reach ``link_bar`` on the late ones alone."""
+def screen(score: Score, around: Callable[[], Sequence[Score]], attacks: Attacks,
+           regime: str | None = None, bar: float = BAR,
+           link_bar: float | None = None) -> dict[str, Any]:
+    """Step 6 on all training years after costs. ``around`` scores the nearby settings and
+    ``attacks`` replays the idea's own trades with a coin for their side and decided later
+    (``funnel.attacks``); both are only called for an idea that reaches the bar. An idea from a
+    link was found in the early years, so it must also reach ``link_bar`` on the late ones alone.
+    Every check can only fail an idea."""
     if not bar >= BAR:
         raise ValueError(f"the bar never goes below {BAR}")  # owner decision, 2026-12-15
     on = inside(score, TRAINING)
     by_market, daily = score.daily[:, on], score.total()[on]
     t, total, n = t_stat(daily), float(daily.sum()), len(daily)
+    gross, filled = score.gross.sum(axis=0)[on], int(score.trades[:, on].sum())
+    cost = float(gross.sum()) - total
     result: dict[str, Any] = {
-        "t": t, "net_r": total, "trades": int(score.trades[:, on].sum()),
-        "double_cost_t": t_stat(2 * daily - score.gross.sum(axis=0)[on]),
-        "without_best_days_r": without_best_days(daily)}
+        "t": t, "net_r": total, "trades": filled,
+        "double_cost_t": t_stat(2 * daily - gross), "double_cost_r": total - cost,
+        "cost_per_trade_r": cost / filled if filled else None,
+        "without_best_days_r": without_best_days(daily), **shape(score, on)}
     if not t >= bar:
         return {"passed": False, "checks": {"t_at_bar": False}, **result}
     days = [d for d, x in zip(score.days, on, strict=True) if x]
@@ -109,6 +121,9 @@ def screen(score: Score, around: Callable[[], Sequence[Score]], regime: str | No
     blocks = [float(daily[n * i // 4 : n * (i + 1) // 4].sum()) for i in range(4)]
     wild = score.wild[:, on]
     others = [float(s.total()[on].sum()) > 0 for s in around()]
+    attacked = attacks(on)
+    result["coin_flip_p95_r"] = float(np.percentile(attacked.coin, COIN_SHARE))
+    result |= {f"late_{k}_r": attacked.late[k] for k in (DELAY, *SHOWN)}
     checks = {
         "t_at_bar": True,
         "trades_enough": result["trades"] >= MIN_TRADES,
@@ -120,6 +135,15 @@ def screen(score: Score, around: Callable[[], Sequence[Score]], regime: str | No
         "wild_profit": regime == "calm" or float(by_market[wild].sum()) > 0,
         "profit_without_best_market": len(by_market) == 1
         or total > float(by_market.sum(axis=1).max()),
+        # The owner's 2R rule as traded: average win at least twice the average loss, net of costs.
+        "payoff_at_least_2r": result["per_trade"]["payoff"] is None
+        or result["per_trade"]["payoff"] >= TWO_R,
+        # Rule 7 and the Algovibes battery (2026-12-18): its side must matter, a minute's delay
+        # must not erase it, and costs must stay small against the risk.
+        "beats_coin_flip_direction": total > result["coin_flip_p95_r"],
+        "late_entry_profit": result[f"late_{DELAY}_r"] > 0,
+        "double_cost_profit": result["double_cost_r"] > 0,
+        "cost_per_trade_under_0_1r": not filled or cost / filled <= MAX_COST_R,
     }
     if link_bar is not None:
         result["late_t"] = t_stat(score.total()[inside(score, LATE)])

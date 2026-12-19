@@ -19,7 +19,7 @@ from algua.funnel.engine import Trade
 
 
 def rule(day, p):
-    return [Trade(1020, 1, p["stop"], p["stop"], m) for m in day.markets]
+    return [Trade(1020, 1, p["stop"], 2 * p["stop"], m) for m in day.markets]
 '''
 EVIDENCE = {"params": {"stop": 30}, "markets": ["GC", "HG"], "research": [3000, 300.0, 3000.0]}
 
@@ -47,11 +47,11 @@ def _judge(tmp_path, approve=True):
 
 def test_one_exam_per_code_and_per_name(tmp_path):
     inbox = tmp_path / "inbox"
-    assert exam.submit(inbox, "demo", IDEA, EVIDENCE)["submitted"]
-    assert not exam.submit(inbox, "other", IDEA, EVIDENCE)["submitted"]
-    assert not exam.submit(inbox, "demo", IDEA + "# tweak\n", EVIDENCE)["submitted"]
+    assert exam.submit(inbox, "demo", IDEA, EVIDENCE, True)["submitted"]
+    assert not exam.submit(inbox, "other", IDEA, EVIDENCE, True)["submitted"]
+    assert not exam.submit(inbox, "demo", IDEA + "# tweak\n", EVIDENCE, True)["submitted"]
     with pytest.raises(ValueError, match="evidence"):
-        exam.submit(inbox, "third", "x", {"params": {}})
+        exam.submit(inbox, "third", "x", {"params": {}}, True)
 
 
 @pytest.mark.parametrize("wrong", [
@@ -61,8 +61,8 @@ def test_one_exam_per_code_and_per_name(tmp_path):
     {"research": [3000, 300.0, 0.0]}, {"research": ["3000", 300.0, 3000.0]}])
 def test_evidence_the_judge_could_not_score_is_refused(tmp_path, sealed, wrong):
     with pytest.raises(ValueError, match=next(iter(wrong))):
-        exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE | wrong)
-    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)  # written by hand, it is not judged
+        exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE | wrong, True)
+    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE, True)  # edited by hand: not judged
     path = next((tmp_path / "inbox").glob("*.json"))
     path.write_text(json.dumps(json.loads(path.read_text()) | {"exam": EVIDENCE | wrong}))
     got = _judge(tmp_path)
@@ -77,13 +77,13 @@ def test_evidence_the_judge_could_not_score_is_refused(tmp_path, sealed, wrong):
     "def rule(day, p):\n    while True: pass"])
 def test_an_ideas_own_fault_is_its_verdict(tmp_path, sealed, broken, monkeypatch):
     monkeypatch.setattr(exam, "LIMIT", 1)
-    exam.submit(tmp_path / "inbox", "demo", broken, EVIDENCE)
+    exam.submit(tmp_path / "inbox", "demo", broken, EVIDENCE, True)
     assert _judge(tmp_path)["error"] == 1
 
 
 def test_an_idea_that_kills_the_judge_goes_to_the_back_of_the_queue(tmp_path, sealed, monkeypatch):
     for name in ("one", "two", "three"):
-        exam.submit(tmp_path / "inbox", name, IDEA + f"# {name}", EVIDENCE)
+        exam.submit(tmp_path / "inbox", name, IDEA + f"# {name}", EVIDENCE, True)
     seen = []
 
     def killed(scorer, doc):
@@ -101,7 +101,7 @@ def test_an_idea_that_kills_the_judge_goes_to_the_back_of_the_queue(tmp_path, se
 
 def test_an_idea_that_keeps_running_out_of_memory_gets_an_error(tmp_path, sealed):
     broken = "def rule(day, p):\n    raise MemoryError"
-    exam.submit(tmp_path / "inbox", "demo", broken, EVIDENCE)
+    exam.submit(tmp_path / "inbox", "demo", broken, EVIDENCE, True)
     for _ in range(exam.MAX_KILLS):
         with pytest.raises(RuntimeError, match="MemoryError"):
             _judge(tmp_path)
@@ -116,7 +116,7 @@ def test_the_judges_panel_needs_its_own_folder(tmp_path, monkeypatch):
 
 
 def test_judge_faults_never_add_up_to_a_verdict(tmp_path, sealed, monkeypatch):
-    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
+    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE, True)
     with monkeypatch.context() as patch:
         patch.setattr(exam, "_one", lambda scorer, doc: 1 / 0)
         for _ in range(exam.MAX_KILLS + 1):
@@ -133,7 +133,7 @@ def test_a_hole_in_the_sealed_data_spends_no_exam(tmp_path, sealed, monkeypatch,
     contract[gone] = 0
     holed = replace(sealed, contract=sealed.contract | {market: contract})
     monkeypatch.setattr(exam.Panel, "load", classmethod(lambda cls, path, end: holed))
-    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
+    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE, True)
     with pytest.raises(ValueError, match=f"no {market} between"):
         _judge(tmp_path)
     assert (tmp_path / "state" / "verdicts.jsonl").read_text() == ""
@@ -141,10 +141,10 @@ def test_a_hole_in_the_sealed_data_spends_no_exam(tmp_path, sealed, monkeypatch,
 
 def test_the_judge_itself_gives_one_exam_per_code_and_per_name(tmp_path, sealed):
     inbox = tmp_path / "inbox"
-    exam.submit(inbox, "demo", IDEA, EVIDENCE)
+    exam.submit(inbox, "demo", IDEA, EVIDENCE, True)
     first = next(inbox.glob("*.json"))
     (inbox / "0copy.json").write_text(first.read_text())
-    exam.submit(tmp_path / "else", "demo", IDEA + "# tweak", EVIDENCE)
+    exam.submit(tmp_path / "else", "demo", IDEA + "# tweak", EVIDENCE, True)
     tweak = json.loads(next((tmp_path / "else").glob("*.json")).read_text())
     (inbox / "0tweak.json").write_text(json.dumps(tweak | {"submitted_at": "2099"}))
     assert _judge(tmp_path)["judged"] == 1 and _judge(tmp_path)["judged"] == 1
@@ -153,7 +153,7 @@ def test_the_judge_itself_gives_one_exam_per_code_and_per_name(tmp_path, sealed)
 
 
 def test_only_reviewed_code_is_run(tmp_path, sealed, monkeypatch):
-    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
+    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE, True)
     with monkeypatch.context() as patch:
         patch.setattr(exam, "load_rule", lambda source: pytest.fail("ran unreviewed code"))
         got = _judge(tmp_path, approve=False)
@@ -171,7 +171,7 @@ def test_only_reviewed_code_is_run(tmp_path, sealed, monkeypatch):
 
 
 def test_a_long_run_leaves_the_rest_for_the_next(tmp_path, sealed, monkeypatch):
-    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
+    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE, True)
     monkeypatch.setattr(exam, "BUDGET", -1)
     assert _judge(tmp_path)["judged"] == 0
     monkeypatch.setattr(exam, "BUDGET", 60)
@@ -181,7 +181,7 @@ def test_a_long_run_leaves_the_rest_for_the_next(tmp_path, sealed, monkeypatch):
 def test_the_commands_judge_and_print_counts_only(tmp_path, sealed, monkeypatch):
     for name, folder in (("INBOX", "inbox"), ("STATE", "state")):
         monkeypatch.setenv(f"ALGUA_JUDGE_{name}", str(tmp_path / folder))
-    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
+    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE, True)
     (tmp_path / "state").mkdir()
     (tmp_path / "state" / "approved.txt").write_text(next((tmp_path / "inbox").glob("*")).stem)
     for command in ("judge", "exam-summary"):
@@ -192,8 +192,8 @@ def test_the_commands_judge_and_print_counts_only(tmp_path, sealed, monkeypatch)
 
 def test_a_judge_fault_spends_no_exam_and_stops_nobody(tmp_path, sealed, monkeypatch):
     inbox = tmp_path / "inbox"
-    exam.submit(inbox, "faulty", IDEA + "#", EVIDENCE | {"markets": ["CL"]})
-    exam.submit(inbox, "demo", IDEA, EVIDENCE)
+    exam.submit(inbox, "faulty", IDEA + "#", EVIDENCE | {"markets": ["CL"]}, True)
+    exam.submit(inbox, "demo", IDEA, EVIDENCE, True)
     real = s.Scorer.score
 
     def score(self, rule, params, markets, *window, **kwargs):
@@ -250,7 +250,7 @@ def test_luck_the_pooled_rule_passes_fails_the_sealed_rule():
 
 def test_every_verdict_names_its_rule(tmp_path, sealed):
     assert exam.RULE == sealed_rule(2.0)  # the preregistered run's choice, 2026-12-18
-    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
+    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE, True)
     got = _judge(tmp_path)
     row = json.loads((tmp_path / "state" / "verdicts.jsonl").read_text())
     assert row["rule"] == exam.RULE and got["rule"] == exam.RULE
@@ -260,8 +260,8 @@ def test_every_verdict_names_its_rule(tmp_path, sealed):
 def test_thirty_trades_must_be_on_separate_days(tmp_path, sealed, monkeypatch):
     seen = []
     monkeypatch.setattr(exam, "verdict",
-                        lambda r, x, n, rule=None: seen.append(n) or {"verdict": "fail"})
-    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
+                        lambda r, x, n, rule=exam.RULE: seen.append(n) or {"verdict": "fail"})
+    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE, True)
     _judge(tmp_path)
     got = s.Scorer(sealed).score(exam.load_rule(IDEA).rule, {"stop": 30}, ("GC", "HG"),
                                  exam.SEALED, exam.END, restate=False)
@@ -277,7 +277,7 @@ def test_judge_scores_once_and_publishes_counts_only(tmp_path, sealed):
     inbox = tmp_path / "inbox"
     inbox.mkdir()
     (inbox / ("b" * 64 + ".json")).write_text(json.dumps({"id": "old_style", "sha": "b" * 64}))
-    exam.submit(inbox, "demo", IDEA, EVIDENCE)
+    exam.submit(inbox, "demo", IDEA, EVIDENCE, True)
     first = _judge(tmp_path)
     assert (first["judged"], first["fail"]) == (2, 2)  # the old one and a coin flip
     assert first["unreadable_submissions"] == 0
@@ -296,7 +296,7 @@ def test_judge_uses_actual_costs(sealed):
     scorer = s.Scorer(cheap)
 
     def rule(day, p):
-        return [Trade(1020, 1, 30, 30, m) for m in day.markets]
+        return [Trade(1020, 1, 30, 60, m) for m in day.markets]
 
     window = (exam.SEALED, exam.END)
     actual = scorer.score(rule, {}, ("SP",), *window, restate=False)
@@ -313,9 +313,9 @@ def test_copper_ending_early_leaves_the_group_running(tmp_path, sealed, monkeypa
     seen = []
     real = exam.verdict
     monkeypatch.setattr(exam, "verdict",
-                        lambda r, x, n, rule=None: seen.append((x, n)) or real(r, x, n, rule))
+                        lambda r, x, n, rule=exam.RULE: seen.append((x, n)) or real(r, x, n, rule))
     monkeypatch.setattr(exam, "ENDS", {"HG": exam.SEALED})
-    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
+    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE, True)
     assert _judge(tmp_path)["error"] == 0
     assert seen[0][1] > 0 and np.abs(seen[0][0]).sum() > 0
 
@@ -323,7 +323,7 @@ def test_copper_ending_early_leaves_the_group_running(tmp_path, sealed, monkeypa
 def test_a_panel_that_stops_early_spends_no_exam(tmp_path, sealed, monkeypatch):
     short = replace(sealed, through=sealed.days[-1])
     monkeypatch.setattr(exam.Panel, "load", classmethod(lambda cls, path, end: short))
-    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE)
+    exam.submit(tmp_path / "inbox", "demo", IDEA, EVIDENCE, True)
     with pytest.raises(ValueError, match="must run from"):
         _judge(tmp_path)
     assert (tmp_path / "state" / "verdicts.jsonl").read_text() == ""
@@ -331,10 +331,10 @@ def test_a_panel_that_stops_early_spends_no_exam(tmp_path, sealed, monkeypatch):
 
 def test_a_bad_mailbox_file_blocks_nobody(tmp_path, sealed):
     inbox = tmp_path / "inbox"
-    exam.submit(inbox, "demo", IDEA, EVIDENCE)
+    exam.submit(inbox, "demo", IDEA, EVIDENCE, True)
     good = json.loads(next(inbox.glob("*.json")).read_text())
     (inbox / "0.json").write_text("{not json")
-    assert not exam.submit(inbox, "demo", IDEA + "#", EVIDENCE)["submitted"]
+    assert not exam.submit(inbox, "demo", IDEA + "#", EVIDENCE, True)["submitted"]
     (inbox / "1.json").write_text("[]")
     (inbox / "2.json").write_text(json.dumps(good | {"source": "altered"}))
     (inbox / "3.json").write_text(json.dumps(good | {"id": ["demo"]}))
@@ -347,3 +347,12 @@ def test_a_bad_mailbox_file_blocks_nobody(tmp_path, sealed):
     (tmp_path / "state" / "approved.txt").write_text(exam.ticket(good))
     got = _judge(tmp_path, approve=False)
     assert got["judged"] == 1 and got["unreadable_submissions"] == 8 and got["error"] == 0
+
+
+def test_verdicts_are_counted_by_the_rule_that_gave_them():
+    rows = [{"verdict": "fail", "judge": "holdout-v2"}, {"verdict": "pass", "judge": "funnel-1"},
+            {"verdict": "fail", "judge": "funnel-2", "rule": sealed_rule(2.0)}]
+    got = scoring.tally(rows, lambda r: POOLED if r["judge"].startswith("funnel") else "earlier")
+    assert got == {"earlier": {"pass": 0, "fail": 1, "inconclusive": 0, "error": 0},
+                   POOLED: {"pass": 1, "fail": 0, "inconclusive": 0, "error": 0},
+                   sealed_rule(2.0): {"pass": 0, "fail": 1, "inconclusive": 0, "error": 0}}

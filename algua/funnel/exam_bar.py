@@ -17,12 +17,22 @@ from typing import Any
 import numpy as np
 
 from algua.funnel.exam import MIN_DAYS
-from algua.funnel.fakes import OFTEN, PER_CELL, SEALED_SESSIONS, SEED, Fake, run_all, worthless
+from algua.funnel.fakes import (
+    OFTEN,
+    PER_CELL,
+    SEALED_SESSIONS,
+    SEED,
+    Fake,
+    attacks,
+    run_all,
+    worthless,
+)
 from algua.funnel.panel import Panel
 from algua.funnel.score import Score, Scorer
 from algua.funnel.steps import RESEARCH, TRAINING, first_test, inside, nearby, screen
 from algua.scoring.exam import POOLED, RULES, SEALED_BARS, sealed_rule
 
+IDEAS, POWER = 1000, 100  # a worthless and a planted-edge cell (amendments 1 and 3)
 DRAWS = 1000  # imitated exams per idea that reaches the exam
 EDGES = (0.1, 0.2, 0.3)  # planted R per filled trade
 PACE = (0.1, 0.2, 0.4)  # signal share for about 20, 50 and 100 filled trades a year (pilot)
@@ -82,7 +92,8 @@ def run(scorer: Scorer, fake: Fake) -> dict[str, Any]:
     if not first["passed"]:
         return out
     out["screen"] = screen(now, lambda: [_score(scorer, fake, p, TRAINING)
-                                         for p in nearby(fake.params)])["passed"]
+                                         for p in nearby(fake.params)],
+                           attacks(scorer, now, fake.edge))["passed"]
     if out["screen"] or fake.edge:
         out["exam"] = imitate(scorer, fake)
     return out
@@ -184,3 +195,17 @@ def _work(fake: Fake) -> dict[str, Any]:
 
 def run_cells(panel: Path, out: Path, fakes: Sequence[Fake], jobs: int) -> list[dict[str, Any]]:
     return run_all(panel, out, fakes, jobs, _work, _open)
+
+
+def main(panel: Path, out: Path, jobs: int, earlier: Path | None) -> dict[str, Any]:
+    """``algua funnel exam-bar``. ``earlier``: a fake run whose worthless ideas that passed the
+    screen are the only ones scored again (amendment 2); its agreement with this run is printed."""
+    todo = cells(IDEAS, POWER)
+    if earlier is not None:
+        keep = screened_in(earlier)
+        todo = [f for f in todo if f.edge or f.seed in keep]
+    got = table(run_cells(panel, out, todo, jobs))
+    if earlier is not None:
+        rows = [json.loads(x) for x in out.read_text().splitlines()]
+        got |= {"earlier_run": agreement(rows, earlier) | {"screened": len(keep)}}
+    return got

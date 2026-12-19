@@ -76,12 +76,16 @@ def test_nothing_happens_on_an_untraded_minute():
 
 def test_night_exits_pay_two_ticks():
     night, day = (e.Fill("stop", 0, 1, 100, p.index(hour), 90) for hour in (3, 9))
-    assert e.cost_ticks("SP", night) - e.cost_ticks("SP", day) == pytest.approx(1.0)
-    assert e.cost_ticks("SP", day) == pytest.approx(2 * 0.48 + 1)
+
+    def cost(market, fill):
+        return e.cost_ticks(market, fill, "limit")
+
+    assert cost("SP", night) - cost("SP", day) == pytest.approx(1.0)
+    assert e.cost_ticks("SP", day, "limit") == pytest.approx(2 * 0.48 + 1)
     # The micro euro moves in steps of two full-size ticks.
-    assert e.cost_ticks("6E", night) - e.cost_ticks("6E", day) == pytest.approx(2.0)
+    assert cost("6E", night) - cost("6E", day) == pytest.approx(2.0)
     target = e.Fill("target", 0, 1, 100, p.index(3), 110)
-    assert e.cost_ticks("SP", target) == pytest.approx(2 * 0.48)
+    assert e.cost_ticks("SP", target, "limit") == pytest.approx(2 * 0.48)
 
 
 def test_position_is_closed_when_nothing_trades_at_the_end():
@@ -91,7 +95,7 @@ def test_position_is_closed_when_nothing_trades_at_the_end():
     bars[i + 3 :, 4] = 0
     fill = e.replay(bars, Trade(i, 1, 50, 50, "NG"))
     assert (fill.outcome, fill.exit, fill.exit_minute) == ("force_flat", 10_004, None)
-    assert e.cost_ticks("NG", fill) == pytest.approx(2 * 0.6 + 2)
+    assert e.cost_ticks("NG", fill, "limit") == pytest.approx(2 * 0.6 + 2)
 
 
 def test_costs_are_restated_only_downward():

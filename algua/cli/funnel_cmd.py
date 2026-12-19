@@ -207,6 +207,22 @@ def report() -> None:
     emit(ok(summary(Ledger(ledger_path()))))
 
 
+@funnel_app.command("eda")
+@json_errors
+def eda(
+    idea: str | None = typer.Argument(None, help="An idea in the funnel's ledger."),
+    batch: bool = typer.Option(False, "--batch", help="Every idea, and a page across them."),
+    out: Path | None = typer.Option(None, help="Default: $ALGUA_DATA_DIR/funnel/eda."),
+    start: str | None = typer.Option(None, help="First day; default the training start."),
+    end: str | None = typer.Option(None, help="Day after the last; at most the validation start."),
+    here: bool = typer.Option(False, "--here", help="Run idea code in this process, not a jail."),
+) -> None:
+    """Exploratory pages of an idea's trades on the training years (server: licensed data)."""
+    from algua.funnel import eda_run
+
+    emit(ok(eda_run.command(idea, batch, out, (start, end), here, _panel())))
+
+
 @funnel_app.command("fakes")
 @json_errors
 def fakes(
@@ -214,35 +230,26 @@ def fakes(
     ideas: int = typer.Option(1000, help="Worthless ideas in each of the six cells."),
     power: int = typer.Option(200, help="Ideas with a real edge in each power cell."),
     jobs: int = typer.Option(4, help="Processes."),
+    entry: str = typer.Option("limit", help="The fake ideas' entry: limit, market or stop."),
+    rounds: int = typer.Option(3, help="Refinement rounds, each screened (0 to 3)."),
 ) -> None:
-    """How often worthless ideas pass the funnel (preregistered 2026-12-16)."""
+    """How often worthless ideas pass the funnel (preregistered 2026-12-16; entries 2026-12-18)."""
     from algua.funnel import fakes as f
 
-    emit(ok({"cells": f.table(f.run_all(_panel(), out, f.cells(ideas, power), jobs))}))
+    if entry not in f.ENTRIES or not 0 <= rounds <= f.ROUNDS:
+        raise ValueError(f"entry is one of {list(f.ENTRIES)}; rounds 0 to {f.ROUNDS}")
+    rows = f.run_all(_panel(), out, f.cells(ideas, power, entry), jobs, work=f.worker(rounds))
+    emit(ok({"cells": f.table(rows)}))
 
 
 @funnel_app.command("exam-bar")
 @json_errors
-def exam_bar(
-    out: Path = typer.Option(..., help="One line per fake idea; a rerun goes on where it stopped."),
-    ideas: int = typer.Option(1000, help="Worthless ideas in each of the six cells."),
-    power: int = typer.Option(100, help="Ideas with a planted edge in each power cell."),
-    jobs: int = typer.Option(2, help="Processes."),
-    screened_in: Path | None = typer.Option(
-        None, help="An earlier fake run: score again only its worthless ideas that passed."),
-) -> None:
+def exam_bar(out: Path = typer.Option(..., help="One line per idea; a rerun goes on there."),
+             jobs: int = typer.Option(2), screened_in: Path | None = typer.Option(None)) -> None:
     """The sealed-only exam's bar, from fake ideas at zero fixes (preregistered 2026-12-18)."""
     from algua.funnel import exam_bar as e
 
-    fakes = e.cells(ideas, power)
-    if screened_in is not None:
-        keep = e.screened_in(screened_in)
-        fakes = [f for f in fakes if f.edge or f.seed in keep]
-    got = e.table(e.run_cells(_panel(), out, fakes, jobs))
-    if screened_in is not None:
-        rows = [json.loads(x) for x in out.read_text().splitlines()]
-        got |= {"earlier_run": e.agreement(rows, screened_in) | {"screened": len(keep)}}
-    emit(ok(got))
+    emit(ok(e.main(_panel(), out, jobs, screened_in)))
 
 
 @funnel_app.command("links")

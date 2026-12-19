@@ -38,7 +38,7 @@ def facts(scorer: Scorer) -> dict[str, dict[str, Any]]:
         if not adrs:
             raise ValueError(f"{market}: the panel has no early years")
         main = (TRADED[market].main[0] - 17 * 60) % (24 * 60)
-        cost = cost_ticks(market, Fill("stop", 0, 0, 0, main, 0))
+        cost = cost_ticks(market, Fill("stop", 0, 0, 0, main, 0), "limit")
         names = list(BLOCKS)
         out[market] = {
             "cost": round(100 * cost / float(np.median(adrs)), 2),

@@ -23,6 +23,11 @@ that keeps the cause, and say so in one comment that starts with `# DIFFERS:`.
 
 **`day`**
 - `day.date`: the date the session ends. It runs from 17:00 the evening before to 15:00, Chicago time.
+- `day.events`: today's scheduled releases, each with the minute it comes out, such as `{"nfp": 870, "cpi": 870}`
+  (07:30 Chicago); empty on a day without one. The names are `"fomc"` (the statement), `"cpi"`, `"nfp"` (payrolls),
+  `"auction_7y"`, `"auction_10y"` and `"auction_30y"` (Treasury auctions, reopenings included). Use it for these
+  releases; never work their dates out from the date.
+- `day.month_end`: trading sessions left in the month after today: 0 on its last session, 1 on the one before.
 - `day.markets`: those of MARKETS that trade today. Loop over it.
 - `day.bars[m]`: an integer array of 1320 minutes x (open, high, low, close, volume). Prices are in ticks.
   Minute 0 is 17:00, 420 is 00:00, 840 is 07:00, 930 is 08:30, 1260 is 14:00. A minute without a trade has
@@ -33,12 +38,18 @@ that keeps the cause, and say so in one comment that starts with `# DIFFERS:`.
   Prices of two sessions compare only when the contract id is the same.
 - `day.prior(m, back)`: that market's minute bars `back` sessions ago (1 to 60), or None.
 
-**`Trade(index, side, stop, target, market, exit_index=None, trail=None, breakeven=None)`**
+**`Trade(index, side, stop, target, market, exit_index=None, trail=None, breakeven=None, entry="limit", offset=None)`**
 - `index`: the minute that decides. **Use bars only up to and including it.** Later minutes are faked in a
   check, and a trade that changes is refused. The order fills from the next minute on.
 - That minute needs volume above 0, or the trade is dropped. The last allowed index is 1303 (14:43).
 - `side`: 1 or -1. Sizes are whole ticks of at least 1: `max(round(day.adr[m] * p["stop"] / 100), 1)`.
+- **`target` is at least `2 * stop`** (the 2R rule); one trade under it stops the idea. Rounding can break
+  it, so compute the stop first and take `max(round(...), 2 * stop)` for the target.
 - `exit_index`: leave at that minute's open; at least `index + 2`.
+- `entry`: `"limit"` (a limit at the decision close: a pullback entry), `"market"` (the next minute's open) or
+  `"stop"` (a breakout entry, `offset` whole ticks beyond the decision close in the trade's direction, for
+  example `max(round(adr * p["beyond"] / 100), 1)`). Use the one the card's idea needs; `offset` only with
+  `"stop"`.
 - `market` is required. One position per market at a time; a later trade waits for the first to end.
 
 A small example of the form:
@@ -58,8 +69,9 @@ def rule(day, p):
         at = 900  # 08:00
         moved = bars[at, 3] - bars[0, 0]
         if bars[0, 4] and abs(moved) >= adr * p["move"] / 100:
-            out.append(Trade(at, -1 if moved > 0 else 1, max(round(adr * p["stop"] / 100), 1),
-                             max(round(adr * p["target"] / 100), 1), m))
+            stop = max(round(adr * p["stop"] / 100), 1)
+            target = max(round(adr * p["target"] / 100), 2 * stop)
+            out.append(Trade(at, -1 if moved > 0 else 1, stop, target, m))
     return out
 ```
 $problem
