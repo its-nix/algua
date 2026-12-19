@@ -337,7 +337,7 @@ files, and **no read access to the trading database**.
   a quarter of the luck that passed the screen through. A preregistered fake-idea run, never sealed data,
   measured each candidate bar ([result](research/2026-12-18-exam-sealed-only-result.md)); its rule picked 2.00,
   and on 2026-12-19 the owner chose the usual one-sided 5% bar, 1.65, to start from: about 5% of the luck
-  that passes the screen, for 6 to 13 points more power. Every verdict names its
+  that passes the screen, for 2 to 13 points more power (8 to 13 at +0.2 R). Every verdict names its
   rule; verdicts already given stand under the rule that gave them.
 - **Blind:** research never learns the result (rule 1), so no shot counts or caps are needed. **The owner
   sees pass / fail / inconclusive only, never the numbers**, and steers research only by broad themes,

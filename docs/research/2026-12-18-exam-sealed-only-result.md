@@ -62,7 +62,7 @@ The sealed-only exam is honest about luck, and it pays for that in power: two se
 trades, and that is all it reads. A real edge of +0.2 R that trades about 50 times a year passes about 57% of the
 time; at 20 a year, 38%; a +0.1 R edge mostly fails. The pooled rule passed most of these, but it passed a quarter
 of the luck too, so its passes could not be trusted. The preregistered rule chose 2.00; a lower bar
-(1.65) gives 6 to 13 points more power for about twice the luck (5.1%), and the owner chose it on 2026-12-19.
+(1.65) gives 2 to 13 points more power (8 to 13 at +0.2 R) for about twice the luck (5.1%), and the owner chose it on 2026-12-19.
 
 ## Ideas that took the exam
 `algua funnel exam-summary` (aggregate counts, read 2026-12-18): 6 judged, 0 pass, 3 fail, 3 inconclusive, 0
