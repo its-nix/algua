@@ -59,7 +59,7 @@ JUDGE_VERSION = "funnel-1"
 
 
 def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any],
-           desk_ready: bool = True) -> dict[str, Any]:
+           desk_ready: bool) -> dict[str, Any]:
     """Queue one idea. ``evidence`` holds ``params``, ``markets`` and ``research``. ``desk_ready``:
     whether the paper desk can place its entries; recorded beside the ticket, never in it."""
     _check_evidence(evidence)
@@ -74,7 +74,8 @@ def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any],
            "sha": sha, "source": source, "exam": evidence,
            "submitted_at": datetime.now(UTC).isoformat(timespec="seconds")}
     _write(inbox / f"{ticket(doc)}.json", json.dumps(doc), 0o644)
-    return {"submitted": True, "sha": sha, "id": idea, "ticket": ticket(doc)}
+    return {"submitted": True, "sha": sha, "id": idea, "ticket": ticket(doc),
+            "desk_ready": desk_ready}
 
 
 def ticket(doc: dict[str, Any]) -> str:

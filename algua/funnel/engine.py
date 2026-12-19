@@ -204,13 +204,13 @@ def net_r(trade: Trade, fill: Fill, restate: bool = True) -> float:
 
 def entries_in_code(source: str) -> set[str]:
     """Entries an idea's code can ask for, read from its text: every ``entry=`` it passes. One the
-    text does not fix (a variable, ``*`` or ``**``, a tenth positional argument) is ``unknown``."""
+    text does not fix (a variable, ``*`` or ``**``, a ninth positional argument) is ``unknown``."""
     found = set()
     for node in ast.walk(ast.parse(source)):
         if not isinstance(node, ast.Call):
             continue
         name = getattr(node.func, "id", getattr(node.func, "attr", None))
-        if name == "Trade" and (len(node.args) >= 10
+        if name == "Trade" and (len(node.args) >= 9
                                 or any(isinstance(a, ast.Starred) for a in node.args)):
             found.add("unknown")
         for word in node.keywords:
@@ -219,8 +219,7 @@ def entries_in_code(source: str) -> set[str]:
             elif word.arg == "entry":
                 value = word.value
                 fixed = isinstance(value, ast.Constant) and isinstance(value.value, str)
-                found.add(str(value.value) if isinstance(value, ast.Constant) and fixed
-                          else "unknown")
+                found.add(str(value.value) if fixed else "unknown")  # type: ignore[attr-defined]
     return found
 
 

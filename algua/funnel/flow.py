@@ -190,6 +190,7 @@ class Flow:
         except IdeaFault as exc:
             result = {"passed": False, "t": None, "checks": {"runs": False}}
             kept_back["error"] = str(exc)[:300]
+            kept_back["entries"] = sorted(entries_in_code(idea.source) | {"unknown"})
         else:
             kept_back["research"], entries = self._research(idea, kept)
             kept_back["entries"] = sorted(entries | {t.entry for _, t, _ in got.fills}
@@ -217,10 +218,9 @@ class Flow:
         if last.result["research"] is None:
             raise Refused(f"{name}: no evidence for the exam, its rule breaks after the "
                              "training years; a repaired idea needs a new name")
-        ready = desk_ready(last.result)
         return exam.submit(inbox, name, idea.refined_source(last.fixes), {
             "params": idea.params, "markets": list(idea.markets),
-            "research": last.result["research"]}, desk_ready=ready) | {"desk_ready": ready}
+            "research": last.result["research"]}, desk_ready=desk_ready(last.result))
 
 
 KEPT_BACK = ("research", "error", "entries")  # in the ledger, never in the screen's answer

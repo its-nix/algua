@@ -332,7 +332,7 @@ def test_the_desk_check_reads_the_code_too(run):
     assert flow.entries_in_code("Trade(1, 1, 2, 3, 'SP', entry='market')") == {"market"}
     assert flow.entries_in_code("Trade(1, 1, 2, 3, 'SP', entry=kind)") == {"unknown"}
     assert flow.entries_in_code("Trade(*args)") == {"unknown"}
-    assert flow.entries_in_code("Trade(1, 1, 2, 3, 'SP', None, None, None, 'stop', 4)") == {
+    assert flow.entries_in_code("Trade(1, 1, 2, 3, 'SP', None, None, None, 'stop', offset=4)") == {
         "unknown"}
     assert flow.entries_in_code("Trade(**kw)") == {"unknown"}
     assert flow.entries_in_code("replace(t, entry='stop', offset=3)") == {"stop"}
