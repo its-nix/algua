@@ -1,7 +1,8 @@
 """The funnel's record: every idea's exact code and every setting ever scored (rules 4 and 5).
 
 Rows are added, never changed. An idea's source is frozen at its first test; the same name with
-other code is refused, because a changed idea is a new idea.
+other code is refused, because a changed idea is a new idea. Its theme and tag (``funnel.tag``) are
+kept with it then, and never changed by a later test, a sheet edit or the idea's own code.
 """
 
 import hashlib
@@ -15,6 +16,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from algua.funnel.tag import tagged
+
 BUSY_S = 300.0  # long runs share the file
 
 TABLES = """
@@ -24,6 +27,8 @@ create table if not exists attempts (
     idea text not null references ideas (id), step text not null, fixes text not null,
     params text not null, version text not null, created text not null, result text not null,
     primary key (idea, step, fixes, params));
+create table if not exists origins (
+    id text primary key references ideas (id), theme text not null, tagged integer not null);
 """
 
 
@@ -55,8 +60,9 @@ class Ledger:
     def _open(self) -> sqlite3.Connection:
         return sqlite3.connect(self.path, timeout=BUSY_S)
 
-    def freeze(self, idea: str, source: str) -> None:
-        """Keep the exact code of a new idea; refuse a known name or code in any other pairing."""
+    def freeze(self, idea: str, source: str, theme: str = "owner") -> None:
+        """Keep the exact code of a new idea and where it came from; refuse a known name or code in
+        any other pairing. ``theme``: the ``from`` of its row, by hand the owner."""
         sha = hashlib.sha256(source.encode()).hexdigest()
         with closing(self._open()) as db, db:
             found = db.execute("select id, sha from ideas where id = ? or sha = ?",
@@ -68,6 +74,7 @@ class Ledger:
                                      "a changed idea needs a new name")
             if not found:
                 db.execute("insert into ideas values (?, ?, ?, ?)", (idea, sha, source, _now()))
+                db.execute("insert into origins values (?, ?, ?)", (idea, theme, tagged(theme)))
 
     def source(self, idea: str) -> str:
         with closing(self._open()) as db:
@@ -75,6 +82,16 @@ class Ledger:
         if row is None:
             raise ValueError(f"{idea}: not tested yet")
         return row[0]
+
+    def origin(self, idea: str) -> dict[str, Any]:
+        """Its theme, tag and freeze time. An idea frozen before tags were kept has no theme and
+        counts as tagged: nothing shows it was blind."""
+        with closing(self._open()) as db:
+            row = db.execute("select i.created, o.theme, o.tagged from ideas i left join origins o "
+                             "on o.id = i.id where i.id = ?", (idea,)).fetchone()
+        if row is None:
+            raise ValueError(f"{idea}: not tested yet")
+        return {"frozen": row[0], "theme": row[1], "tagged": row[2] is None or bool(row[2])}
 
     def add(self, attempts: Sequence[Attempt], version: str) -> None:
         """All of them or none."""

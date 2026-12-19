@@ -42,15 +42,15 @@ def _judge_paths() -> tuple[Path, Path]:
 @json_errors
 def build_panel(
     raw_dir: Path = typer.Option(..., "--raw-dir", help="Root of the owned Databento folders."),
-    for_judge: bool = typer.Option(False, help="Judge user only: the sealed years' panel."),
+    for_judge: bool = typer.Option(False, help="Judge user only: through the last owned day."),
 ) -> None:
     """Write the eight-market minute panel (ALGUA_FUNNEL_PANEL) from the owned price files."""
-    from algua.funnel import exam, panel
+    from algua.funnel import exam, forward, panel
 
     if for_judge:
         if not os.environ.get("ALGUA_FUNNEL_PANEL"):
             raise ValueError("set ALGUA_FUNNEL_PANEL to the judge's own folder")
-        about = panel.build(raw_dir, _panel(), exam.END, exam.FIRST, judge=True)
+        about = panel.build(raw_dir, _panel(), forward.OWNED, exam.FIRST, judge=True)
     else:
         about = panel.build(raw_dir, _panel())
     emit(ok(about))
@@ -163,9 +163,10 @@ def check(file: Path) -> None:
 def first_test(
     file: Path = typer.Argument(..., help="The idea; its file name is its name."),
     link: bool = typer.Option(False, help="The idea came from the link search."),
+    theme: str = typer.Option("owner", "--from", help="Its theme: reading and owner are tagged."),
 ) -> None:
-    """Step 4: freeze the idea's code and test it on 2010 to 2018, before costs."""
-    emit(ok(_flow().test(file.stem, file.read_text(), link)))
+    """Step 4: freeze the idea's code and where it came from, and test it on 2010 to 2018."""
+    emit(ok(_flow().test(file.stem, file.read_text(), link, theme)))
 
 
 @funnel_app.command("losses")

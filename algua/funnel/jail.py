@@ -124,8 +124,8 @@ class JailedFunnel:
     def check(self, file: Path) -> dict[str, Any]:
         return self._run("check", str(file))
 
-    def test(self, file: Path, link: bool) -> dict[str, Any]:
-        return self._run("test", str(file), *(["--link"] if link else []))
+    def test(self, file: Path, link: bool, theme: str) -> dict[str, Any]:
+        return self._run("test", str(file), *(["--link"] if link else []), "--from", theme)
 
     def losses(self, name: str) -> dict[str, Any]:
         return self._run("losses", name)

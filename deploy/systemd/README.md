@@ -80,7 +80,7 @@ sudo install -d -o algua-judge -g algua-judge -m 0700 /var/lib/algua-judge
 # place the owned files under /var/lib/algua-judge/{markets-raw/<market>,mes-raw}, owned by algua-judge
 sudo -u algua-judge env HOME=/var/lib/algua-judge ALGUA_FUNNEL_PANEL=/var/lib/algua-judge/panel \
   /home/algua/Projects/algua/.venv/bin/algua funnel build-panel \
-  --raw-dir /var/lib/algua-judge --for-judge
+  --raw-dir /var/lib/algua-judge --for-judge  # through funnel/forward.OWNED: rebuild after a top-up
 sudo -u algua install -d -m 0755 /home/algua/algua-data/futures-ideas/holdout-inbox
 ```
 

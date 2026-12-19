@@ -295,7 +295,7 @@ def test_pitches_that_are_never_usable_stop_the_batch_across_runs(desk):
 
 def test_an_idea_that_crashes_the_machine_is_put_aside(desk):
     class Broken(Pretend):
-        def test(self, file, link):
+        def test(self, file, link, theme):
             raise RuntimeError("funnel test: exit 137")
 
     book = Book()
@@ -321,7 +321,7 @@ def test_a_step_that_kills_the_whole_run_counts_too(desk):
         """As when the kernel or systemd ends the process: no handler of ours runs."""
 
     class Huge(Pretend):
-        def test(self, file, link):
+        def test(self, file, link, theme):
             raise Killed
 
     book = _book_with({"pitch": "too big"})
@@ -337,7 +337,7 @@ def test_a_step_that_kills_the_whole_run_counts_too(desk):
 
 def test_a_refusal_ends_the_idea_at_once_and_is_no_crash(desk):
     class Strict(Pretend):
-        def test(self, file, link):
+        def test(self, file, link, theme):
             raise Refused("PARAMS must be 4411.25")
 
     idea, model, _ = _one(desk, funnel=Strict())
@@ -411,6 +411,26 @@ def test_a_link_idea_brought_back_from_the_sheet_is_still_one(desk, tmp_path):
     w.run(0)
     assert [i["from"] for i in w.ideas()] == ["links"] * 3 + ["owner", "reading"]
     assert [c[2] for c in funnel.calls if c[0] == "test"] == [True] * 3 + [False] * 2
+    assert [c[3] for c in funnel.calls if c[0] == "test"] == ["links"] * 3 + ["owner", "reading"]
+
+
+def test_an_owner_row_marked_blind_goes_to_the_test_as_blind(desk):
+    funnel = Pretend()
+    book = _book_with({"pitch": "buy gold at eight", "from": "blind"})
+    w, _, _ = desk(funnel=funnel, book=book)
+    w.run(0)
+    assert w.ideas()[0]["from"] == "blind"
+    assert [c[2:] for c in funnel.calls if c[0] == "test"] == [(False, "blind")]
+
+
+def test_the_jail_passes_the_theme_to_the_test(tmp_path, monkeypatch):
+    box = jail.JailedFunnel(tmp_path / "panel", tmp_path / "ledger" / "ledger.db")
+    seen = []
+    monkeypatch.setattr(jail.JailedFunnel, "_run", lambda self, *args: seen.append(args) or {})
+    box.test(tmp_path / "x.py", False, "reading")
+    box.test(tmp_path / "x.py", True, "links")
+    assert seen == [("test", str(tmp_path / "x.py"), "--from", "reading"),
+                    ("test", str(tmp_path / "x.py"), "--link", "--from", "links")]
 
 
 def test_two_rows_with_one_id_are_two_ideas(desk):
@@ -589,17 +609,18 @@ def test_the_jail_reads_the_commands_own_answer(tmp_path, monkeypatch):
             "/bin/sh", "-c", f"printf '%s' '{text}'; exit {code}"])
         return jail.JailedFunnel(tmp_path, tmp_path / "l")
 
-    assert say('noise {"a": 1}\n{"ok": true, "passed": true}').test(tmp_path, False)["passed"]
+    plain = (tmp_path, False, "owner")
+    assert say('noise {"a": 1}\n{"ok": true, "passed": true}').test(*plain)["passed"]
     assert say('{"ok": false, "error": "x"}', 1).check(tmp_path)["error"] == "x"
     glued = "noise" + json.dumps({"ok": True, "checks": {"runs": False}}, indent=2)
     assert say(glued).screen("x")["checks"] == {"runs": False}
     with pytest.raises(RuntimeError, match="no panel"):
         say('{"ok": false, "error": "no panel"}', 1).screen("x")
     for odd in ([{}], [[1], None, "trades"], {"trades": [{"trades": {}}]}, "x", 1e999, None):
-        got = say(json.dumps({"passed": False, "checks": odd, "link": odd})).test(tmp_path, False)
+        got = say(json.dumps({"passed": False, "checks": odd, "link": odd})).test(*plain)
         assert got["passed"] is False  # no forged form is a crash of the machine
     with pytest.raises(Refused, match="new name"):
-        say('{"ok": false, "error": "a new name", "code": "idea_refused"}', 1).test(tmp_path, False)
+        say('{"ok": false, "error": "a new name", "code": "idea_refused"}', 1).test(*plain)
     with pytest.raises(RuntimeError, match="exit 137"):
         say("", 137).losses("x")
     assert "exit 137" in say("", 137).check(tmp_path)["error"]  # the writer can repair it
@@ -607,7 +628,7 @@ def test_the_jail_reads_the_commands_own_answer(tmp_path, monkeypatch):
         say("", "$(echo bwrap: no >&2; echo 1)").check(tmp_path)
     forged = {"passed": False, "checks": {"rose in March 2021": False, "trades_enough": False},
               "error": "gold fell in 2022", "gross_t": "4411.25", "trades": 7, "hint": 2021}
-    assert say(json.dumps(forged)).test(tmp_path, False) == {
+    assert say(json.dumps(forged)).test(*plain) == {
         "passed": False, "checks": {"trades_enough": False}, "gross_t": None, "trades": 7,
         "error": "its rule breaks"}  # nothing the idea's code says reaches writers or the sheet
     monkeypatch.setattr(jail, "SECONDS", 0.1)
@@ -615,7 +636,7 @@ def test_the_jail_reads_the_commands_own_answer(tmp_path, monkeypatch):
     box = jail.JailedFunnel(tmp_path, tmp_path / "l")
     assert "ran longer" in box.check(tmp_path)["error"]  # the writer can make it faster
     with pytest.raises(RuntimeError, match="ran longer"):  # a slow server is not the idea's fault
-        box.test(tmp_path, False)
+        box.test(*plain)
 
 
 # --- what writers see, and the command ------------------------------------------------------------

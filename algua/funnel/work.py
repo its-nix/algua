@@ -41,7 +41,7 @@ class Funnel(Protocol):
     """The funnel's commands on one idea (``algua funnel ...``), as dictionaries."""
 
     def check(self, file: Path) -> dict[str, Any]: ...
-    def test(self, file: Path, link: bool) -> dict[str, Any]: ...
+    def test(self, file: Path, link: bool, theme: str) -> dict[str, Any]: ...
     def losses(self, name: str) -> dict[str, Any]: ...
     def fix(self, name: str, fix: str) -> dict[str, Any]: ...
     def screen(self, name: str) -> dict[str, Any]: ...
@@ -97,7 +97,7 @@ class Work:
 
     def pitch(self, room: int) -> None:
         """At most ``room`` new ideas."""
-        made = [i for i in self.ideas() if i["from"] != "owner"]
+        made = [i for i in self.ideas() if i["from"] not in ("owner", "blind")]
         earlier = _lines(i["pitch"] for i in self.ideas())
         theme, text, free = self.themes.next(made, self.useless)
         try:
@@ -170,7 +170,8 @@ class Work:
 
     def test(self, idea: dict[str, Any]) -> None:
         source = self.file(idea).read_text()
-        idea["first_test"] = got = self.funnel.test(self.file(idea), idea["from"] == "links")
+        idea["first_test"] = got = self.funnel.test(self.file(idea), idea["from"] == "links",
+                                                    idea["from"])  # the ledger keeps its tag
         if "link" not in idea:
             idea["link"] = self.sheet.add_copy(
                 f"{idea['id']} {idea['card']['name']}.txt", f"{card_text(idea)}\n\n{source}")
