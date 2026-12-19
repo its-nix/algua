@@ -335,3 +335,53 @@ def test_each_flag_at_its_edge(scored, flag, parts):
     _, v = scored
     assert eda.flags(_crafted(v)) == []
     assert eda.flags(_crafted(v, **parts)) == [flag]
+
+
+def test_an_idea_older_than_the_2r_rule_is_drawn_and_flagged():
+    """The page decides nothing: it replays a pre-2R idea and flags its trades under 2R."""
+    from datetime import timedelta
+
+    from algua.funnel import eda, eda_run, panel
+    from algua.funnel import score as s
+    from algua.funnel.engine import Trade
+
+    scorer = s.Scorer(panel.synthetic(120))
+    days = (scorer.panel.days[0], scorer.panel.days[-1] + timedelta(1))
+
+    def one_r(day, p):
+        return [Trade(900, 1, 30, 30, m) for m in day.markets]
+
+    with pytest.raises(s.UnderTwoR):
+        scorer.score(one_r, {}, ("GC",), *days)
+    got = scorer.score(one_r, {}, ("GC",), *days, two_r=False)
+    assert eda.views(scorer, got, {}, ())["headline"]["trades"] > 0
+    assert eda_run.under_2r(got) == len(got.fills) > 0 and "under_2r_design" in eda.FLAGS
+
+
+def test_a_pre_2r_idea_in_the_ledger_gets_its_page_and_flag(scorer, tmp_path, monkeypatch):
+    """Recorded before the rule (TWO_R was 1 then, in effect); drawn after it, with the flag."""
+    from algua.funnel import score as s
+
+    ledger = Ledger(tmp_path / "ledger.db")
+    with monkeypatch.context() as m:
+        m.setattr(s, "TWO_R", 1)
+        flow.Flow(scorer, ledger).test("old_1r", IDEA.replace("2 * p[\"stop\"]", "p[\"stop\"]"))
+    flow.Flow(scorer, ledger).test("new_2r", IDEA)
+    out = tmp_path / "eda"
+    for name, under in (("old_1r", True), ("new_2r", False)):
+        eda_run.one(scorer, ledger, name, out, ALL)
+        v = json.loads((out / f"{name}.json").read_text())["views"]
+        assert (v["headline"]["trades_under_2r"] > 0) is under
+        assert ("under_2r_design" in v["flags"]) is under
+
+
+def test_refine_applies_fixes_to_pre_2r_trades_only_when_asked(scorer):
+    from algua.funnel.fixes import refine
+
+    def one_r(day, p):
+        return [Trade(900, 1, 30, 30, m) for m in day.markets]
+
+    day = next(d for i in range(len(scorer.panel.days)) if (d := scorer.day(i, ("GC",))).markets)
+    assert {t.index for t in refine(one_r, ["leave_after_1h"])(day, {})} == {900}
+    assert all(t.exit_index == 960 for t in refine(one_r, ["leave_after_1h"], two_r=False)(day, {}))
+    assert refine(one_r, ["leave_after_1h"])(day, {})[0].exit_index is None  # left unfixed

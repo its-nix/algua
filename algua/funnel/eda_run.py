@@ -28,7 +28,7 @@ from algua.funnel.flow import Idea
 from algua.funnel.jail import JailedFunnel
 from algua.funnel.ledger import Attempt, Ledger, ledger_path
 from algua.funnel.panel import Panel
-from algua.funnel.score import Scorer
+from algua.funnel.score import TWO_R, Score, Scorer
 from algua.markets.specs import VALIDATION_START
 from algua.primitives.atomic_io import write_text_atomic
 
@@ -58,16 +58,25 @@ def recorded(ledger: Ledger, name: str) -> dict[str, Any]:
             "nearby": [(a.params, a.result) for a in done if a.step == "nearby"]}
 
 
+def under_2r(score: Score) -> int:
+    """Trades that aim under 2R: only an idea from before the rule (funnel-3) has any."""
+    return sum(t.target < TWO_R * t.stop for _, t, _ in score.fills)
+
+
 def one(scorer: Scorer, ledger: Ledger, name: str, out: Path, span: tuple[date, date]
         ) -> dict[str, Any]:
     """Score one idea over ``span`` and write ``<idea>.html`` and ``<idea>.json``."""
     span = window(*span)
     idea, rec = Idea.load(name, ledger.source(name)), recorded(ledger, name)
-    score = scorer.score(refine(idea.rule, rec["fixes"], idea.signal), idea.params, idea.markets,
-                         *span)
+    # The page decides nothing, so it also replays ideas written before the 2R rule (funnel-3);
+    # it flags their trades under 2R instead of stopping.
+    score = scorer.score(refine(idea.rule, rec["fixes"], idea.signal, two_r=False), idea.params,
+                         idea.markets, *span, two_r=False)
     # The screen scored the nearby settings on the whole training years: no other window compares.
     whole = span == steps.TRAINING
     v = views(scorer, score, idea.params, rec["nearby"] if whole else ())
+    v["headline"]["trades_under_2r"] = under = under_2r(score)
+    v["flags"] += ["under_2r_design"] if under else []
     v["nearby"]["whole_training"] = whole
     return _write(out, {"idea": name, "window": [d.isoformat() for d in span],
                         "markets": list(idea.markets), "params": idea.params,
