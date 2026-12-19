@@ -52,8 +52,9 @@ Share passing the screen at zero fixes, with the one-sided 95% upper bound in br
   of the 5,000 stop ideas passed it.
 - **Expected by luck.** `algua funnel report` prints the luck share of the limit run's worst cell (0.4%, at most
   0.91%). The worst stop cell is 0.8%, at most 1.44%. For a batch of 50 stop ideas that is 0.4 to 0.7 passes by luck,
-  not 0.2 to 0.5. Whether the report should use the worse figure for ideas with a stop entry is the owner's call; this
-  note changes nothing.
+  not 0.2 to 0.5. The owner chose on 2026-12-19 that the report uses the worse figure: since then each tested
+  idea counts at the worst figure among the entries its code names (market 0.5%, at most 1.05%; stop 0.8%, at most
+  1.44%; an entry the code does not fix counts as stop), in `algua/funnel/luck.py`.
 - **Few stop ideas on 10% of one market's days pass the first test** (10%, against 72% with a market entry). A stop
   order 10% of the range away often does not fill, so most of them trade on fewer than 20 days a year.
 

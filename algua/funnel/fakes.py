@@ -44,8 +44,8 @@ from algua.scoring.exam import exam
 SEED = 20261216
 OFTEN = (0.1, 0.3, 1.0)
 # Stop and target, percent of the average range, all at least 2R since funnel-3 (2026-12-19). The
-# published fake-idea runs (2026-12-16) drew ((25, 25), (25, 50), (15, 60)); MAX_FIXES and LUCK
-# in flow.py come from that grid.
+# published fake-idea runs (2026-12-16) drew ((25, 25), (25, 50), (15, 60)); MAX_FIXES and the
+# luck figures (flow.py, luck.py) come from that grid.
 SIZES = ((20, 40), (25, 50), (15, 60))
 DAY, WHOLE = (index(8, 30), index(14)), (0, index(14))
 SIGNAL = ("threshold", 1)
