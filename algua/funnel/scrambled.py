@@ -16,7 +16,7 @@ from algua.funnel.engine import Trade
 from algua.funnel.fakes import OFTEN, ROUNDS, SEED, SIZES, run, run_all, upper95
 from algua.funnel.links import MOMENTS, SHOWN, Measured, measure, shifts, strengths, strongest
 from algua.funnel.panel import Panel
-from algua.funnel.score import Day, Scorer
+from algua.funnel.score import TWO_R, Day, Scorer
 
 MOST = 0.02  # the share of worthless ideas that may pass
 SCRAMBLES = 100
@@ -60,8 +60,12 @@ class Scrambled:
         if v == 0 or round(abs(v) * 1000) < params["threshold"]:
             return []
         side = self.way if v > 0 else -self.way
-        return [Trade(self.minute, side, max(round(day.adr[m] * params["stop"] / 100), 1),
-                      max(round(day.adr[m] * params["target"] / 100), 1), m) for m in day.markets]
+        out = []
+        for m in day.markets:
+            stop = max(round(day.adr[m] * params["stop"] / 100), 1)
+            target = max(round(day.adr[m] * params["target"] / 100), TWO_R * stop)
+            out.append(Trade(self.minute, side, stop, target, m))
+        return out
 
 
 @dataclass(frozen=True)

@@ -246,8 +246,8 @@ def test_the_random_control_keeps_the_entry_and_rescales_its_offset():
     scorer.replay = watch  # type: ignore[method-assign]
 
     def rule(day, params):
-        return [Trade(p.index(9), 1, max(round(day.adr["GC"] / 4), 1),
-                      max(round(day.adr["GC"] / 2), 1), "GC", entry="stop",
+        stop = max(round(day.adr["GC"] / 4), 1)
+        return [Trade(p.index(9), 1, stop, 2 * stop, "GC", entry="stop",
                       offset=max(round(day.adr["GC"] / 10), 1))]
 
     got = scorer.score(rule, {"x": 1}, ("GC",), date.min, date.max)

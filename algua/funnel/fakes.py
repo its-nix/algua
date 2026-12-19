@@ -22,10 +22,14 @@ from typing import Any, Protocol
 
 import numpy as np
 
+from algua.funnel.attacks import DELAY, SHOWN, Attacked, Attacks, coin_runs, delayed
 from algua.funnel.engine import ENTRIES, Trade, gross_r, net_r
+from algua.funnel.fake_table import ROUNDS  # with table and upper95, kept here for callers
+from algua.funnel.fake_table import table as table
+from algua.funnel.fake_table import upper95 as upper95
 from algua.funnel.fixes import NAMES, refine
 from algua.funnel.panel import Panel, index
-from algua.funnel.score import Day, Rule, Score, Scorer
+from algua.funnel.score import TWO_R, Day, Rule, Score, Scorer
 from algua.funnel.steps import (
     RESEARCH,
     TRAINING,
@@ -39,10 +43,12 @@ from algua.scoring.exam import exam
 
 SEED = 20261216
 OFTEN = (0.1, 0.3, 1.0)
-SIZES = ((25, 25), (25, 50), (15, 60))  # stop and target, percent of the average range
+# Stop and target, percent of the average range, all at least 2R since funnel-3 (2026-12-19). The
+# published fake-idea runs (2026-12-16) drew ((25, 25), (25, 50), (15, 60)); MAX_FIXES and LUCK
+# in flow.py come from that grid.
+SIZES = ((20, 40), (25, 50), (15, 60))
 DAY, WHOLE = (index(8, 30), index(14)), (0, index(14))
 SIGNAL = ("threshold", 1)
-ROUNDS = 3
 PER_CELL = 100_000  # seeds set aside for each cell
 CELLS = 24  # cells of one entry type: four edges, three frequencies, one market or a group
 BEYOND = 10  # a stop entry's level past the decision close, percent of the average range
@@ -95,8 +101,8 @@ class Fake:
         out = []
         for k, m in enumerate(TRADED):
             if m in day.markets and strength[k] >= params["threshold"]:
-                stop, target = (max(round(day.adr[m] * params[x] / 100), 1)
-                                for x in ("stop", "target"))
+                stop = max(round(day.adr[m] * params["stop"] / 100), 1)
+                target = max(round(day.adr[m] * params["target"] / 100), TWO_R * stop)
                 at = minutes[k] if self.minute is None else self.minute
                 offset = (max(round(day.adr[m] * params["beyond"] / 100), 1)
                           if self.entry == "stop" else None)
@@ -107,17 +113,37 @@ class Fake:
 def worthless(scorer: Scorer, got: Score, edge: float = 0.0) -> Score:
     """``got`` with every trade's result replaced by a fair coin's, plus ``edge`` per fill."""
     daily, gross = np.zeros_like(got.daily), np.zeros_like(got.gross)
+    for (col, trade, fill), fair in zip(got.fills, _fair(scorer, got, edge), strict=True):
+        k = got.markets.index(trade.market)
+        daily[k, col] += fair
+        gross[k, col] += fair + gross_r(trade, fill) - net_r(trade, fill)
+    return replace(got, daily=daily, gross=gross)
+
+
+def _fair(scorer: Scorer, got: Score, edge: float) -> list[float]:
+    """Each trade's worthless result: half the difference between its side and the other."""
     row = {d: i for i, d in enumerate(scorer.panel.days)}
+    out = []
     for col, trade, fill in got.fills:
         other = replace(trade, side=-trade.side)
         mine = gross_r(trade, fill)
         fair = (mine - gross_r(other, scorer.replay(row[got.days[col]], other))) / 2
-        if fill.entry_minute is not None:
-            fair += edge
-        k = got.markets.index(trade.market)
-        daily[k, col] += fair
-        gross[k, col] += fair + mine - net_r(trade, fill)
-    return replace(got, daily=daily, gross=gross)
+        out.append(fair + (edge if fill.entry_minute is not None else 0.0))
+    return out
+
+
+def attacks(scorer: Scorer, got: Score, edge: float = 0.0) -> Attacks:
+    """The screen's attacks on a worthless idea. The other side of a worthless trade is its result
+    turned over, edge included: an edge in its side is what the coin takes away."""
+
+    def attacked(on: np.ndarray) -> Attacked:
+        same = np.array([x for (col, _, _), x in zip(got.fills, _fair(scorer, got, edge),
+                                                     strict=True) if on[col]])
+        return Attacked(coin_runs(same, -same), {
+            k: float(worthless(scorer, delayed(scorer, got, k, on), edge).total()[on].sum())
+            for k in (DELAY, *SHOWN)})
+
+    return attacked
 
 
 class Worthless(Protocol):
@@ -150,7 +176,8 @@ def run(scorer: Scorer, fake: Worthless, menu: Sequence[str] = NAMES,
         regime = next((f[5:] for f in fixes if f in ("only_calm", "only_wild")), None)
         rule = refine(fake.rule, fixes, SIGNAL)
         # A link passes a bar of minus infinity here: the bar is chosen later, from ``late_t``.
-        result = screen(got, lambda: [score(rule, p) for p in nearby(fake.params)], regime,
+        result = screen(got, lambda: [score(rule, p) for p in nearby(fake.params)],
+                        attacks(scorer, got, fake.edge), regime,
                         link_bar=float("-inf") if fake.link else None)
         out = {"t": round(result["t"], 3), "passed": result["passed"],
                "failed": [k for k, ok in result["checks"].items() if not ok]}
@@ -255,37 +282,3 @@ def run_all(panel: Path, out: Path, fakes: Sequence[Any], jobs: int,
             pool.shutdown(cancel_futures=True)  # or every idea still queued would run first
             raise
     return rows
-
-
-def upper95(passed: int, n: int) -> float:
-    """One-sided 95% Clopper-Pearson upper bound on a pass rate."""
-    from scipy.stats import beta
-
-    return 1.0 if passed == n else float(beta.ppf(0.95, passed + 1, n - passed))
-
-
-def table(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Pass rates per cell, by the number of refinement rounds allowed."""
-    out = []
-
-    def key(r: dict[str, Any]) -> tuple[str, float, float, bool]:
-        return r.get("entry", "limit"), r["edge"], r["often"], r["group"]
-
-    for k in sorted({key(r) for r in rows}):
-        cell = [r for r in rows if key(r) == k]
-        n = len(cell)
-        # Rows of earlier runs hold no ``rounds``; they all had ROUNDS.
-        depths = {len(r["screens"]) for r in cell if r["first_test"]}
-        if len(depths) > 1:
-            raise ValueError(f"cell {k} mixes runs with different numbers of rounds")
-        depth = depths.pop() if depths else 1 + max(r.get("rounds", ROUNDS) for r in cell)
-        passes = [sum(r["first_test"] and r["screens"][j]["passed"] for r in cell)
-                  for j in range(depth)]
-        out.append({"entry": k[0], "edge": k[1], "often": k[2], "group": k[3], "ideas": n,
-                    "first_test": round(sum(r["first_test"] for r in cell) / n, 4),
-                    "fix_kept": sum(ok for r in cell for _, ok in r["fixes"]),
-                    "fix_offered": sum(len(r["fixes"]) for r in cell),
-                    "screen": [round(p / n, 4) for p in passes],
-                    "screen_upper95": [round(upper95(p, n), 4) for p in passes],
-                    "exam": round(sum(bool(r.get("exam")) for r in cell) / n, 4)})
-    return out

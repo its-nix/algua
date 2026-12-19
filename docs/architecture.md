@@ -13,7 +13,7 @@ dashboard, leap/forage ideation) was deleted on 2026-12-14; the git history keep
 | `algua/scoring` | The shared scorer. `score.py`: t over every session, costs on, double-cost, best-days-removed, halves, by-year, random-direction share and the screen verdict. `checks.py`: Sharpe, Newey–West alpha, deflated Sharpe, the circular-shift placebo, nearby settings, the look-ahead check and the lab's eight-check gate (the lab now calls these). `weights.py`: daily portfolio weights to returns with bps costs and roll round trips. Pure arithmetic. |
 | `algua/trials` | The single trial ledger: `ledger.csv` (snapshots of the machine ledgers and one row per hand-run study) and `lab_variants.txt` (the union of the two lab ledgers). `ledger.count` is the one trial count; the lab's deflated Sharpe uses it. Reads files only. |
 | `algua/studies` | Studies on the shared layer. `reproduce.py` lists the recorded numbers of past tests and `algua study reproduce` checks the shared layer still gives them. |
-| `algua/funnel` | The one funnel ([design](superpowers/specs/2026-12-15-one-funnel-design.md)), being built. `panel.py`: eight markets on one 17:00-15:00 Chicago minute grid, memory-mapped. `engine.py`: one trade's fills and costs in any market, entering with a limit, market or stop order (the paper desk places limits only, so a screen records whether the desk can place an idea's entries). `score.py`: what a rule sees, its daily R per market, the random-entry control and the look-ahead check. `fixes.py`: the fixed menu of fixes; [none may be used now](research/2026-12-16-funnel-fake-ideas-result.md). `steps.py`: the first test, the fix decision, the screen and the loss report. `flow.py` and `ledger.py`: one idea through those steps, in order, with its frozen code and every setting scored on record. `fakes.py`: worthless ideas through the same steps. `exam.py`: the blind judge, on the same code. |
+| `algua/funnel` | The one funnel ([design](superpowers/specs/2026-12-15-one-funnel-design.md)), being built. `panel.py`: eight markets on one 17:00-15:00 Chicago minute grid, memory-mapped. `engine.py`: one trade's fills and costs in any market, entering with a limit, market or stop order (the paper desk places limits only, so a screen records whether the desk can place an idea's entries). `score.py`: what a rule sees, its daily R per market, the random-entry control and the look-ahead check. `attacks.py`: the screen's coin-flip and late-entry replays of an idea's own trades. `fixes.py`: the fixed menu of fixes; [none may be used now](research/2026-12-16-funnel-fake-ideas-result.md). `steps.py`: the first test, the fix decision, the screen and the loss report. `flow.py` and `ledger.py`: one idea through those steps, in order, with its frozen code and every setting scored on record. `fakes.py`: worthless ideas through the same steps. `exam.py`: the blind judge, on the same code. `eda.py`, `eda_svg.py`, `eda_page.py` and `eda_run.py`: `algua funnel eda`, one self-contained page per idea and per batch on the training years only, from the ledger and the frozen code run in the jail (pages drawn outside it); they decide nothing and stay in the data folder (skill: `.agents/skills/funnel-eda`). |
 | `algua/futures` | Futures research and the attended paper desk experiment: contract conventions (`market.py`), price loading with the sealed cutoff (`prices.py`; `continuation_real.py` for the old idea engine), the minute simulator and equal-risk scorer (`vol_search.py`, `screen_v3.py`), the idea ledger (`idea_ledger.py`), what an idea file reads and returns (`intraday_search.py`, `intraday_ideas.py`), the cross-market cache (`cross_market.py`), prop-firm replay (`prop_replay.py`) and the offline/IBKR-paper desk modules (`offline_desk.py`, `journal.py`, `ibkr_*.py`). |
 | `algua/futures/ideas` | One file per intraday idea, written by the research worker. |
 | `algua/lab` | The cross-asset lab: a free data lake (ETFs, crypto perpetuals, FRED macro, daily futures from the shared reader), the scorer with controls and the deflated Sharpe (`evaluate.py`), and the lab's own trial ledger (`runner.py`), whose verdicts use the single count in `algua/trials`. |
@@ -94,6 +94,25 @@ deleted on 2026-12-15 (`docs/research/2026-12-14-shared-layer-reproduction.md`, 
 
 The funnel's engine (2026-12-16) trades eight markets over the funded trading day and the judge runs
 on it. It plays every trade of the old ideas exactly as the old engine did
-(`docs/research/2026-12-16-funnel-engine-parity.md`). The old idea engine (`continuation_real.py`,
+(`docs/research/2026-12-16-funnel-engine-parity.md`). Since funnel-2 (2026-12-18) a rule also sees
+today's scheduled releases and the sessions left in the month, both from schedules published in
+advance (`funnel/dates.py`); the desk does not run funnel rules yet, and when it does it must hand
+them the same `Day` (rule 10). Each test and screen also prints the smallest detectable R per trade,
+win rate, payoff, worst day, drawdown and longest losing streak (`funnel/shape.py`). Since funnel-3
+(2026-12-19) the owner's 2R rule is enforced: a card's target is at least twice its stop
+(`funnel/card.py`), one trade with a target under twice its stop stops the idea (`score.py`,
+`UnderTwoR`; fixes and nearby settings never go under it), and the screen fails an idea whose
+average win is under twice its average loss after costs (`payoff_at_least_2r`). Since funnel-4
+(2026-12-19) the screen also attacks an idea that reaches the bar with four checks that can only
+fail it (`funnel/attacks.py`, `steps.screen`): its own trades with a fair coin for each side, 1,000
+draws from a fixed seed, must not reach its training net R at their 95th percentile
+(`beats_coin_flip_direction`, the random-direction control of rule 7); the same trades decided a
+minute later must still make money (`late_entry_profit`; +5 and +15 minutes are shown, never
+decide); it must make money at double costs (`double_cost_profit`); and its average cost per filled
+trade must be at most 0.1R (`cost_per_trade_under_0_1r`). The first-test and screen random-timing
+control (one partner session, same side) stays. Since funnel-5 (2026-12-19, owner decision) an
+idea that passes the screen but does not make money in the year after training (2023-11-26 to
+2024-11-26, `steps.VALIDATION`) is refused at submit and never reaches the exam; that year's net R
+stays in the ledger and never in a step's answer. The old idea engine (`continuation_real.py`,
 `overnight_context.py`, `cross_market.py`, `idea_ledger.py`) stays as a record and reference until
 the funnel's own idea loop replaces it.

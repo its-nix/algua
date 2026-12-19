@@ -207,6 +207,22 @@ def report() -> None:
     emit(ok(summary(Ledger(ledger_path()))))
 
 
+@funnel_app.command("eda")
+@json_errors
+def eda(
+    idea: str | None = typer.Argument(None, help="An idea in the funnel's ledger."),
+    batch: bool = typer.Option(False, "--batch", help="Every idea, and a page across them."),
+    out: Path | None = typer.Option(None, help="Default: $ALGUA_DATA_DIR/funnel/eda."),
+    start: str | None = typer.Option(None, help="First day; default the training start."),
+    end: str | None = typer.Option(None, help="Day after the last; at most the validation start."),
+    here: bool = typer.Option(False, "--here", help="Run idea code in this process, not a jail."),
+) -> None:
+    """Exploratory pages of an idea's trades on the training years (server: licensed data)."""
+    from algua.funnel import eda_run
+
+    emit(ok(eda_run.command(idea, batch, out, (start, end), here, _panel())))
+
+
 @funnel_app.command("fakes")
 @json_errors
 def fakes(

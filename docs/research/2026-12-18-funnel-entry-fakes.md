@@ -64,6 +64,11 @@ Share passing the screen at zero fixes, with the one-sided 95% upper bound in br
   still going (`algua-entry-fakes-market` and `algua-entry-fakes-stop`, output in
   `/home/algua/scratch/entry-fakes-3cf62210/` on the research server) and resume where they stop. This cell passed 0.2%
   with a limit entry. Until it finishes, the claim covers five of the six cells.
+- **The screen has changed since the run.** It ran on the funnel-1 screen. Main has since added the 2R rule
+  (funnel-3), four kill-only checks (funnel-4) and the validation-year check before the exam (funnel-5). The new
+  checks can only stop more ideas. The 2R rule also changes the fake ideas themselves: a target is now at least twice
+  the stop, and the 25/25 size no longer exists. So the rates above describe the old screen. For the current screen
+  they are most likely upper estimates, but that was not measured.
 - No fixes were tried, so these rates say nothing about a future `MAX_FIXES` above 0.
 - A stop entry's level is one setting, 10% of the range. Other levels were not tried.
 - As in the limit run, a fake idea beats random timing more easily than a worthless real one: the random trades it is

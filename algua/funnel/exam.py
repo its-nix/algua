@@ -55,7 +55,8 @@ MAX_KILLS = 3
 MIN_DAYS = 30
 LIMIT = 600  # seconds for one idea; an ordinary one takes a few
 BUDGET = 2700  # start no idea later than this in one run: the service is stopped after 3600
-JUDGE_VERSION = "funnel-1"
+JUDGE_VERSION = "funnel-2"  # rules also see ``Day.events`` and ``Day.month_end``
+TAKES = ("funnel-1", JUDGE_VERSION)  # a funnel-1 rule scores the same here
 
 
 def submit(inbox: Path, idea: str, source: str, evidence: dict[str, Any],
@@ -207,14 +208,14 @@ def _check_coverage(panel: Panel) -> None:
 
 def _mailbox(inbox: Path) -> tuple[list[dict[str, Any]], int]:
     """This judge's submissions, and how many files could not be read. A bad file is left where it
-    is and spends no exam; submissions to the earlier judge are not this one's."""
+    is and spends no exam; submissions to a judge before funnel-1 are not this one's."""
     docs, unreadable = [], 0
     for path in sorted(inbox.glob("*.json")):
         try:
             if not path.is_file():  # a pipe would keep the judge waiting
                 raise ValueError("not a file")
             doc = json.loads(path.read_text())
-            if doc.get("judge") != JUDGE_VERSION:
+            if doc.get("judge") not in TAKES:
                 continue
             texts = [doc.get(k) for k in ("id", "sha", "source", "submitted_at")]
             if not all(isinstance(x, str) for x in texts):

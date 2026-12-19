@@ -16,8 +16,8 @@ sources:
 Algua test.
 
 **Bottom line: most plain same-day price patterns, where all 41 of our tested ideas came from, fail after
-costs for others too** (the failing results arrive with `findings-does-not-work.md` in part 2; the
-opening-range and noise-band cases in `logs/check-claims.md` are here now). A few same-day results are reported to survive costs (see the works findings). Four
+costs for others too** (see [findings-does-not-work.md](findings-does-not-work.md); the
+opening-range and noise-band cases are checked in [logs/check-claims.md](logs/check-claims.md)). A few same-day results are reported to survive costs (see the works findings). Four
 leads look better than what we tested, and none is proven. Lead 1 is itself a same-day trade; what sets it
 apart is that it has no profit target.
 
@@ -29,17 +29,27 @@ apart is that it has no profit target.
 - Research papers, live-money track records, funded-account rules and posts on X. Reddit refused all automated
   access, and most X posts could not be opened to check.
 - 394 findings, sorted by verdict: works (28, [findings-works.md](findings-works.md)), mixed (143,
-  `findings-mixed.md`), does not work (121, `findings-does-not-work.md`) and method (102, `findings-method.md`). One log per video
-  is in `logs/yt-<video id>.md`; topic logs are `logs/area-*.md` and fact checks `logs/check-*.md`.
+  [findings-mixed.md](findings-mixed.md)), does not work (121, [findings-does-not-work.md](findings-does-not-work.md)) and
+  method (102, [findings-method.md](findings-method.md)). The per-source logs (one per video, plus topic logs)
+  stay in the private research store, by the owner's decision of 2026-12-18; only three logs are published:
+  [logs/area-funded.md](logs/area-funded.md), [logs/check-funded.md](logs/check-funded.md) and
+  [logs/check-claims.md](logs/check-claims.md).
 
-This round is imported in parts to keep each review small. Until the last part merges, some files named
-here are not yet present. Transcripts, captions, video frames and the agents' working files (`t/`, `g/`,
+Transcripts, captions, video frames and the agents' working files (`t/`, `g/`,
 `w/`, `shots/`, `calc/`, `funded/`, including scripts such as `funded/bin/exact.py`, named in some logs) are third-party content or scratch work and stay
-outside this repository. People who are not public figures are named by role only.
+outside this repository. A path such as `logs/<id>.md`, `g/<id>.txt`, `results/...` or a script named inside
+a finding points to that private store, not to this folder; a `docs/research/...` path is in the Algua
+repository root, outside `algua-kb/`. People who are not public figures are named by role only,
+and links to their forum posts and comments are removed; Collective2 links stay because they are commercial
+signal listings.
 
 ## What does not work
 
-The numbers below are in `findings-does-not-work.md`, which arrives in part 2; until then they are unchecked here.
+The numbers below are in the findings pages, most of them in
+[findings-does-not-work.md](findings-does-not-work.md) and the rest in [findings-mixed.md](findings-mixed.md).
+Findings overlap: the same source often appears in several, so the counts are not independent results.
+A few findings compare an outside claim with one of Algua's own results; those name the `docs/research`
+note they come from.
 
 - **Popular strategies:** none of the 100 most-viewed YouTube strategies held up when Algovibes re-tested them
   (904,349 trades). On 1- to 3-minute charts none of 22 made money after costs.
@@ -52,7 +62,7 @@ The numbers below are in `findings-does-not-work.md`, which arrives in part 2; u
 
 | Lead | Evidence | Main problem |
 |---|---|---|
-| Nasdaq trend, same day, no profit target | About +0.19 R per trade after costs over 1,020 trades (2020 to 2026); also positive 2010 to 2019 | Coin-flip directions also made money in 2020 to 2026 (median +60 R), so the excess over random is about 0.13 R per trade (`findings-method.md`, part 2). Worst losing stretch 21 R, so risk about 0.25% per trade |
+| Nasdaq trend, same day, no profit target | About +0.19 R per trade after costs over 1,020 trades (2020 to 2026); also positive 2010 to 2019 | Coin-flip directions also made money in 2020 to 2026 (median +60 R), so the excess over random is about 0.13 R per trade ([findings-method.md](findings-method.md)). Worst losing stretch 21 R, so risk about 0.25% per trade |
 | Trading ahead of funds that rebalance stocks and bonds | About 10% a year, Sharpe 1.11, 1997 to 2023, before costs | After costs only one sentence ("close to 1"), no table. No full test found after March 2023 |
 | Selling USDJPY at the 9:55 Tokyo fix on payment days | 2016 to 2026: +2.35 pips a trade after spread and slippage, +1.65 after a 0.7-pip commission (about +0.14 R); a second price source gives +3.49 pips before costs, 2020 to 2026 | The margin after costs is small; 2026 was the weakest year (+1.66 pips before costs); wins only 1.2 times losses |
 | Slow trend across many markets | Best live record found: 13.8% a year over 12 years, self-reported | Needs far more markets than we own; our 8-market version failed |

@@ -18,6 +18,7 @@ from types import MappingProxyType as Fixed
 
 import numpy as np
 
+from algua.funnel.dates import releases, sessions_left
 from algua.funnel.engine import Fill, Trade, gross_r, net_r, replay
 from algua.funnel.panel import FIELDS, MINUTES, Panel
 
@@ -26,10 +27,16 @@ HISTORY = 250  # earlier sessions' daily rows a rule may read
 PRIOR = 60  # earlier sessions' minute bars a rule may read
 CHECK_EVERY, CHECK_FIRST = 50, 20  # look-ahead check: every 50th scored day, and the first trades
 PEER_SEED = 20261215
+# The owner's 2R rule (2026-12-17): every trade a rule returns aims at least twice its risk.
+TWO_R = 2
 
 
 class IdeaFault(ValueError):
     """The rule itself is at fault: it raised, or returned something that cannot be traded."""
+
+
+class UnderTwoR(IdeaFault):
+    """A trade whose target is under twice its stop: the owner's 2R rule (2026-12-17)."""
 
 
 class LookAhead(IdeaFault):
@@ -68,7 +75,9 @@ def summarize(panel: Panel, key: str) -> Daily:
 class Day:
     """What a rule sees on one session. ``bars[m][i]`` is minute ``i`` of market ``m``.
 
-    Read ``bars`` only up to the decision minute. ``markets`` are the idea's own markets that trade
+    The release dates and sessions left come from schedules published in advance, not from the
+    panel. A desk that runs a rule must hand it the same fields (rule 10). Read ``bars`` only up to
+    the decision minute. ``markets`` are the idea's own markets that trade
     today and can be sized; ``bars`` and ``adr`` hold every market of the panel that is present.
     """
 
@@ -78,6 +87,8 @@ class Day:
     adr: Mapping[str, float]  # mean range of the 20 sessions before today, in ticks
     wild: Mapping[str, bool]  # ranges have lately been above the market's one-year median
     history: Mapping[str, np.ndarray]  # 250 earlier sessions: open, high, low, close, volume, id
+    events: Mapping[str, int]  # today's scheduled releases and their minute (``funnel.dates``)
+    month_end: int  # scheduled sessions left in the month after today: 0 on its last
     _prior: Callable[[str, int], np.ndarray | None]  # reaches earlier sessions only
 
     def prior(self, market: str, back: int = 1) -> np.ndarray | None:
@@ -138,12 +149,14 @@ class Scorer:
             rows = before[market]
             return self.panel.bars[market][rows[-back]] if len(rows) >= back else None
 
-        return Day(self.panel.days[i], live, Fixed(bars), Fixed(adr), Fixed(wild), Fixed(history),
-                   prior)
+        today = self.panel.days[i]
+        return Day(today, live, Fixed(bars), Fixed(adr), Fixed(wild), Fixed(history),
+                   releases(today), sessions_left(today), prior)
 
     def score(self, rule: Rule, params: dict[str, int], markets: Sequence[str], first: date,
-              last: date, restate: bool = True) -> Score:
-        """Every session in ``[first, last)``. Exam scoring passes ``restate=False``.
+              last: date, restate: bool = True, two_r: bool = True) -> Score:
+        """Every session in ``[first, last)``. Exam scoring passes ``restate=False``. Only the EDA
+        pages, which decide nothing, pass ``two_r=False`` to replay ideas older than the 2R rule.
 
         A trade on a market that is absent today, or decided in a minute without a trade, is not
         taken, in research and in the exam alike. A market outside ``markets`` is an error.
@@ -163,10 +176,10 @@ class Scorer:
                 continue
             for m in day.markets:
                 wild[where[m], col] = day.wild[m]
-            found = _ask(rule, day, params)
+            found = _ask(rule, day, params, two_r)
             if found and (checked < CHECK_FIRST or col % CHECK_EVERY == 0):
                 checked += 1
-                _check(rule, params, day, found, i)
+                _check(rule, params, day, found, i, two_r)
             free = dict.fromkeys(markets, 0)
             for trade in sorted(found, key=lambda t: t.index):
                 m = trade.market
@@ -212,7 +225,7 @@ class Scorer:
         return net_r(there, self.replay(peer, there), restate)
 
 
-def _ask(rule: Rule, day: Day, params: dict[str, int]) -> list[Trade]:
+def _ask(rule: Rule, day: Day, params: dict[str, int], two_r: bool = True) -> list[Trade]:
     try:
         found = rule(day, dict(params))
     except MemoryError:  # the machine's fault, not the idea's
@@ -223,10 +236,15 @@ def _ask(rule: Rule, day: Day, params: dict[str, int]) -> list[Trade]:
         raise IdeaFault(f"{day.date}: {kind}") from exc
     if not isinstance(found, list) or not all(isinstance(t, Trade) for t in found):
         raise IdeaFault(f"{day.date}: a rule returns a list of Trade")
+    for trade in found:  # sizes stay out of the words: they come from the day's range
+        if two_r and trade.target < TWO_R * trade.stop:
+            raise UnderTwoR(f"{day.date}: a {trade.market} trade's target is under twice its stop; "
+                            "every trade must aim at least 2R (target >= 2 x stop)")
     return found
 
 
-def _check(rule: Rule, params: dict[str, int], day: Day, found: list[Trade], seed: int) -> None:
+def _check(rule: Rule, params: dict[str, int], day: Day, found: list[Trade], seed: int,
+           two_r: bool = True) -> None:
     """Every trade must come back when all that follows its decision minute is invented."""
     for trade in found:
         rng = np.random.default_rng([seed, trade.index])
@@ -240,6 +258,6 @@ def _check(rule: Rule, params: dict[str, int], day: Day, found: list[Trade], see
                 [path, path + step, np.maximum(path - step, 1), path, rng.integers(1, 1000, n)],
                 axis=1)
             bars[key] = fake
-        if trade not in _ask(rule, replace(day, bars=Fixed(bars)), params):
+        if trade not in _ask(rule, replace(day, bars=Fixed(bars)), params, two_r):
             raise LookAhead(f"{day.date}: the {trade.market} trade at minute {trade.index} changes "
                             "with data from after its decision")

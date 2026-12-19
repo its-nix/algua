@@ -10,21 +10,30 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
+from functools import partial
 from math import isfinite
 from pathlib import Path
 from typing import Any
 
 from algua.funnel import exam, steps
+from algua.funnel.attacks import attack
 from algua.funnel.engine import desk_ready, entries_in_code
 from algua.funnel.fixes import FIRST, MENU, NAMES, SIGNALS, refine
 from algua.funnel.ledger import Attempt, Ledger, Refused
 from algua.funnel.panel import synthetic
-from algua.funnel.score import IdeaFault, Rule, Score, Scorer
+from algua.funnel.score import IdeaFault, Rule, Score, Scorer, UnderTwoR
 from algua.markets.specs import TRADED
 
-# Engine, fixes and steps; a change that moves results needs a new one. funnel-2 (2026-12-18) adds
-# market and stop entries; it plays a limit entry exactly as funnel-1 did.
-VERSION = "funnel-2"
+# Engine, fixes, steps and what a rule sees; a change that moves results needs a new one. funnel-2
+# (2026-12-18) gives rules ``Day.events`` and ``Day.month_end``: a funnel-1 rule scores the same.
+# funnel-3 (2026-12-19) enforces the owner's 2R rule: a trade under 2R stops the idea, and the
+# screen needs an average win at least twice the average loss. funnel-4 (2026-12-19) adds four
+# kill-only screen checks: a coin for each trade's side, a decision a minute later, double costs,
+# and an average cost per trade of at most 0.1R (``funnel.attacks``, ``steps.screen``). funnel-5
+# (2026-12-19, owner): an idea that loses in the year after training never reaches the exam.
+# funnel-6 (2026-12-19): market and stop entries (funnel-engine-2); a limit one plays as before.
+VERSION = "funnel-6"
+KEPT_BACK = ("research", "validation_r", "error", "entries")  # in the ledger, never in an answer
 MAX_FIXES = 0  # set by the fake-idea run: with even one, over 2% of worthless ideas can pass
 # Share of worthless ideas that pass the screen in that run's worst cell, for 0 to 3 fixes: as seen,
 # and its 95% upper bound (docs/research/2026-12-16-funnel-fake-ideas-result.md).
@@ -177,7 +186,11 @@ class Flow:
         def around() -> list[Score]:
             out = []
             for params in steps.nearby(idea.params):
-                out.append(self._score(idea, kept, params))
+                try:  # a nearby setting under 2R is not one the idea may trade: it is left out
+                    out.append(self._score(idea, kept, params))
+                except UnderTwoR:
+                    near.append(Attempt(idea.id, "nearby", tuple(kept), params, {"under_2r": True}))
+                    continue
                 near.append(Attempt(idea.id, "nearby", tuple(kept), params,
                                     {"net_r": float(out[-1].total().sum())}))
             return out
@@ -186,27 +199,30 @@ class Flow:
         kept_back: dict[str, Any] = {}  # in the ledger, not in the answer
         try:
             got = self._score(idea, kept)
-            result = _plain(steps.screen(got, around, regime, link_bar=bar))
+            result = _plain(steps.screen(got, around, partial(attack, self.scorer, got), regime,
+                                         link_bar=bar))
         except IdeaFault as exc:
             result = {"passed": False, "t": None, "checks": {"runs": False}}
             kept_back["error"] = str(exc)[:300]
             kept_back["entries"] = sorted(entries_in_code(idea.source) | {"unknown"})
         else:
-            kept_back["research"], entries = self._research(idea, kept)
+            kept_back["research"], kept_back["validation_r"], entries = self._research(idea, kept)
             kept_back["entries"] = sorted(entries | {t.entry for _, t, _ in got.fills}
                                           | entries_in_code(idea.source))
         self._add(idea, "screen", kept, result | kept_back, near)
         return result
 
-    def _research(self, idea: Idea, fixes: Sequence[str]) -> tuple[list[float] | None, set[str]]:
-        """The exam's evidence, and the entries it used. It adds the year after training, which
-        never decides the screen."""
+    def _research(self, idea: Idea, fixes: Sequence[str]
+                  ) -> tuple[list[float] | None, float | None, set[str]]:
+        """The exam's evidence, net R of the year after training (which never decides the screen;
+        since funnel-5 an idea losing in it never reaches the exam) and the entries used."""
         try:
             got = self._score(idea, fixes, window=steps.RESEARCH)
         except IdeaFault:
-            return None, set()
+            return None, None, set()
         daily = got.total()
-        return ([len(daily), float(daily.sum()), float((daily**2).sum())],
+        later = float(daily[steps.inside(got, steps.VALIDATION)].sum())
+        return ([len(daily), float(daily.sum()), float((daily**2).sum())], later,
                 {t.entry for _, t, _ in got.fills})
 
     def submit(self, name: str, inbox: Path) -> dict[str, Any]:
@@ -218,12 +234,12 @@ class Flow:
         if last.result["research"] is None:
             raise Refused(f"{name}: no evidence for the exam, its rule breaks after the "
                              "training years; a repaired idea needs a new name")
+        if not last.result.get("validation_r", 0.0) > 0:  # owner decision, 2026-12-19
+            raise Refused(f"{name}: did not make money in the year after training, so it never "
+                          "reaches the exam")
         return exam.submit(inbox, name, idea.refined_source(last.fixes), {
             "params": idea.params, "markets": list(idea.markets),
             "research": last.result["research"]}, desk_ready=desk_ready(last.result))
-
-
-KEPT_BACK = ("research", "error", "entries")  # in the ledger, never in the screen's answer
 
 
 def check(name: str, source: str) -> dict[str, Any]:
@@ -246,6 +262,11 @@ def _plain(result: dict[str, Any]) -> dict[str, Any]:
     return {k: None if isinstance(v, float) and not isfinite(v) else v for k, v in result.items()}
 
 
+def _shape(result: dict[str, Any], step: str) -> dict[str, Any]:
+    """The reporting fields of ``funnel.shape``; results before funnel-2 have none."""
+    return {f"{step}_{k}": result[k] for k in ("per_trade", "path") if k in result}
+
+
 def report(ledger: Ledger) -> dict[str, Any]:
     """How far every idea came."""
     done = ledger.attempts()
@@ -255,6 +276,7 @@ def report(ledger: Ledger) -> dict[str, Any]:
         idea = ideas.setdefault(a.idea, {"first_test": None, "fixes": [], "screen": None})
         if a.step == "test":
             idea["first_test"] = a.result["passed"]
+            idea |= _shape(a.result, "test")
             shares = (LINK_LUCK if a.result.get("link") else LUCK)[MAX_FIXES]
             luck = [x + share for x, share in zip(luck, shares, strict=True)]
         elif a.step == "fix" and a.result["kept"]:
@@ -263,10 +285,15 @@ def report(ledger: Ledger) -> dict[str, Any]:
             t = a.result["t"]
             idea |= {"screen": a.result["passed"], "t": None if t is None else round(t, 2),
                      "failed": [k for k, ok in a.result["checks"].items() if not ok],
-                     "desk_ready": desk_ready(a.result)}
+                     "desk_ready": desk_ready(a.result),
+                     "validation_year_profit": None if a.result.get("validation_r") is None
+                     else a.result["validation_r"] > 0,
+                     **_shape(a.result, "screen")}
     return {"ideas": len(ideas), "passed_first_test": sum(bool(i["first_test"]) for i in
                                                           ideas.values()),
             "passed_screen": sum(bool(i["screen"]) for i in ideas.values()),
+            "passed_validation_year": sum(bool(i["screen"]) and i["validation_year_profit"] is True
+                                          for i in ideas.values() if "validation_year_profit" in i),
             "passes_by_luck_if_all_worthless": {"seen": round(luck[0], 2),
                                                 "at_most": round(luck[1], 2)},
             "settings_scored": sum(a.step != "screen" for a in done), "by_idea": ideas}

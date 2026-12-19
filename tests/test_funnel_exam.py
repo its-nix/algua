@@ -17,7 +17,7 @@ from algua.funnel.engine import Trade
 
 
 def rule(day, p):
-    return [Trade(1020, 1, p["stop"], p["stop"], m) for m in day.markets]
+    return [Trade(1020, 1, p["stop"], 2 * p["stop"], m) for m in day.markets]
 '''
 EVIDENCE = {"params": {"stop": 30}, "markets": ["GC", "HG"], "research": [3000, 300.0, 3000.0]}
 
@@ -255,7 +255,7 @@ def test_judge_uses_actual_costs(sealed):
     scorer = s.Scorer(cheap)
 
     def rule(day, p):
-        return [Trade(1020, 1, 30, 30, m) for m in day.markets]
+        return [Trade(1020, 1, 30, 60, m) for m in day.markets]
 
     window = (exam.SEALED, exam.END)
     actual = scorer.score(rule, {}, ("SP",), *window, restate=False)

@@ -5,6 +5,7 @@ import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import date
+from functools import partial
 from types import SimpleNamespace
 
 import pytest
@@ -12,6 +13,7 @@ from typer.testing import CliRunner
 
 from algua.cli.main import app
 from algua.funnel import exam, fakes, flow, jail, panel, steps
+from algua.funnel.attacks import attack
 from algua.funnel.engine import Trade, net_r
 from algua.funnel.ledger import Ledger, count
 from algua.funnel.score import Scorer
@@ -26,9 +28,12 @@ SIGNAL = ("gap", 1)
 
 
 def rule(day, p):
-    return [Trade(i, 1, p["stop"], p["stop"], m) for m in day.markets for i in (400, 1000)
+    return [Trade(i, 1, p["stop"], 3 * p["stop"], m) for m in day.markets for i in (400, 1000)
             if p["gap"] < 100]
 '''
+
+
+LATE_PANEL = (date(2019, 2, 1), date(2019, 5, 1))  # the last months of the invented panel
 
 
 @pytest.fixture(scope="module")
@@ -46,8 +51,9 @@ def run(scorer, tmp_path, monkeypatch):
 
     seen = []
 
-    def screen(score, around, regime, link_bar):
+    def screen(score, around, attacks, regime, link_bar):
         around()
+        attacks(steps.inside(score, steps.TRAINING))
         seen.append(link_bar)
         return {"passed": True, "t": 3.0, "checks": {"t_at_bar": True}}
 
@@ -57,7 +63,9 @@ def run(scorer, tmp_path, monkeypatch):
     return out
 
 
-def test_an_idea_goes_through_every_step_once(run, scorer, tmp_path):
+def test_an_idea_goes_through_every_step_once(run, scorer, tmp_path, monkeypatch):
+    research = flow.Flow._research  # this idea loses in the invented panel's last months
+    monkeypatch.setattr(flow.Flow, "_research", lambda *a: (research(*a)[0], 1.0, research(*a)[2]))
     assert run.test("gold_gap", IDEA)["passed"]
     report = run.losses("gold_gap")
     assert report["kept"] == [] and "signal_stronger" in report["menu"]
@@ -88,7 +96,8 @@ def test_the_jail_lets_every_real_answer_through(run, scorer, monkeypatch):
     monkeypatch.setattr(steps, "BAR", -99.0)
     idea = flow.Idea.load("gold_gap", IDEA)
     got = scorer.score(idea.rule, idea.params, idea.markets, *steps.TRAINING)
-    answers += [steps.first_test(got), steps.screen(got, lambda: [got], bar=-99.0, link_bar=1.0)]
+    answers += [steps.first_test(got), steps.screen(
+        got, lambda: [got], partial(attack, scorer, got), bar=-99.0, link_bar=1.0)]
     for answer in answers:
         text = json.dumps(answer, default=lambda x: x.item())
         assert jail._known(json.loads(text)) == json.loads(
@@ -249,7 +258,7 @@ def _winner(scorer):
         if seen.markets:
             size = round(seen.adr["GC"] * 0.3)
             won = [net_r(t, scorer.replay(i, t)) for t in (
-                Trade(1000, side, size, size, "GC") for side in (1, -1))]
+                Trade(1000, side, size, 2 * size, "GC") for side in (1, -1))]
             sides[day.toordinal()] = 1 if won[0] >= won[1] else -1
     return f"""
 from algua.funnel.engine import Trade
@@ -261,7 +270,7 @@ SIDES = {sides}
 
 def rule(day, p):
     size = round(day.adr.get("GC", 0) * p["stop"] / 100)
-    return [Trade(1000, SIDES[day.date.toordinal()], size, size, "GC")] if day.markets else []
+    return [Trade(1000, SIDES[day.date.toordinal()], size, 2 * size, "GC")] if day.markets else []
 """
 
 
@@ -271,6 +280,7 @@ def test_the_real_decisions_from_test_to_mailbox(scorer, tmp_path, monkeypatch):
     monkeypatch.setenv("ALGUA_JUDGE_INBOX", str(tmp_path / "inbox"))
     monkeypatch.setattr(panel.Panel, "load", classmethod(lambda cls, path: scorer.panel))
     monkeypatch.setattr(flow, "MAX_FIXES", 1)
+    monkeypatch.setattr(steps, "VALIDATION", LATE_PANEL)  # the invented panel has no 2024
     (tmp_path / "winner.py").write_text(_winner(scorer))
 
     def call(*args):
@@ -284,7 +294,7 @@ def test_the_real_decisions_from_test_to_mailbox(scorer, tmp_path, monkeypatch):
     got = call("fix", "winner", "only_night")  # leaves no trade
     assert not got["kept"] and got["early_t"] is None
     got = call("screen", "winner")
-    assert got["passed"] and len(got["checks"]) == 9 and got["t"] > 2.7
+    assert got["passed"] and len(got["checks"]) == 14 and got["t"] > 2.7
     assert call("submit", "winner")["submitted"] and call("report")["passed_screen"] == 1
     assert call("submit", "winner")["reason"] == "already submitted"  # one exam
     assert len(list((tmp_path / "inbox").glob("*.json"))) == 1
@@ -307,7 +317,9 @@ def test_the_fake_run_goes_on_where_it_was_cut(scorer, tmp_path, monkeypatch):
         fakes.cells(fakes.PER_CELL + 1, 0)
 
 
-def test_an_idea_the_desk_cannot_place_is_marked_not_ready_for_paper(run, tmp_path):
+def test_an_idea_the_desk_cannot_place_is_marked_not_ready_for_paper(run, tmp_path, monkeypatch):
+    research = flow.Flow._research  # both make money in the year after training
+    monkeypatch.setattr(flow.Flow, "_research", lambda *a: (research(*a)[0], 1.0, research(*a)[2]))
     run.test("gold_gap", IDEA)
     run.test("gold_break", IDEA.replace('p["stop"], m)', 'p["stop"], m, entry="stop", offset=5)'))
     for name in ("gold_gap", "gold_break"):
@@ -324,7 +336,7 @@ def test_an_idea_the_desk_cannot_place_is_marked_not_ready_for_paper(run, tmp_pa
     assert doc["engine"] == "funnel-engine-2" and doc["judge"] == exam.JUDGE_VERSION
     with closing(sqlite3.connect(run.ledger.path)) as db:
         versions = {v for (v,) in db.execute("select distinct version from attempts")}
-    assert versions == {flow.VERSION} == {"funnel-2"}
+    assert versions == {flow.VERSION} == {"funnel-6"}
 
 
 def test_the_desk_check_reads_the_code_too(run):
@@ -343,3 +355,29 @@ def test_the_desk_check_reads_the_code_too(run):
     run.test("rare_break", rare)
     run.screen("rare_break")
     assert not flow.report(run.ledger)["by_idea"]["rare_break"]["desk_ready"]
+
+
+def test_a_nearby_setting_under_2r_is_left_out_not_a_fault(run):
+    """Near 2R, a wider stop or a nearer target is a setting the idea may not trade."""
+    tight = IDEA.replace('{"stop": 30, "gap": 10}', '{"stop": 30, "target": 80, "gap": 10}')
+    tight = tight.replace('3 * p["stop"]', 'p["target"]')
+    run.test("tight", tight)
+    assert run.screen("tight")["passed"]
+    near = run.ledger.attempts("tight", ("nearby",))
+    assert [a.params for a in near if a.result.get("under_2r")] == [
+        {"stop": 45, "target": 80, "gap": 10}, {"stop": 30, "target": 53, "gap": 10}]
+    assert sum("net_r" in a.result for a in near) == 4
+
+
+def test_an_idea_that_loses_in_the_validation_year_never_reaches_the_exam(run, tmp_path,
+                                                                          monkeypatch):
+    """Owner decision 2026-12-19: one check before the one exam; its number stays in the ledger."""
+    run.test("gold_gap", IDEA)
+    monkeypatch.setattr(steps, "VALIDATION", (date(2030, 1, 1), date(2031, 1, 1)))  # no trades
+    answer = run.screen("gold_gap")
+    assert "validation_r" not in answer and "research" not in answer
+    with pytest.raises(ValueError, match="year after training"):
+        run.submit("gold_gap", tmp_path / "inbox")
+    got = flow.report(run.ledger)
+    assert got["passed_screen"] == 1 and got["passed_validation_year"] == 0
+    assert got["by_idea"]["gold_gap"]["validation_year_profit"] is False
