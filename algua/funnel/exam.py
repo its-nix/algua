@@ -45,14 +45,13 @@ from algua.funnel.engine import VERSION as ENGINE
 from algua.funnel.panel import Panel
 from algua.funnel.score import IdeaFault, Rule, Scorer
 from algua.markets.specs import SEALED, TRADED
-from algua.scoring.exam import POOLED, RULES, sealed_rule, tally
+from algua.scoring.exam import MIN_DAYS, POOLED, RULES, VERDICTS, sealed_rule, tally
 
 END = date(2026, 11, 26)  # first date after the owned sealed data
 FIRST = date(2023, 9, 1)  # the judge's panel starts here: over 250 sessions of history
 ENDS = {"HG": date(2026, 1, 1)}  # owned data that stops before END
 MAX_GAP = timedelta(days=10)  # longer without a session means missing files
 MAX_KILLS = 3
-MIN_DAYS = 30
 LIMIT = 600  # seconds for one idea; an ordinary one takes a few
 BUDGET = 2700  # start no idea later than this in one run: the service is stopped after 3600
 JUDGE_VERSION = "funnel-2"  # rules also see ``Day.events`` and ``Day.month_end``
@@ -270,7 +269,7 @@ def _limit(seconds: float) -> Iterator[None]:
 def _publish(record: Path, state: Path, queue: dict[str, int]) -> dict[str, Any]:
     rows = [json.loads(x) for x in record.read_text().splitlines() if x.strip()]
     counts = {k: sum(r["verdict"] == k for r in rows)
-              for k in ("pass", "fail", "inconclusive", "error")}
+              for k in VERDICTS}
     named = tally(rows, lambda r: POOLED if r.get("judge") in TAKES else "earlier judge")
     summary = {"judge": JUDGE_VERSION, "rule": RULE, "judged": len(rows), **counts,
                "by_rule": named, **queue}

@@ -16,7 +16,6 @@ from typing import Any
 
 import numpy as np
 
-from algua.funnel.exam import MIN_DAYS
 from algua.funnel.fakes import (
     OFTEN,
     PER_CELL,
@@ -30,7 +29,7 @@ from algua.funnel.fakes import (
 from algua.funnel.panel import Panel
 from algua.funnel.score import Score, Scorer
 from algua.funnel.steps import RESEARCH, TRAINING, first_test, inside, nearby, screen
-from algua.scoring.exam import POOLED, RULES, SEALED_BARS, sealed_rule
+from algua.scoring.exam import MIN_DAYS, POOLED, RULES, SEALED_BARS, sealed_rule
 
 IDEAS, POWER = 1000, 100  # a worthless and a planted-edge cell (amendments 1 and 3)
 DRAWS = 1000  # imitated exams per idea that reaches the exam
@@ -166,6 +165,7 @@ def choose(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
             and r.get("screen")]
     if not luck or not good:
         return {"bar": None, "why": "no worthless or no planted-edge idea passed the screen"}
+    assert list(SEALED_BARS) == sorted(SEALED_BARS)  # the lowest safe bar comes first
     for bar in SEALED_BARS:
         name = sealed_rule(bar)
         bound = _mean_upper([x[name] for x in luck], 2)

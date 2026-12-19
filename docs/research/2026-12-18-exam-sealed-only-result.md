@@ -2,8 +2,8 @@
 
 Rules: [preregistration](2026-12-18-exam-sealed-only-preregistration.md), committed before the run, with three
 amendments made before any result was read. Command: `algua funnel exam-bar --ideas 1000 --power 100
---screened-in fakes/run1.jsonl` at commit `ed9c0056` (today the sizes are fixed in the code and the options are
-gone), run on the VPS (systemd-run, Nice=19), research panel 2010-06 to 2024-11. No sealed data, exam record or
+--screened-in fakes/run1.jsonl` at commit `ed9c0056`; today the same run is `algua funnel exam-bar --out <file>
+--screened-in fakes/run1.jsonl`, with the sizes fixed in the code (but see "Main changed during the run"). Run on the VPS (systemd-run, Nice=19), research panel 2010-06 to 2024-11. No sealed data, exam record or
 verdict was read.
 
 **Outcome: the exam's bar is a sealed t of 2.00 (`sealed-t2.00`).** It is the lowest candidate that keeps luck

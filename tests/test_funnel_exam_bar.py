@@ -87,3 +87,44 @@ def test_an_earlier_run_gives_the_screened_seeds_and_is_checked(tmp_path):
            {"seed": 2, "first_test": True, "screen": True},
            {"seed": 3, "first_test": False}, {"seed": 9, "first_test": False}]
     assert e.agreement(new, old) == {"compared": 3, "differ": 1}
+
+
+def test_a_planted_edge_sits_the_exam_once_past_the_first_test(monkeypatch):
+    scorer = s.Scorer(p.synthetic(120, date(2023, 6, 1)))
+    monkeypatch.setattr(e, "first_test", lambda score: {"passed": True})
+    monkeypatch.setattr(e, "DRAWS", 20)
+    planted = e.run(scorer, fakes.Fake.draw(5, 1.0, False, 0.2))
+    assert set(planted["exam"]) == {"inconclusive", *RULES} and "screen" in planted
+    worthless = e.run(scorer, fakes.Fake.draw(6, 1.0, False))
+    assert ("exam" in worthless) == worthless["screen"]  # luck sits it only past the screen
+
+
+def test_the_command_reruns_only_what_the_earlier_run_screened(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from algua.cli.main import app
+
+    old = tmp_path / "run1.jsonl"
+    kept = e.cells(2, 0)[1].seed
+    old.write_text(json.dumps({"seed": kept, "edge": 0.0, "first_test": True,
+                               "screens": [{"passed": True}]}) + "\n")
+    seen = []
+
+    def fake_run(panel, out, todo, jobs):
+        seen.extend(todo)
+        rows = [{"seed": f.seed, "edge": f.edge, "often": f.often, "group": False,
+                 "first_test": False, "trades_a_year": 1.0} for f in todo]
+        out.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        return rows
+
+    monkeypatch.setattr(e, "run_cells", fake_run)
+    monkeypatch.setattr(e, "IDEAS", 2)
+    monkeypatch.setattr(e, "POWER", 1)
+    out = tmp_path / "out.jsonl"
+    got = CliRunner().invoke(app, ["funnel", "exam-bar", "--out", str(out), "--screened-in",
+                                   str(old)])
+    assert got.exit_code == 0, got.output
+    body = json.loads(got.output)
+    assert [f.seed for f in seen if not f.edge] == [kept]
+    assert len([f for f in seen if f.edge]) == len(e.EDGES) * len(e.PACE)
+    assert body["earlier_run"] == {"compared": 1, "differ": 1, "screened": 1}

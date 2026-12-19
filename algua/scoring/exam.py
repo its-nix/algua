@@ -10,6 +10,8 @@ from typing import Any
 import numpy as np
 
 EXAM_T = 3.0
+MIN_DAYS = 30  # fewer separate sealed days with a filled trade: inconclusive, under every rule
+VERDICTS = ("pass", "fail", "inconclusive", "error")
 POOLED = "pooled-t3"  # the judge's rule until 2026-12-18
 SEALED_BARS = (1.65, 2.0, 2.33)  # the preregistered candidates (2026-12-18)
 
@@ -66,7 +68,6 @@ def tally(rows: Iterable[dict[str, Any]], unnamed: Callable[[dict[str, Any]], st
     before rules had names: for the funnel's own judge that was the pooled rule."""
     out: dict[str, dict[str, int]] = {}
     for r in rows:
-        counts = out.setdefault(r.get("rule") or unnamed(r),
-                                dict.fromkeys(("pass", "fail", "inconclusive", "error"), 0))
+        counts = out.setdefault(r.get("rule") or unnamed(r), dict.fromkeys(VERDICTS, 0))
         counts[r["verdict"]] += 1
     return out
