@@ -79,11 +79,12 @@ def source_add(
     doc_id: str = typer.Option("", "--id"),
     title: str = typer.Option("", "--title"),
     kind: str = typer.Option("x", "--kind"),
+    folder: Path = typer.Option(None, "--dir", help="Queue folder (the funnel's reading folder)."),
 ) -> None:
     """Queue one video transcript (--bundle) or text document (--text-file, --id, --title)."""
     from algua.futures import idea_sources as src
 
-    base = src.root()
+    base = folder or src.root()
     if bundle is not None:
         added = src.add_video(base, bundle, url, venue)
     elif text_file is not None and doc_id and title:
@@ -205,3 +206,29 @@ def watchdog() -> None:
     emit(ok({**health, "notify": notify(_ledger(), health)}))
     if not health["healthy"]:
         raise typer.Exit(1)
+
+
+@research_app.command("survey-note")
+@json_errors
+def survey_note(
+    folder: Path = typer.Option(..., "--dir", help="The funnel's reading folder."),
+    since: str = typer.Option(..., "--since", help="ISO date: the previous survey's day."),
+    day: str = typer.Option(..., "--day", help="ISO date of this survey (items fetched before "
+                                               "its end count)."),
+    blocked: int = typer.Option(None, "--blocked", help="Videos YouTube blocked this run."),
+) -> None:
+    """The dated survey note for algua-kb (ALGUA_FUNNEL_CRITIC answers, every tool off)."""
+    from datetime import UTC, datetime, timedelta
+
+    from algua.funnel import survey
+    from algua.funnel.ask import asker
+    from algua.funnel.jail import models
+
+    start = datetime.fromisoformat(since).replace(tzinfo=UTC)
+    end = datetime.fromisoformat(day).replace(tzinfo=UTC) + timedelta(days=1)
+    found = survey.items(folder, start, end)
+    ask = asker(models("ALGUA_FUNNEL_CRITIC"), folder.parent / "logs")
+    lines = [survey.mechanism(ask, doc) for doc in found]
+    queued = len(list((folder / "queue").glob("*.json"))) if (folder / "queue").exists() else 0
+    emit(ok({"items": len(found), "note": survey.note(found, lines, day, since, queued=queued,
+                                                      blocked=blocked)}))
