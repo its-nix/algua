@@ -51,3 +51,44 @@ def test_the_note_keeps_only_plain_fetcher_links(tmp_path):
     assert "| x/es | 1 |" in text and "| youtube/x | 1 |" in text
     empty = survey.note([], [], "2026-12-23", "2026-12-19", queued=0, blocked=None)
     assert "Nothing new." in empty and "blocked" not in empty
+
+
+def test_a_damaged_file_is_skipped(tmp_path):
+    _doc(tmp_path, "queue", "a", "2026-12-20T05:00:00+00:00")
+    (tmp_path / "queue" / "bad.json").write_text("{not json")
+    (tmp_path / "queue" / "partial.json").write_text('{"fetched_at": "2026-12-20T06:00:00+00:00"}')
+    got = survey.items(tmp_path, datetime(2026, 12, 19, tzinfo=UTC),
+                       datetime(2026, 12, 24, tzinfo=UTC))
+    assert [d["id"] for d in got] == ["a"]
+    assert survey.mechanism(lambda q: "mail a@b.co or javascript:alert(1) at 9:30", {}) == \
+        "mail or at 9:30"
+
+
+def test_source_add_into_a_folder_then_the_survey_note(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    import algua.funnel.ask
+    from algua.cli.main import app
+
+    reading = tmp_path / "work" / "reading"
+    post = tmp_path / "post.txt"
+    post.write_text("ES opening drive, buy the first pullback")
+    runner = CliRunner()
+    added = runner.invoke(app, ["futures", "source-add", "--dir", str(reading), "--url",
+                                "https://x.com/i/status/1", "--venue", "x/es", "--id", "1",
+                                "--title", "ES post", "--text-file", str(post)])
+    assert added.exit_code == 0, added.output
+    assert json.loads(added.output)["queued"] == 1
+
+    asked = []
+    monkeypatch.setenv("ALGUA_FUNNEL_CRITIC", "stub/model")
+    monkeypatch.setattr(algua.funnel.ask, "asker",
+                        lambda models, logs: lambda q: asked.append(q) or "ES first pullback")
+    today = datetime.now(UTC).date()
+    result = runner.invoke(app, ["futures", "survey-note", "--dir", str(reading), "--since",
+                                 "2000-01-01", "--day", today.isoformat(), "--blocked", "3"])
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.output)
+    assert data["items"] == 1 and data["from"] == "2000-01-02" and len(asked) == 1
+    assert "ES first pullback <https://x.com/i/status/1>" in data["note"]
+    assert "blocked this run: 3" in data["note"]

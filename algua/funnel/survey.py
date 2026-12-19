@@ -38,7 +38,8 @@ def _clean(text: str, limit: int) -> str:
     """One line of plain words: no links, markup, table pipes or control characters."""
     text = re.sub(r"<[^>]*>", "", text)  # tags
     text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)  # Markdown links keep their words
-    text = re.sub(r"https?://[^\s)]+|www\.[^\s)]+", "", text)
+    text = re.sub(r"\b[a-z][a-z0-9+.-]*:(//)?\S+|www\.\S+", "", text, flags=re.I)
+    text = re.sub(r"\S+@\S+", "", text)  # email addresses (GFM would link them)
     text = re.sub(r"[`*_<>\[\]|#\\]", "", text)
     text = " ".join(text.split())
     return text[:limit].rstrip()
@@ -48,16 +49,21 @@ def items(folder: Path, since: datetime, until: datetime) -> list[dict[str, Any]
     """Queued and used items fetched in ``[since, until)``, oldest first."""
     found = []
     for state in ("queue", "used"):
-        for path in sorted((folder / state).glob("*.json")) if (folder / state).exists() else []:
-            doc = json.loads(path.read_text())
-            fetched = datetime.fromisoformat(doc["fetched_at"])
+        for path in sorted((folder / state).glob("*.json")):
+            try:
+                doc = json.loads(path.read_text())
+                fetched = datetime.fromisoformat(doc["fetched_at"])
+                doc["id"], doc["venue"]  # noqa: B018 - the note needs both
+            except (ValueError, KeyError, TypeError):
+                continue  # a damaged file is skipped, not allowed to stop the note
             if since <= fetched < until:
                 found.append(doc | {"state": state})
     return sorted(found, key=lambda d: (d["fetched_at"], d["id"]))
 
 
 def mechanism(ask: Ask, doc: dict[str, Any]) -> str:
-    """The model's one line for an item, cleaned; a fault never stops the note."""
+    """The model's one line for an item, cleaned. An unusable answer becomes "(no answer)"; a
+    missing model or agent stops the run, so a person looks."""
     title = _clean(doc.get("title", ""), 200)
     try:
         answer = ask(QUESTION.format(title=title, text=doc.get("text", "")[:TEXT]))

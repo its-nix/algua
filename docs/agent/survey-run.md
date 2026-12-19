@@ -22,7 +22,7 @@ Spec: [survey and ideation loops](../superpowers/specs/2026-12-19-survey-and-ide
      --since SINCE --day DAY --blocked B'" > /tmp/survey.json
    ```
 
-   Check `ok` is `true`. The note is the `note` field: write it unchanged to
+   Check `ok` is `true` and that `from` and `to` are the window you meant. The note is the `note` field: write it unchanged to
    `algua-kb/sources/DAY-survey/README.md`.
 4. **PR.**
    - Make a worktree on a new branch `kb/survey-DAY` from `origin/main`. It adds that one file

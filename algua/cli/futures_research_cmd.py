@@ -212,7 +212,8 @@ def watchdog() -> None:
 @json_errors
 def survey_note(
     folder: Path = typer.Option(..., "--dir", help="The funnel's reading folder."),
-    since: str = typer.Option(..., "--since", help="ISO date: the previous survey's day."),
+    since: str = typer.Option(..., "--since", help="ISO date of the previous survey: items "
+                                                   "fetched after that day count."),
     day: str = typer.Option(..., "--day", help="ISO date of this survey (items fetched before "
                                                "its end count)."),
     blocked: int = typer.Option(None, "--blocked", help="Videos YouTube blocked this run."),
@@ -224,11 +225,12 @@ def survey_note(
     from algua.funnel.ask import asker
     from algua.funnel.jail import models
 
-    start = datetime.fromisoformat(since).replace(tzinfo=UTC)
+    start = datetime.fromisoformat(since).replace(tzinfo=UTC) + timedelta(days=1)
     end = datetime.fromisoformat(day).replace(tzinfo=UTC) + timedelta(days=1)
     found = survey.items(folder, start, end)
     ask = asker(models("ALGUA_FUNNEL_CRITIC"), folder.parent / "logs")
     lines = [survey.mechanism(ask, doc) for doc in found]
-    queued = len(list((folder / "queue").glob("*.json"))) if (folder / "queue").exists() else 0
-    emit(ok({"items": len(found), "note": survey.note(found, lines, day, since, queued=queued,
-                                                      blocked=blocked)}))
+    queued = len(list((folder / "queue").glob("*.json")))
+    emit(ok({"items": len(found), "from": start.date().isoformat(), "to": day,
+             "note": survey.note(found, lines, day, start.date().isoformat(), queued=queued,
+                                 blocked=blocked)}))
