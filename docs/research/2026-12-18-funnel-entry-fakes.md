@@ -25,9 +25,10 @@ be at most 2%. If a cell is above it, this note says so and the bar is not chang
 
 ## Result
 
-Run on the research server from 2026-12-18 17:02 UTC, code at `3cf62210` (the preregistration commit; later
-commits on the branch rename a variable and add checks, and play the same fills), one process per entry type at
-Nice 19. Counted 2026-12-19 02:17 UTC.
+Run on the research server from 2026-12-18 17:02 UTC, code at `3cf62210` (the preregistration commit), one process
+per entry type at Nice 19. Later commits on the branch rename a variable and add checks. To confirm they play the same
+fills, 40 finished ideas (20 per entry type, 12 of them among those that passed the screen) were scored again on
+`6fa96e0b`: all 40 rows came back identical. Counted 2026-12-19 02:17 UTC.
 
 **Answer: in every cell that finished, a worthless idea with a market or stop entry passes the screen as rarely as one
 with a limit. Every 95% upper bound is under the 2% limit, the highest 1.44%. The bar stays at 2.70.** The sixth cell
