@@ -381,3 +381,14 @@ def test_an_idea_that_loses_in_the_validation_year_never_reaches_the_exam(run, t
     got = flow.report(run.ledger)
     assert got["passed_screen"] == 1 and got["passed_validation_year"] == 0
     assert got["by_idea"]["gold_gap"]["validation_year_profit"] is False
+
+
+def test_the_report_counts_a_stop_idea_at_the_stop_figure(run, monkeypatch):
+    monkeypatch.setattr(flow, "MAX_FIXES", 0)
+    run.test("limit_idea", IDEA)
+    stop = '\ndef never():\n    return Trade(0, 1, 1, 2, "SP", entry="stop", offset=1)\n'
+    run.test("stop_idea", IDEA + stop)
+    got = flow.report(run.ledger)["passes_by_luck_if_all_worthless"]
+    assert got == {"seen": 0.01, "at_most": 0.02}  # 0.4% + 0.8%, and 0.91% + 1.44%
+    monkeypatch.setattr(flow, "MAX_FIXES", 1)
+    assert flow.report(run.ledger)["passes_by_luck_if_all_worthless"] is None  # stop: not measured
